@@ -58,3 +58,20 @@ def test_default_semester_counts_total_and_trend():
     assert sum(counts.values()) == scenarios.DEFAULT_STUDENTS
     assert counts[1] > counts[9]
     assert sum(scenarios.default_semester_counts(4, 1000).values()) == 1000
+
+
+def test_real_plans_scenario_saves_source_in_summary(tmp_path):
+    info = scenarios.generate(small_config(real_plans=True, programs=3, semesters=3), base=tmp_path)
+    real = info.summary["real_plans"]
+    assert real["source"] == "planes.json" and real["validated"] == 36 and real["total"] == 37
+    assert info.config["real_plans"] is True
+    assert scenarios.load(info.id, base=tmp_path).summary["real_plans"] == real
+    assert info.summary["over_credit_cap"] == 0
+    assert "materias reales del ITM" in (info.path / "scenario.txt").read_text()
+
+
+def test_real_plans_validation_and_default_unchanged(tmp_path):
+    assert scenarios.validate(small_config(real_plans=True, programs=50))          # más de los que hay
+    assert scenarios.validate(small_config(real_plans=True, semesters=11))
+    assert not scenarios.validate(small_config(real_plans=True))
+    assert "real_plans" not in scenarios.generate(small_config(), base=tmp_path).summary

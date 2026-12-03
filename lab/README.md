@@ -64,6 +64,11 @@ Un **escenario** son los datos de la prueba: el catálogo (asignaturas y grupos)
 2. En la **tabla de estudiantes por semestre**, edite los números (el total es la suma). Cada campo del formulario
    tiene un signo de interrogación con su explicación.
 3. Ajuste preferencias «evitar», estudiantes regulares, grupos llenos al inicio, cupos, tope de créditos y semilla.
+   Opcional: marque **«Usar materias y créditos reales del ITM»** para que las asignaturas y sus créditos salgan de
+   [`bench/itm/planes.json`](../bench/itm/README.md) (36 de 37 programas validados; una ingeniería y su tecnología con la
+   misma malla cuentan una vez, 31 programas en total). Los grupos, horarios, cupos y estudiantes siguen siendo
+   sintéticos. «Programas» elige los primeros N (máx. 31) y «Semestres» limita los niveles (máx. 10); el tope de
+   créditos sube solo si hace falta. La vista previa muestra el origen y la fecha de `planes.json`.
 4. Pulse **Generar escenario**. Aparece una **vista previa**: asignaturas, grupos, estudiantes, gráfica de estudiantes
    por semestre, materias por estudiante y porcentaje de grupos llenos.
 

@@ -74,6 +74,12 @@ def show_preview(info):
         frame = pd.DataFrame({"Materias": [str(k) for k in s["courses_per_student"]],
                               "Estudiantes": list(s["courses_per_student"].values())}).set_index("Materias")
         st.bar_chart(frame, height=260, sort=False)
+    real = s.get("real_plans")
+    if real:
+        st.info(f"Materias y créditos reales del ITM: `bench/itm/{real['source']}` (generado el {real['generated']}; "
+                f"{real['validated']} de {real['total']} programas validados). Asignaturas compartidas entre programas: "
+                f"{number(real['shared_courses'])}; propias de un programa: {number(real['specific_courses'])}. "
+                f"Los grupos, horarios, cupos y estudiantes son sintéticos.")
     with st.expander("Configuración usada y resumen del generador"):
         st.json(info.config)
         st.code((info.path / "scenario.txt").read_text(), language="text")
@@ -89,6 +95,13 @@ with tab_scenario:
     with left:
         name = st.text_input("Nombre (opcional)", placeholder="ej. semestres-bajos",
                              help="Solo para reconocer el escenario en la lista; se añade a su identificador.")
+        real_plans = st.checkbox(
+            "Usar materias y créditos reales del ITM (bench/itm/planes.json)", key="real_plans",
+            help="Las asignaturas y sus créditos salen de las mallas curriculares publicadas por el ITM (36 de 37 "
+                 "programas validados; los que comparten malla cuentan una vez, 31 en total). Los grupos, horarios, "
+                 "cupos y estudiantes siguen siendo sintéticos. «Programas» elige los primeros N en orden alfabético y "
+                 "«Semestres» limita los niveles (máximo 10). El tope de créditos sube solo si algún nivel o el peor "
+                 "caso lo necesita.")
         programs = st.number_input(
             "Programas", 1, scenarios.MAX_PROGRAMS, scenarios.gen.PROGRAMS, step=1,
             help="Carreras de la institución (Ingeniería, Derecho...). Más programas = más asignaturas y más grupos.")
@@ -126,7 +139,7 @@ with tab_scenario:
     config = scenarios.ScenarioConfig(
         name=name, programs=int(programs), semesters=int(semesters), students_per_semester=counts,
         avoid_share=avoid / 100, regular_share=regular / 100, max_credits=int(max_credits), seed=int(seed),
-        capacities=capacities, full_share=full / 100)
+        capacities=capacities, full_share=full / 100, real_plans=bool(real_plans))
     problems = scenarios.validate(config)
     for problem in problems:
         st.error(problem)
