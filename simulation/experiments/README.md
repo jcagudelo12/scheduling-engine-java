@@ -45,3 +45,8 @@ java -jar simulation/target/sched-simulation.jar experiment \
   de la máquina (milisegundos del motor frente a minutos simulados). Con `timeMode: zero` en el JSON
   es exactamente reproducible.
 - Qué significan las salidas y sus limitaciones: [`docs/simulador.md`](../../docs/simulador.md).
+- Desde el [laboratorio de pruebas](../../lab/README.md#3-experimento) se puede lanzar el mismo experimento con un
+  formulario. Sus corridas van a `bench/lab-runs/experiments/` (ignorado por git) y **nunca** a `resultados/`, que
+  contiene los resultados oficiales de la tesis. Incluye una variante opcional de la distribución de semestres
+  (`population.semesterWeights`, ver [docs/simulador.md](../../docs/simulador.md#variante-distribución-de-semestres));
+  sin ella el experimento es idéntico al de siempre.

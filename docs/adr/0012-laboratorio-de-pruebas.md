@@ -45,7 +45,7 @@ lanza los scripts que ya existen (`bench/run-pico.sh`, `bench/generate_scenario.
 | Fase | Contenido | Estado |
 |---|---|---|
 | **1** | Pestañas **Escenario** (generar datos con estudiantes por semestre) y **Prueba de carga** (lanzar, ver en vivo con Grafana y k6, tabla de resultados) | Esta decisión; construida |
-| **2** | **Experimento de la tesis** con progreso y resultados | Pendiente. Antes hay que **decidir si el modelo del experimento incorpora semestres**: hoy su población solo tiene preferencia de jornada, así que un formulario "estudiantes por semestre" no tendría efecto sobre él |
+| **2** | **Experimento de la tesis** con progreso y resultados | Construida (ver la [nota del 2026-12-02](#nota-2026-12-02-fase-2-y-variante-opcional-de-semestres)) |
 | **3** | **Historial y comparación** de corridas y **Demo** (`/app/`) | Pendiente |
 
 ### Explorar y demostrar frente a medir cifras oficiales
@@ -95,7 +95,7 @@ quiera como root. Por eso:
 - Las cifras del laboratorio **no son oficiales** (ver arriba).
 - Solo una prueba a la vez (los puertos y los núcleos fijados son únicos): la página lo impone.
 
-**Pendiente**: fases 2 y 3, y la decisión sobre semestres en el modelo del experimento.
+**Pendiente**: fase 3.
 
 ## Alternativas consideradas
 
@@ -121,3 +121,31 @@ quiera como root. Por eso:
   cuidar el estado (la corrida vive en un proceso aparte y su estado en disco, así sobrevive a recargas). Si en el
   futuro la interfaz se queda corta, la lógica (`scenarios.py`, `runner.py`, `results.py`) no depende de Streamlit y se
   puede mover a FastAPI.
+
+## Nota (2026-12-02): fase 2 y variante opcional de semestres
+
+**Decisión sobre semestres: variante opcional.** La duda de la fase 2 era si el experimento debía incorporar los
+semestres. En realidad **ya los tenía**: cada perfil saca su semestre de la distribución de la consulta del ITM (tabla
+A4, 10 semestres). Lo que no existía era cambiarla. Se decidió:
+
+- **Por defecto se usa la distribución calibrada**, la de la tesis. Nada cambia en los resultados oficiales.
+- El laboratorio permite **reemplazarla** (campo opcional `population.semesterWeights`, 10 pesos relativos) como
+  experimento «¿y si...?». Esas corridas se **marcan como variante** («VARIANTE — no son resultados de la tesis») en la
+  página, en la lista de corridas y en `metadata.json`, y viven en `bench/lab-runs/experiments/`, separadas de
+  `simulation/experiments/resultados/`.
+- Cambio mínimo en el simulador: sin el campo, el generador de perfiles usa **el mismo código y la misma secuencia de
+  números aleatorios**. Se comprobó con el sha256 de `results.csv` y de `analysis.json` (modo `zero`, semilla 7, 100 y
+  30 perfiles) antes y después, y una prueba Java fija la huella de los perfiles. Además, el simulador escribe su avance
+  en stderr (`PROGRESS A 120/500`) para la barra de la página, sin tocar los archivos de resultados.
+
+**Fase 2 construida:** pestaña «3. Experimento» (formulario con ayudas, avance en vivo, detener, resultados con
+resumen por condición, pruebas estadísticas, gráficas, descargas, comparación con los oficiales y lista de corridas).
+Detalles en [`lab/README.md`](../../lab/README.md#3-experimento).
+
+- **Una corrida a la vez y excluyente con la prueba de carga.** Comparten CPU: el experimento en modo `measured` suma el
+  tiempo real del solver (una carga lo falsearía) y, al revés, un hilo al 100 % falsearía las cifras de la carga. La
+  exclusión es en las dos direcciones.
+- **Modo de tiempo `zero` por defecto en el laboratorio** (reproducible); `measured` queda disponible, con su
+  explicación, para parecerse a la tesis.
+- **Coste:** el jar del simulador se compila dentro del contenedor la primera vez (o si el código cambió), y la imagen
+  trae ahora `git` para que `metadata.json` anote la versión.
