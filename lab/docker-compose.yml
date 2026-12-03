@@ -1,0 +1,58 @@
+# Laboratorio de pruebas (página web local). Se arranca con lab/start.sh, que rellena las variables de abajo;
+# a mano, desde la RAÍZ del repositorio:
+#
+#   REPO_DIR="$PWD" HOST_UID=$(id -u) HOST_GID=$(id -g) DOCKER_GID=$(stat -c %g /var/run/docker.sock) \
+#     docker compose -f lab/docker-compose.yml up -d --build
+#
+# SEGURIDAD (solo desarrollo): monta el socket de Docker, que da control total del equipo a quien lo use. La
+# página solo escucha en 127.0.0.1. No lo despliegue nunca en un servidor. Ver docs/adr/0012-laboratorio-de-pruebas.md.
+
+name: sched-lab
+
+services:
+  lab:
+    container_name: sched-lab
+    build:
+      context: .
+      args:
+        UID: ${HOST_UID:?use lab/start.sh (define HOST_UID, HOST_GID, DOCKER_GID y REPO_DIR)}
+        GID: ${HOST_GID:?use lab/start.sh}
+    image: sched-lab:dev
+    user: "${HOST_UID}:${HOST_GID}"
+    # El socket de Docker pertenece a un grupo del equipo (docker); el usuario del contenedor entra a ese grupo.
+    group_add:
+      - "${DOCKER_GID:?use lab/start.sh (define DOCKER_GID)}"
+    init: true   # recoge los procesos huérfanos que dejan los scripts de la prueba
+    # Red del equipo: run-pico.sh espera a los contenedores de la prueba en 127.0.0.1 (balanceador 18080, ingesta
+    # 15051) y Grafana y k6 se publican allí. Con esta red, "127.0.0.1" del contenedor ES el del equipo. Por eso no
+    # hay "ports:": la página escucha solo en 127.0.0.1:8090 (ver --server.address abajo). Solo Linux (ver README).
+    network_mode: host
+    working_dir: ${REPO_DIR}
+    environment:
+      LAB_REPO_DIR: ${REPO_DIR}
+      STREAMLIT_SERVER_ADDRESS: 127.0.0.1
+      STREAMLIT_SERVER_PORT: "8090"
+      STREAMLIT_SERVER_HEADLESS: "true"
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+      STREAMLIT_SERVER_FILE_WATCHER_TYPE: none
+    # El repositorio va en la MISMA ruta que en el equipo: los compose que lanza run-pico.sh llevan rutas de archivos
+    # (montajes) que resuelve el Docker del equipo, no el contenedor; con otra ruta no encontraría nada.
+    volumes:
+      - type: bind
+        source: ${REPO_DIR}
+        target: ${REPO_DIR}
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+      - maven-cache:/home/lab/.m2   # evita bajar Maven y sus dependencias en cada arranque
+    command: ["streamlit", "run", "lab/app.py"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/_stcore/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    restart: "no"
+
+volumes:
+  maven-cache:

@@ -14,6 +14,10 @@ bench/results*/*.txt
 bench/results*/*_k6_dashboard.html
 bench/.venv/
 __pycache__/
+.pytest_cache/
+
+# Laboratorio de pruebas (lab/): escenarios generados y resultados de cada corrida; se regeneran desde la página
+bench/lab-runs/
 
 # Resultados crudos del experimento (los md y los json de resumen de simulation/experiments/ sí se versionan)
 simulation/experiments/**/results.csv
@@ -34,3 +38,15 @@ deploy/.env
 .idea/
 *.iml
 .jqwik-database
+
+# Grafo de graphify: se versionan graph.json, graph.html, GRAPH_REPORT.md, manifest.json, las etiquetas
+# y las exclusiones. Lo demás es local (caché, copias de respaldo, rutas de esta máquina).
+graphify-out/cache/
+graphify-out/20*/
+graphify-out/cost.json
+graphify-out/.graphify_python
+graphify-out/.graphify_root
+graphify-out/.graphify_build_state.json
+graphify-out/.graphify_labels.json.sig
+graphify-out/.graphify_labels.pending.json
+graphify-out/.graphify_*.tmp

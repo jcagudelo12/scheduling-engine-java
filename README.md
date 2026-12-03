@@ -205,6 +205,7 @@ sin Docker para el motor, el camino C (desarrollo local) está en la misma guía
 - [docs/simulador.md](docs/simulador.md) y [simulation/experiments/](simulation/experiments/README.md): el experimento estadístico.
 - [docs/calidad/](docs/calidad/README.md): el análisis de atributos de calidad (E1 a E5).
 - [bench/README.md](bench/README.md): pruebas de carga y de rendimiento.
+- [lab/README.md](lab/README.md): el **laboratorio de pruebas**, una página local para configurar un escenario, lanzar la prueba de carga y verla en vivo (solo necesita Docker).
 - [docs/sdk.md](docs/sdk.md): el diseño propuesto del agente de integración.
 
 ## Documentación
@@ -220,10 +221,11 @@ sin Docker para el motor, el camino C (desarrollo local) está en la misma guía
 | [SDK de integración](docs/sdk.md) | Diseño propuesto (todavía no existe) del agente que conecta cada universidad con el motor |
 | [Glosario](docs/glosario.md) | Términos del dominio, del algoritmo, de operación, de tecnologías y de estadística |
 | [Solución de problemas](docs/solucion-de-problemas.md) | Errores comunes al compilar, arrancar o desplegar |
-| [Decisiones de arquitectura (ADR)](docs/adr/) | Por qué el motor es como es: 0001 hexagonal, 0002 roles, 0003 réplica, 0004 token, 0005 varias instancias, 0006 mejores combinaciones, 0007 SDK, 0008 a 0011 de calidad (propuestos) |
+| [Decisiones de arquitectura (ADR)](docs/adr/) | Por qué el motor es como es: 0001 hexagonal, 0002 roles, 0003 réplica, 0004 token, 0005 varias instancias, 0006 mejores combinaciones, 0007 SDK, 0008 a 0011 de calidad (propuestos), 0012 laboratorio de pruebas |
 | [Atributos de calidad](docs/calidad/README.md) | Ficha de contexto, supuestos, priorización y los escenarios E1 a E5 |
 | [Cómo contribuir](CONTRIBUTING.md) | Flujo de trabajo, regla de capas, pruebas, cobertura, commits y ADRs |
 | [Prueba de carga](bench/README.md) | Metodología, resultados y las condiciones en que se midió cada cifra |
+| [Laboratorio de pruebas](lab/README.md) | Página web local para generar escenarios (estudiantes por semestre), lanzar la prueba de carga y verla en vivo; corre en un contenedor |
 | [Experimento pareado: cómo reproducirlo](simulation/experiments/README.md) | Pasos y archivos del experimento estadístico del simulador |
 
 ## Mapa del repositorio
@@ -247,6 +249,7 @@ simulation/              simulador de escenarios, institución simulada y experi
 benchmarks/              microbenchmarks con JMH                                             -> benchmarks/README.md
 quality/                 reglas de arquitectura (ArchUnit) y cobertura agregada (JaCoCo)     -> quality/README.md
 bench/                   prueba de carga con k6, perfiles y resultados                       -> bench/README.md
+lab/                     laboratorio de pruebas: página web local en Python (Streamlit)       -> lab/README.md
 deploy/                  despliegue local con varias instancias (Docker Compose)             -> deploy/README.md
 docs/                    documentación; docs/adr = decisiones de arquitectura
 ```
@@ -274,6 +277,7 @@ Cada nombre enlaza a su explicación desde cero en [docs/conceptos-base.md](docs
 | [Logback y formato ECS](docs/conceptos-base.md#logs-y-formato-ecs) | Logs de texto o JSON con id de correlación |
 | [JUnit 5](docs/conceptos-base.md#junit-5), [jqwik](docs/conceptos-base.md#pruebas-basadas-en-propiedades-jqwik), [Testcontainers](docs/conceptos-base.md#testcontainers), [ArchUnit](docs/conceptos-base.md#archunit), [JaCoCo](docs/conceptos-base.md#jacoco-y-la-cobertura) | Pruebas, propiedades, integración con NATS real, reglas de arquitectura y cobertura |
 | [JMH](docs/conceptos-base.md#jmh), [k6](docs/conceptos-base.md#k6) (con su [panel web](docs/conceptos-base.md#panel-web-de-k6)), [async-profiler y JFR](docs/conceptos-base.md#async-profiler-y-jfr), [Python y matplotlib](docs/conceptos-base.md#python-y-matplotlib) | Microbenchmarks, prueba de carga, perfilado y gráficas |
+| [Streamlit](docs/conceptos-base.md#streamlit-y-el-laboratorio-de-pruebas) y [socket de Docker](docs/conceptos-base.md#socket-de-docker) | Laboratorio de pruebas: página local para configurar y lanzar pruebas ([ADR 0012](docs/adr/0012-laboratorio-de-pruebas.md)); solo desarrollo, solo `127.0.0.1` |
 | [GitHub Actions](docs/conceptos-base.md#github-actions-integración-continua) | Integración continua (`./mvnw verify`) |
 | [El solver (CSP)](docs/conceptos-base.md#el-problema-del-horario-y-el-solver) | Backtracking, forward checking, MRV y ramificación y poda |
 | [Estadística](docs/conceptos-base.md#estadística-del-simulador-a-nivel-intuitivo) y Apache Commons Statistics | Análisis del experimento del simulador |

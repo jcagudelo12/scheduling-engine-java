@@ -1,0 +1,1 @@
+{"excludes": ["bench/results/profile/*.html", "bench/results/*-dark.png", "**/favicon.svg", "graphify-out/**"]}
