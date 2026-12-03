@@ -37,7 +37,7 @@ universidad), y el motor responde las consultas de los estudiantes desde una cop
 flowchart LR
     subgraph U["Universidad"]
         SA[("Sistema académico")]
-        SDK["SDK / agente<br/>(hoy: el simulador)"]
+        SDK["SDK / agente<br/>(sdk/)"]
         PORTAL["Portal de matrícula"]
     end
 
@@ -67,7 +67,7 @@ Las piezas, en una frase cada una:
 | Pieza | Qué hace |
 |---|---|
 | **Sistema académico** | La base de datos de la universidad: dueña de los grupos y los cupos. El motor nunca la consulta |
-| **SDK / agente** | Programa que la universidad instalaría para empujar su catálogo al motor. **Todavía no existe**: hoy su papel lo hace el **simulador** ([sdk.md](docs/sdk.md)) |
+| **SDK / agente** | Programa que la universidad instalaría para empujar su catálogo al motor. Existe en [`sdk/`](sdk/README.md) ([diseño](docs/sdk.md)): lee la base académica y empuja cambios al motor. Para probarlo hay una [universidad simulada](university/README.md); el **simulador** hace lo mismo con escenarios sintéticos |
 | **Ingesta** | La única instancia que recibe esos datos (por [gRPC](docs/conceptos-base.md#grpc-y-protocol-buffers), una conexión cifrada y con certificados en ambos lados, [mTLS](docs/conceptos-base.md#tls-mtls-certificados-ca-y-openssl)), valida su orden y los anota en el historial |
 | **NATS JetStream** | El "cuaderno de actas" compartido: guarda en orden la última carga completa del catálogo y los cambios posteriores ([conceptos](docs/conceptos-base.md#nats-y-jetstream)) |
 | **Instancias de consulta** | Réplicas del motor que leen ese historial, arman una copia en memoria del catálogo y responden a los estudiantes en milisegundos. Se pueden tener muchas |
@@ -206,7 +206,8 @@ sin Docker para el motor, el camino C (desarrollo local) está en la misma guía
 - [docs/calidad/](docs/calidad/README.md): el análisis de atributos de calidad (E1 a E5).
 - [bench/README.md](bench/README.md): pruebas de carga y de rendimiento.
 - [lab/README.md](lab/README.md): el **laboratorio de pruebas**, una página local para configurar un escenario, lanzar la prueba de carga y verla en vivo, correr el experimento, comparar corridas y encender la demo (solo necesita Docker).
-- [docs/sdk.md](docs/sdk.md): el diseño propuesto del agente de integración.
+- [sdk/README.md](sdk/README.md) y [docs/sdk.md](docs/sdk.md): el agente de integración (SDK) que conecta una base académica con el motor, y su diseño.
+- [university/README.md](university/README.md): la universidad simulada (PostgreSQL y FastAPI) contra la que se prueba el SDK.
 
 ## Documentación
 
@@ -218,10 +219,10 @@ sin Docker para el motor, el camino C (desarrollo local) está en la misma guía
 | [API HTTP](docs/api-http.md) | Autenticación con token, `POST /combinations` y `/alternatives`, códigos de error y sondas `/health` y `/ready` |
 | [Contrato con la institución](docs/contrato-institucion.md) | Protocolo gRPC de carga y cambios, y cómo probarlo con grpcurl o grpcui |
 | [Simulador](docs/simulador.md) | Comandos del simulador, institución simulada, experimento pareado y análisis estadístico |
-| [SDK de integración](docs/sdk.md) | Diseño propuesto (todavía no existe) del agente que conecta cada universidad con el motor |
+| [SDK de integración](docs/sdk.md) | Diseño del agente que conecta cada universidad con el motor (implementado en [`sdk/`](sdk/README.md)) |
 | [Glosario](docs/glosario.md) | Términos del dominio, del algoritmo, de operación, de tecnologías y de estadística |
 | [Solución de problemas](docs/solucion-de-problemas.md) | Errores comunes al compilar, arrancar o desplegar |
-| [Decisiones de arquitectura (ADR)](docs/adr/) | Por qué el motor es como es: 0001 hexagonal, 0002 roles, 0003 réplica, 0004 token, 0005 varias instancias, 0006 mejores combinaciones, 0007 SDK, 0008 a 0011 de calidad (propuestos), 0012 laboratorio de pruebas |
+| [Decisiones de arquitectura (ADR)](docs/adr/) | Por qué el motor es como es: 0001 hexagonal, 0002 roles, 0003 réplica, 0004 token, 0005 varias instancias, 0006 mejores combinaciones, 0007 SDK (implementado), 0008 a 0011 de calidad (propuestos), 0012 laboratorio de pruebas |
 | [Atributos de calidad](docs/calidad/README.md) | Ficha de contexto, supuestos, priorización y los escenarios E1 a E5 |
 | [Cómo contribuir](CONTRIBUTING.md) | Flujo de trabajo, regla de capas, pruebas, cobertura, commits y ADRs |
 | [Prueba de carga](bench/README.md) | Metodología, resultados y las condiciones en que se midió cada cifra |
@@ -246,6 +247,7 @@ adapters/                                                                       
   in-memory/             historial en memoria (simulación y pruebas)
 server/                  Spring Boot: composición e inyección, calentamiento, métricas       -> server/README.md
 simulation/              simulador de escenarios, institución simulada y experimento         -> simulation/README.md
+sdk/                     SDK de integración: agente universidad -> motor (solo usa proto/)   -> sdk/README.md
 benchmarks/              microbenchmarks con JMH                                             -> benchmarks/README.md
 quality/                 reglas de arquitectura (ArchUnit) y cobertura agregada (JaCoCo)     -> quality/README.md
 bench/                   prueba de carga con k6, perfiles y resultados                       -> bench/README.md
@@ -310,7 +312,7 @@ Qué debe hacer la institución: [contrato](docs/contrato-institucion.md#segurid
 **Pendiente:**
 
 - **Filtros y criterios del estudiante que faltan** del [ADR 0006](docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-de-implementación-2026-11-23): días libres, horas por día, mínimo de créditos y criterios ordenados (huecos, días, cupo). La ramificación y poda exacta, la jornada, la sede y las franjas permitidas ya están hechas.
-- **SDK de integración**: el agente con consultas configurables que cada universidad instalaría ([ADR 0007](docs/adr/0007-sdk-de-integracion-propio.md), [diseño](docs/sdk.md)). Hoy lo reemplaza el simulador.
+- **SDK de integración, lo que falta**: métricas, detección de cambios de menor latencia (CDC, [ADR 0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md)) y la guía de instalación para universidades reales. La versión base ya existe ([`sdk/`](sdk/README.md), [ADR 0007](docs/adr/0007-sdk-de-integracion-propio.md)).
 - **Avisos de cupo en vivo por WebSocket** y, cuando exista, verificar el mismo token al abrirlo.
 - ADR todavía *Propuestos* y sin implementar: [0008](docs/adr/0008-grupos-llenos-en-el-pico-de-matricula.md) (grupos llenos en el pico), [0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md) (detección de cambios en el SDK) y [0011](docs/adr/0011-repartir-la-demanda-entre-grupos.md) (repartir la demanda).
 - Rotación automática de certificados y un proxy de solo lectura para el socket de Docker de Traefik (ver [arquitectura](docs/arquitectura.md#seguridad)).

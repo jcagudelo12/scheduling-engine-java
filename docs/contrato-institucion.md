@@ -2,8 +2,8 @@
 
 > **Términos técnicos.** Si alguno de estos términos es nuevo, cada enlace lo explica desde cero en [conceptos-base.md](conceptos-base.md), y el [glosario](glosario.md) traduce el vocabulario del dominio: [gRPC](conceptos-base.md#grpc-y-protocol-buffers) (llamadas remotas entre programas con mensajes binarios); [protobuf](conceptos-base.md#grpc-y-protocol-buffers) (formato binario de esos mensajes); [TLS/mTLS](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (conexión cifrada; en mTLS el servidor también exige certificado al cliente); [CA](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (autoridad que firma certificados); [PEM/PKCS#8/SAN](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (formato de texto de llaves y certificados, tipo de llave privada y lista de nombres válidos de un certificado); [JWT/Bearer](conceptos-base.md#jwt-y-bearer) (token firmado enviado en `Authorization: Bearer`); [EdDSA/Ed25519](conceptos-base.md#firma-eddsa-ed25519-y-llaves-pública-y-privada) (algoritmo de firma con llave pública y privada); [kid](conceptos-base.md#kid-el-identificador-de-la-llave) (nombre de la llave con que se firmó el token); [NATS/JetStream](conceptos-base.md#nats-y-jetstream) (mensajería que guarda en orden el historial del catálogo); [ADR](conceptos-base.md#adr-decisiones-de-arquitectura) (registro de una decisión de arquitectura); [SDK](conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc) (agente que cada universidad instalaría para enviar su catálogo; todavía no existe).
 
-Cómo entra la información de la universidad al motor. Este contrato lo implementará el
-[SDK](sdk.md), y hoy lo implementa el simulador
+Cómo entra la información de la universidad al motor. Este contrato lo implementa el
+[SDK](sdk.md) (módulo [`sdk/`](../sdk/README.md)) y, para pruebas, el simulador
 ([`FakeInstitution`](../simulation/src/main/java/sched/simulation/FakeInstitution.java)).
 
 - **Definición:** [`proto/src/main/proto/institution/v1/`](../proto/src/main/proto/institution/v1/).

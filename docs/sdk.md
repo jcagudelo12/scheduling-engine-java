@@ -1,23 +1,15 @@
-# SDK de integración (diseño propuesto)
+# SDK de integración
 
-> **Términos técnicos.** Si alguno de estos términos es nuevo, cada enlace lo explica desde cero en [conceptos-base.md](conceptos-base.md), y el [glosario](glosario.md) traduce el vocabulario del dominio: [SDK](conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc) (agente que cada universidad instalaría para enviar su catálogo; todavía no existe); [gRPC](conceptos-base.md#grpc-y-protocol-buffers) (llamadas remotas entre programas con mensajes binarios); [TLS/mTLS](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (conexión cifrada; en mTLS el servidor también exige certificado al cliente); [PEM/PKCS#8/SAN](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (formato de texto de llaves y certificados, tipo de llave privada y lista de nombres válidos de un certificado); [ADR](conceptos-base.md#adr-decisiones-de-arquitectura) (registro de una decisión de arquitectura); [Testcontainers](conceptos-base.md#testcontainers) (levanta contenedores reales desde las pruebas); [JDBC/YAML/PostgreSQL/SQL](conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc) (piezas del SDK propuesto: acceso a bases de datos y formato de configuración).
+> **Términos técnicos.** Si alguno de estos términos es nuevo, cada enlace lo explica desde cero en [conceptos-base.md](conceptos-base.md), y el [glosario](glosario.md) traduce el vocabulario del dominio: [SDK](conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc) (agente que cada universidad instala para enviar su catálogo); [gRPC](conceptos-base.md#grpc-y-protocol-buffers) (llamadas remotas entre programas con mensajes binarios); [TLS/mTLS](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (conexión cifrada; en mTLS el servidor también exige certificado al cliente); [PEM/PKCS#8/SAN](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (formato de texto de llaves y certificados, tipo de llave privada y lista de nombres válidos de un certificado); [ADR](conceptos-base.md#adr-decisiones-de-arquitectura) (registro de una decisión de arquitectura); [Testcontainers](conceptos-base.md#testcontainers) (levanta contenedores reales desde las pruebas); [JDBC/PostgreSQL/SQL](conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc) (acceso a bases de datos).
 
-> **Estado: propuesta.** El SDK todavía no existe. Este documento recoge el diseño del
-> [ADR 0007](adr/0007-sdk-de-integracion-propio.md) para que el equipo lo discuta y lo
-> implemente. Los nombres, el formato de configuración y los ejemplos son ilustrativos.
+> **Estado: implementado** (fases 1 y 2 del plan del [ADR 0007](adr/0007-sdk-de-integracion-propio.md), 2026-12-03). El código
+> está en [`sdk/`](../sdk/README.md); ese README explica cómo instalarlo y ejecutarlo. Este documento explica **cómo está
+> diseñado y por qué**. Lo que sigue como propuesta se indica al final (métricas, CDC, otras bases).
 
 ## Qué es
 
-> **Sobre las tecnologías de este documento.** El SDK es una propuesta; **JDBC**, **PostgreSQL** y **YAML**
-> aparecen como ejemplos del diseño, no como algo que el motor use hoy. **JDBC** es el estándar de Java para
-> hablar con bases de datos (un *driver* por cada tipo de base); **PostgreSQL** es una base de datos
-> relacional popular, usada aquí solo como ejemplo de la base académica de una universidad; **YAML** es un
-> formato de texto para configuración (`clave: valor` con sangrías), con el que cada universidad configuraría
-> el agente sin escribir código. Más en
-> [conceptos-base.md](conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc).
-
-Un **agente** que cada universidad instala en su infraestructura. Lee el sistema académico,
-detecta los cambios de grupos y cupos, y los envía al motor en tiempo real por el
+Un **agente** que cada universidad instala en su infraestructura. Lee el sistema académico, detecta los
+cambios de grupos y cupos, y los envía al motor casi en tiempo real por el
 [contrato gRPC](contrato-institucion.md). La universidad lo **configura**; no escribe código.
 
 ```mermaid
@@ -25,20 +17,19 @@ flowchart LR
     subgraph U["Infraestructura de la universidad"]
         BD[("Base de datos<br/>académica")]
         AG["Agente SDK"]
-        CFG["config.yml"]
-        ST[("estado local")]
+        ST[("estado.json<br/>último seq")]
     end
     MOTOR["Motor<br/>ingest :50051"]
 
-    CFG -.-> AG
-    AG -- "consultas SQL<br/>cada N segundos" --> BD
+    AG -- "SQL de solo lectura<br/>cada 2 s" --> BD
     AG <--> ST
     AG -- "LoadCatalog<br/>SyncChanges (abierto)" --> MOTOR
 ```
 
-Hoy el papel del agente lo cumple, de forma mínima, el simulador:
-[`FakeInstitution`](../simulation/src/main/java/sched/simulation/FakeInstitution.java) muestra
-cómo abrir los dos RPC con grpc-java y es un buen punto de partida para el adaptador `Motor`.
+Para probarlo hay una universidad simulada ([`university/`](../university/README.md), ADR 0014) con las tres vistas del
+contrato de lectura. Antes del SDK, el simulador
+([`FakeInstitution`](../simulation/src/main/java/sched/simulation/FakeInstitution.java)) cumplía un papel mínimo:
+cargaba catálogos y mandaba ráfagas de cupos; el SDK usa el mismo patrón de gRPC pero con un stream persistente.
 
 ## Responsabilidades
 
@@ -48,76 +39,69 @@ cómo abrir los dos RPC con grpc-java y es un buen punto de partida para el adap
 4. **Enviarlos** por un `SyncChanges` que se mantiene abierto, y procesar cada respuesta.
 5. **Recuperarse:** reconectarse si se cae el canal y hacer una carga completa cuando el motor
    lo pida.
-6. **Ser observable:** logs claros, y métricas como el último `seq` confirmado, el retraso y los
-   errores, para que la universidad sepa si la sincronización está sana.
+6. **Ser observable:** un registro por ciclo con lo enviado y el `seq`, avisos claros y sin secretos. *(Métricas
+   —último `seq`, retraso, errores— siguen como propuesta.)*
 
 ## Arquitectura hexagonal del SDK
 
-El SDK es un **hexágono propio**: no depende de los módulos del motor, solo de `proto/`.
+El SDK es un **hexágono propio**: no depende de los módulos del motor, solo de `proto/` (el módulo excluye
+incluso `sched-domain`, que `proto/` trae por sus conversiones). Una regla de ArchUnit en `quality/` lo vigila.
 
 ```mermaid
 flowchart TB
     subgraph AD["Adaptadores"]
-        JDBC["fuente-jdbc<br/>SQL configurable"]
-        CDC["fuente-cdc<br/>(futuro)"]
-        GRPC["motor-grpc"]
-        FILE["estado-archivo"]
+        PG["postgres<br/>JDBC, consultas configurables"]
+        CDC["cdc<br/>(futuro)"]
+        GRPC["grpc<br/>MotorGrpc"]
+        FILE["archivo<br/>EstadoArchivo"]
     end
     subgraph CORE["Núcleo del SDK"]
-        APP["aplicación<br/>CargaInicial · Sincronizar · Resincronizar"]
-        DOM["dominio<br/>FotoCatalogo · Diferencias · Secuencia"]
+        APP["aplicacion<br/>Sincronizador y puertos"]
+        DOM["dominio<br/>Grupo, FotoCatalogo, Diferencias"]
     end
-    AGENT["agente<br/>composición y configuración"]
+    MAIN["Main<br/>composición y configuración"]
     PROTO["proto/ (compartido con el motor)"]
 
-    JDBC --> APP
+    PG --> APP
     CDC --> APP
     GRPC --> APP
     GRPC --> PROTO
     FILE --> APP
     APP --> DOM
-    AGENT --> JDBC
-    AGENT --> GRPC
-    AGENT --> FILE
+    MAIN --> PG
+    MAIN --> GRPC
+    MAIN --> FILE
 ```
 
-Estructura sugerida si se implementa en Java (ver "Lenguaje" en el ADR 0007):
-
 ```
-sdk/
-  domain/              FotoCatalogo, Grupo, Diferencias (calcula eventos), Secuencia
-  application/         casos de uso y puertos
-  adapters/
-    source-jdbc/       FuenteAcademica con consultas SQL configurables
-    engine-grpc/       Motor sobre grpc-java (usa proto/)
-    state-file/        EstadoLocal en un archivo
-  agent/               main, lectura de configuración y composición
+sdk/src/main/java/sched/sdk/
+  dominio/       Grupo, Franja, FotoCatalogo, Cambio, Diferencias, ConstructorDeFoto (puro, solo java.*)
+  aplicacion/    Sincronizador (el ciclo) y los puertos FuenteAcademica, Motor, CanalDeCambios, EstadoLocal, Reloj
+  adaptadores/   postgres/, grpc/, archivo/
+  Configuracion, Main
 ```
 
 ### Puertos
 
 ```java
-/** Lo que la universidad tiene ahora. */
-interface FuenteAcademica {
-    FotoCatalogo leer() throws FuenteNoDisponible;
-}
+interface FuenteAcademica { FotoCatalogo leer() throws FuenteNoDisponible; }   // lo que la universidad tiene ahora
 
-/** El motor, visto desde el SDK. */
-interface Motor {
-    void cargar(long seq, FotoCatalogo foto);       // LoadCatalog
-    CanalDeCambios abrirCambios();                  // SyncChanges
+interface Motor {                                                              // el motor, visto desde el SDK
+    void cargar(long seq, FotoCatalogo foto) throws MotorNoDisponible, CargaRechazada;   // LoadCatalog
+    CanalDeCambios abrirCambios() throws MotorNoDisponible;                              // SyncChanges
 }
 
 interface CanalDeCambios extends AutoCloseable {
-    RespuestaMotor enviar(long seq, Cambio cambio); // Ack | ResyncRequired | Rejected
+    RespuestaMotor enviar(long seq, Cambio cambio, Duration espera) throws CanalCaido;   // Ack | ResyncRequerido | Rechazado
+    boolean vivo();
 }
 
-/** Sobrevive a reinicios del agente. */
-interface EstadoLocal {
-    Optional<Estado> leer();                        // último seq confirmado y foto
-    void guardar(Estado estado);
-}
+interface EstadoLocal { OptionalLong ultimoSeq(); void guardar(long ultimoSeq); }        // sobrevive a reinicios
+interface Reloj { Instant ahora(); void dormir(Duration d); }                            // para probar sin esperar
 ```
+
+`EstadoLocal` guarda **solo el último `seq`**, no la foto: como el arranque siempre hace una carga completa, la foto
+anterior no hace falta, y así el archivo es diminuto.
 
 ### Dominio: de dos fotos a eventos
 
@@ -128,105 +112,92 @@ interface EstadoLocal {
 | Está en `actual` y no en `anterior` | `section_upserted` |
 | Está en `anterior` y no en `actual` | `section_removed` |
 | Solo cambió el cupo disponible | `seats_changed` |
-| Cambió el horario, el curso, el cupo total, la jornada o la sede | `section_upserted` |
+| Cambió el horario, la asignatura, el cupo total, la jornada o la sede | `section_upserted` |
 | Igual | nada |
+| **Cambió el máximo de créditos, o los créditos de una asignatura (o apareció una con créditos)** | **no hay evento: carga completa** |
 
-Es lógica pura y sin dependencias: la parte más fácil de probar y la más importante de tener
-bien probada.
+El orden es **determinista**: primero los borrados, luego los nuevos y modificados, al final los cupos; dentro de cada
+grupo, por identificador. (Una asignatura que desaparece de la lista no obliga a nada: al motor solo le sobra un
+crédito inofensivo.) Es lógica pura y sin dependencias: la parte más fácil de probar y la más importante de tener bien probada.
 
 ## Ciclo de sincronización
 
 ```
 arrancar:
-    foto ← fuente.leer()
-    seq  ← (estado.leer().seq + 1) o 1
-    motor.cargar(seq, foto)                  # siempre carga completa al arrancar
-    guardar(seq, foto)
+    seq ← (estado.ultimoSeq o 0) + 1
+    motor.cargar(seq, fuente.leer())            # SIEMPRE carga completa al arrancar; reintenta con espera creciente
+    anterior ← foto; guardar(seq)
+    abrir UN stream SyncChanges y mantenerlo
 
-repetir cada intervalo:
-    actual ← fuente.leer()
-    para cada cambio en Diferencias.entre(foto, actual):
-        seq ← seq + 1
-        según canal.enviar(seq, cambio):
-            Ack             → seguir
-            ResyncRequired  → ir a "resincronizar"
-            Rejected        → registrar el error y resincronizar (el seq no se consumió)
-    foto ← actual
-    guardar(seq, foto)
+repetir cada intervalo (2 s):
+    actual ← fuente.leer()                      # si falla: avisar y esperar al próximo ciclo
+    si Diferencias.entre(anterior, actual) es RecargaCompleta:  carga completa
+    si no, para cada cambio, en orden:
+        seq ← ultimoSeq + 1
+        según canal.enviar(seq, cambio) (esperando la respuesta antes del siguiente):
+            Ack             → ultimoSeq ← seq; anterior ← anterior + cambio; guardar
+            ResyncRequerido → carga completa (con seq = ultimoSeq + 1) y terminar el ciclo
+            Rechazado       → avisar el motivo y carga completa (el seq rechazado NO se consumió)
+            CanalCaido      → reconectar (1, 2, 4... 30 s) y reenviar el MISMO seq
 
-si se cae el canal:
-    reconectar con espera creciente (1 s, 2 s, 4 s… hasta un tope)
-    reenviar desde el último cambio sin Ack (el motor ignora los repetidos)
-
-resincronizar:
-    seq ← seq + 1
-    motor.cargar(seq, fuente.leer())
+apagar (SIGTERM):
+    dejar de leer, terminar el cambio en curso, cerrar el stream, guardar el estado
 ```
 
-Decisiones que simplifican:
+Decisiones, y por qué:
 
-- **Carga completa al arrancar, siempre.** El motor la acepta con cualquier `seq`, así que el
-  agente no necesita recordar nada para empezar bien. `EstadoLocal` solo sirve para que el `seq`
-  siga creciendo entre reinicios y facilitar el diagnóstico.
-- **Ante cualquier duda, carga completa.** Es la operación segura: reemplaza todo el catálogo.
-- **Reenviar es seguro:** un `seq` repetido responde `Ack` sin efecto.
-- **Validar antes de enviar.** El motor descarta una carga completa entera si un solo grupo es
-  inválido (sin identificador, o con una franja fuera de `0 ≤ inicio < fin ≤ 1440`). El agente
-  debe aplicar las mismas reglas al leer la fuente, dejar fuera los grupos inválidos y
-  reportarlos. Si no, un dato malo en la base de la universidad bloquearía toda la
-  sincronización.
+- **Carga completa al arrancar, siempre.** El motor la acepta con cualquier `seq` (reemplaza todo y reinicia su
+  secuencia), así que el agente no necesita recordar nada para empezar bien.
+- **`anterior` avanza con cada `Ack`**, no al final del ciclo. Si el ciclo se interrumpe, el siguiente compara contra lo
+  que el motor **sí** aceptó: no se pierde ni se duplica nada.
+- **Un solo stream `SyncChanges`, y se espera cada respuesta.** Cerrar un stream marca las réplicas como
+  desactualizadas (`stale`) hasta el siguiente cambio aplicado, así que no se abre uno por evento. Esperar la respuesta
+  mantiene el orden y permite reaccionar al instante a un `resync_required` o `rejected`.
+- **Tras `Rejected`, carga completa.** El `seq` rechazado **no se consumió**: la carga usa `ultimoSeq + 1`, que reinicia
+  la secuencia del motor. (La primera versión de esta propuesta sumaba uno al `seq` aunque hubiera rechazo, lo que dejaba
+  un hueco.) Reenviar el mismo evento no sirve: volvería a ser rechazado.
+- **Tras una caída del stream, reenviar el último cambio sin confirmar con el mismo `seq`**; si el motor responde
+  `resync_required`, carga completa. El [diagrama del contrato](contrato-institucion.md) dice carga completa ante la
+  duda; ambas opciones son seguras, y reenviar evita retransmitir todo el catálogo por un corte breve.
+- **Validar antes de enviar.** El motor descarta una carga completa entera si un solo grupo es inválido. El SDK aplica las
+  mismas reglas al leer, deja fuera los grupos inválidos y los reporta (una vez, no cada ciclo).
+- **Créditos y reglas, solo por carga completa.** Los eventos no los transportan.
 
-## Configuración (ejemplo ilustrativo)
+## Configuración
 
-```yaml
-motor:
-  url: motor.ejemplo.edu.co:50051
-  tls:                              # mTLS obligatorio (docs/contrato-institucion.md)
-    cert: /etc/sdk/cliente.crt
-    key: /etc/sdk/cliente.key       # PKCS#8
-    ca: /etc/sdk/ca-motor.crt
+Por variables de entorno (la lista completa, con valores por defecto, está en [`sdk/README.md`](../sdk/README.md#configuración)).
+Lo único que adapta cada universidad es la consulta: cómo se llaman sus tablas y columnas. Por defecto el SDK lee tres
+vistas ([university/db/002_vistas_sdk.sql](../university/db/002_vistas_sdk.sql)):
 
-fuente:
-  tipo: jdbc
-  url: jdbc:postgresql://bd-academica:5432/matricula
-  usuario: lector_motor             # usuario de solo lectura
-  clave: ${SDK_DB_PASSWORD}
-  intervalo: 3s
-  # La consulta debe devolver una fila por franja con estas columnas exactas (`shift` y `campus` son opcionales).
-  grupos: |
-    SELECT g.codigo        AS section_id,
-           g.curso         AS course_id,
-           g.cupo_total    AS capacity,
-           g.cupo_libre    AS available_seats,
-           g.jornada       AS shift,          -- opcional: "diurna", "nocturna"…
-           g.sede          AS campus,         -- opcional: "Sede Norte"…
-           h.dia           AS day,            -- 1 = lunes … 7 = domingo
-           h.hora_inicio   AS start_time,     -- HH:MM
-           h.hora_fin      AS end_time
-    FROM grupos g JOIN horarios h ON h.grupo = g.codigo
-    WHERE g.periodo = '2027-1'
-
-estado:
-  archivo: /var/lib/sched-sdk/estado.json
+```sql
+-- sdk_grupos: una fila POR FRANJA de cada grupo (shift y campus pueden ser NULL)
+SELECT section_id, course_id, capacity, available_seats, shift, campus, day, start_minute, end_minute FROM sdk_grupos;
+-- sdk_asignaturas: créditos por asignatura con grupos
+SELECT course_id, credits FROM sdk_asignaturas;
+-- sdk_reglas: una fila con el tope de créditos del periodo (0 = sin tope)
+SELECT max_credits FROM sdk_reglas;
 ```
 
-Lo único que adapta cada universidad es la consulta: cómo se llaman sus tablas y columnas.
+Una universidad real reemplaza estas tres consultas (`SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS`)
+por las suyas, manteniendo los **nombres de las columnas**; el día es 1 (lunes) a 7 (domingo) y las horas son minutos desde
+la medianoche (no `HH:MM`).
 
-## Cómo probarlo
+## Cómo se prueba
 
 | Nivel | Qué se prueba | Cómo |
 |---|---|---|
-| Dominio | `Diferencias` y numeración de `seq` | Pruebas unitarias puras |
-| Aplicación | Ciclo de sincronización, resync y reconexión | Con puertos falsos en memoria |
-| `source-jdbc` | Lectura y mapeo de columnas | Base de datos en contenedor (Testcontainers) |
-| Extremo a extremo | Agente contra el motor real | `deploy/docker-compose.yml` + una base de datos de ejemplo; verificar con `POST /combinations` que los cambios llegan |
+| Dominio | `Diferencias` (cada fila de la tabla, créditos y reglas, orden) y agrupación de filas | Pruebas unitarias puras |
+| Aplicación | Arranque, `seq` consecutivos, `Ack`, resincronización, rechazo, reconexión con el mismo `seq`, ciclo interrumpido | `Sincronizador` con puertos falsos en memoria |
+| `grpc` | Bloques (mismo `seq`, reglas solo en el primero, 200 por bloque), un solo stream a lo largo de varios ciclos | Servidor gRPC falso en el mismo proceso |
+| `postgres` | Lectura y mapeo de columnas, rol de solo lectura | PostgreSQL real con Testcontainers (crea las vistas con los SQL de `university/db/`) |
+| `archivo` | Ida y vuelta del estado y escritura atómica | Carpeta temporal |
+| Extremo a extremo | SDK real contra el motor real y la universidad simulada | `lab/run-demo.sh` (con `SIN_CATALOGO_DEMO=1`), `university/start.sh`, `sdk/start.sh` y `POST /combinations` con el token de la universidad |
 
-## Fases sugeridas
+## Pendiente (propuesta)
 
-1. **Núcleo:** dominio y aplicación con puertos falsos y pruebas.
-2. **Adaptadores mínimos:** `engine-grpc`, `source-jdbc` (PostgreSQL) y `state-file`; prueba
-   extremo a extremo en Docker Compose.
-3. **Distribución:** imagen de Docker, documentación de instalación para universidades y una
-   base de datos de ejemplo.
-4. **Producción:** TLS y autenticación ante el motor, métricas y más bases de datos.
-5. **Menor latencia:** adaptador CDC o por eventos.
+1. **Métricas** (último `seq` confirmado, retraso, errores), además del registro.
+2. **Más bases de datos** y un archivo de configuración propio si hace falta.
+3. **Detección de menor latencia** (CDC, triggers o eventos de la universidad) como otros adaptadores de
+   `FuenteAcademica`: es la decisión abierta del [ADR 0010](adr/0010-deteccion-de-cambios-en-el-sdk.md).
+4. **Distribución para universidades reales:** guía de instalación, secretos de Docker para la clave de la base y la
+   rotación de certificados.

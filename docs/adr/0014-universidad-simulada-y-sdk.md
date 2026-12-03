@@ -66,7 +66,7 @@ de esto debe exponerse a una red ni usarse con datos reales.
 - Aparece un componente más para mantener (`university/`), pero es solo herramienta de desarrollo y no
   toca los módulos Java del motor.
 - Las vistas congelan un contrato que el SDK de la fase 2 puede verificar con pruebas.
-- Queda pendiente: construir el SDK, decidir el ADR 0010 y actualizar `docs/sdk.md` (se hará con el SDK).
+- Queda pendiente: decidir el ADR 0010 para producción (la fase 2 ya implementó la opción A; ver la nota al final).
 - Limitación conocida: una sola clave de demostración y una API sin límite de intentos; no es un modelo
   de seguridad de producción.
 
@@ -80,3 +80,11 @@ de esto debe exponerse a una red ni usarse con datos reales.
   detección de cambios ni el ciclo del SDK.
 - **Que la API de la universidad empuje al motor directamente, sin SDK:** la universidad pasaría a
   conocer al motor (contradice la premisa de esta simulación y el ADR 0002) y no se probaría el SDK.
+
+## Nota (2026-12-03): fase 2 hecha
+
+El SDK en Java existe (`sdk/`, ver [sdk/README.md](../../sdk/README.md) y [sdk.md](../sdk.md)): módulo Maven que depende solo
+de `proto/`, lee las tres vistas con `sdk_lector` y sigue el ciclo descrito arriba. Para el `Rejected` se eligió **carga
+completa** (no reenviar el mismo `seq`: sería rechazado de nuevo). `lab/run-demo.sh` acepta `SIN_CATALOGO_DEMO=1` para que
+el catálogo del motor lo ponga el SDK. Se probó de extremo a extremo con inscripciones, cambios de cupo, altas y bajas de
+grupos y cambios de créditos.

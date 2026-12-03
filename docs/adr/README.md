@@ -14,7 +14,7 @@ notas fechadas o lo reemplaza otro. Términos técnicos: [conceptos-base.md](../
 | [0004](0004-contexto-del-estudiante-en-token-firmado.md) | Recibir el contexto del estudiante en un token firmado por la institución | Aceptado |
 | [0005](0005-varias-instancias-con-historial-compartido.md) | Compartir el catálogo entre instancias con un historial en NATS JetStream | Aceptado |
 | [0006](0006-mejores-combinaciones-con-ramificacion-y-poda.md) | Devolver las 5 mejores combinaciones con ramificación y poda y filtros del estudiante | Aceptado (implementación parcial) |
-| [0007](0007-sdk-de-integracion-propio.md) | Construir el SDK de integración como un agente propio | Propuesto |
+| [0007](0007-sdk-de-integracion-propio.md) | Construir el SDK de integración como un agente propio | Aceptado |
 | [0008](0008-grupos-llenos-en-el-pico-de-matricula.md) | Evitar recomendar grupos que ya se llenaron durante el pico de matrícula | Propuesto |
 | [0009](0009-tiempo-maximo-de-la-busqueda.md) | Acotar el tiempo de búsqueda de las 5 mejores combinaciones | Aceptado |
 | [0010](0010-deteccion-de-cambios-en-el-sdk.md) | Detectar los cambios de cupo en el SDK sin cargar la base académica | Propuesto |

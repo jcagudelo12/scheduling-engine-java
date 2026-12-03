@@ -18,14 +18,14 @@ inscribirse y emite los tokens de ingreso. Por qué existe: [ADR 0014](../docs/a
    (Python, FastAPI)                  |
    inscribe, emite tokens,            |  vistas de solo lectura (sdk_*)
    administra el catálogo             v
-                              SDK (SIGUIENTE FASE, aún no existe)
+                              SDK (sdk/, agente en Java)
                                       |  gRPC
                                       v
                               motor de horarios (Java)
 ```
 
 La universidad **no sabe que el motor existe**. El SDK (el "agente" del [ADR 0007](../docs/adr/0007-sdk-de-integracion-propio.md),
-que se escribirá en Java) leerá periódicamente la base con un usuario que solo puede mirar, y le avisará al motor.
+que se escribirá en Java) lee periódicamente la base con un usuario que solo puede mirar, y le avisa al motor (ver [sdk/README.md](../sdk/README.md)).
 
 ## Qué necesita
 
