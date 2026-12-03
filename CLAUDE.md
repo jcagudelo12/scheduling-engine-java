@@ -10,7 +10,10 @@
   externos que no están en el repo.
 - Puede estar desactualizado. Si el código cambió desde que se generó, actualízalo con `/graphify . --update`
   (el código se reprocesa sin costo; solo los documentos cambiados gastan tokens).
-- `graphify-out/` no se versiona (está en `.gitignore`): cada persona lo genera en su máquina con `/graphify`.
+- El grafo **se versiona** (`graph.json`, `graph.html`, `GRAPH_REPORT.md`, `manifest.json`, etiquetas y
+  exclusiones); la caché y los archivos con rutas de cada máquina no. Para que se actualice solo tras cada commit,
+  cada persona instala una vez el hook: `graphify hook install` (reprocesa solo el código cambiado, sin tokens).
+  El hook deja `graphify-out/` modificado: inclúyelo en el siguiente commit.
 
 ## El repositorio
 

@@ -39,5 +39,14 @@ deploy/.env
 *.iml
 .jqwik-database
 
-# Grafo local de graphify (se regenera con /graphify; no se versiona)
-graphify-out/
+# Grafo de graphify: se versionan graph.json, graph.html, GRAPH_REPORT.md, manifest.json, las etiquetas
+# y las exclusiones. Lo demás es local (caché, copias de respaldo, rutas de esta máquina).
+graphify-out/cache/
+graphify-out/20*/
+graphify-out/cost.json
+graphify-out/.graphify_python
+graphify-out/.graphify_root
+graphify-out/.graphify_build_state.json
+graphify-out/.graphify_labels.json.sig
+graphify-out/.graphify_labels.pending.json
+graphify-out/.graphify_*.tmp
