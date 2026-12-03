@@ -1,7 +1,7 @@
 # Graph Report - scheduling-engine-java  (2026-12-02)
 
 ## Corpus Check
-- 329 files · ~231,269 words
+- 329 files · ~231,310 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 18 file(s) not represented in the graph (top: (none) 5, .properties 5, .proto 4)
 
@@ -11,7 +11,7 @@
 - Token cost: 815,147 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `21bb436f`
+- Built from commit: `cb0e0625`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -207,10 +207,10 @@
 ## Surprising Connections (you probably didn't know these)
 - `Traefik (balanceador)` --semantically_similar_to--> `Traefik como balanceador (descartado nginx)`  [INFERRED] [semantically similar]
   deploy/README.md → docs/adr/0005-varias-instancias-con-historial-compartido.md
-- `Diferencias.entre (foto anterior vs actual a eventos)` --semantically_similar_to--> `CatalogEvent / CatalogChange`  [INFERRED] [semantically similar]
-  docs/sdk.md → domain/README.md
 - `In-memory catalog replica with seq numbering` --semantically_similar_to--> `CatalogReplica`  [INFERRED] [semantically similar]
   README.md → application/README.md
+- `Diferencias.entre (foto anterior vs actual a eventos)` --semantically_similar_to--> `CatalogEvent / CatalogChange`  [INFERRED] [semantically similar]
+  docs/sdk.md → domain/README.md
 - `Inward dependency rule (adapters -> application -> solver -> domain)` --conceptually_related_to--> `Adapters (inbound/outbound, no business rules)`  [INFERRED]
   CONTRIBUTING.md → adapters/README.md
 - `Scheduling Engine README` --references--> `adapters README`  [EXTRACTED]
@@ -754,7 +754,7 @@ Cohesion: 1.00
 Nodes (3): CPU usage vs load chart (Uso de CPU segun la carga), Java CPU series: ~50% at 1000 rps rising to 120% at 8000 rps, Container CPU limit of 2 cores (200%)
 
 ## Knowledge Gaps
-- **178 isolated node(s):** `CLASH`, `NO_SEATS`, `NOT_SELECTED`, `REARRANGED`, `ASSISTED` (+173 more)
+- **178 isolated node(s):** `DUPLICATE`, `NEXT`, `DOCKER_GID`, `HOST_GID`, `HOST_UID` (+173 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 859 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **56 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -765,12 +765,12 @@ _Questions this graph is uniquely positioned to answer:_
   _High betweenness centrality (0.108) - this node is a cross-community bridge._
 - **Are the 11 inferred relationships involving `CourseId` (e.g. with `.courseIdsListsCoursesWithSectionsSortedById()` and `.courseWithoutKnownCreditsCountsZeroAndRepeatedCountOnce()`) actually correct?**
   _`CourseId` has 11 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `CLASH`, `NO_SEATS`, `NOT_SELECTED` to the rest of the system?**
+- **What connects `DUPLICATE`, `NEXT`, `DOCKER_GID` to the rest of the system?**
   _178 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `.execute` be split into smaller, more focused modules?**
   _Cohesion score 0.1253968253968254 - nodes in this community are weakly interconnected._
 - **Why does `bench README (load test)` connect `bench README` to `bench README (2)`, `CONTRIBUTING guide`, `profile server (3)`?**
-  _High betweenness centrality (0.071) - this node is a cross-community bridge._
+  _High betweenness centrality (0.074) - this node is a cross-community bridge._
 - **Are the 11 inferred relationships involving `SectionId` (e.g. with `.appliesEventsInOrder()` and `.courseIdsListsCoursesWithSectionsSortedById()`) actually correct?**
   _`SectionId` has 11 INFERRED edges - model-reasoned connections that need verification._
 - **Should `CatalogEvent` be split into smaller, more focused modules?**

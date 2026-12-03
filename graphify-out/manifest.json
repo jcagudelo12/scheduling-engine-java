@@ -1992,9 +1992,9 @@
     "semantic_hash": "665b13a85d5d459ebb2775c36ba53162"
   },
   "CLAUDE.md": {
-    "mtime": 1796259507.6962793,
-    "seen": 1796259586.5557454,
-    "ast_hash": "eb9bc4d27046f060d8c8fe20ebee1de0",
+    "mtime": 1796259617.5019736,
+    "seen": 1796259625.8824198,
+    "ast_hash": "14c261ee1b45bc909e0db956dcebbf2a",
     "semantic_hash": ""
   },
   "docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md": {
