@@ -32,7 +32,8 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>{@code available} es opcional: si falta, el grupo arranca con todo su cupo. {@code courses}
  * (créditos por curso) y {@code max_credits} (tope del periodo, 0 o ausente = sin tope) también
- * son opcionales.
+ * son opcionales, igual que {@code shift} (jornada) y {@code campus} (sede) de cada grupo, en texto
+ * libre.
  */
 public record Scenario(
         int maxResults,
@@ -62,7 +63,10 @@ public record Scenario(
                 slots.add(parseSlot(slot, id));
             }
             int capacity = node.get("capacity").asInt();
-            Section section = new Section(new SectionId(id), new CourseId(node.get("course").asString()), slots, capacity);
+            // "shift" (jornada) y "campus" (sede) son opcionales: texto libre que usan los filtros del estudiante.
+            Section section = new Section(new SectionId(id), new CourseId(node.get("course").asString()), slots, capacity,
+                    node.has("shift") ? node.get("shift").asString() : "",
+                    node.has("campus") ? node.get("campus").asString() : "");
             sections.add(new SectionSeats(section, node.has("available") ? node.get("available").asInt() : capacity));
         }
 

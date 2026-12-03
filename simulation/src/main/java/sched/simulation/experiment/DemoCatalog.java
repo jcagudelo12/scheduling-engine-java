@@ -68,6 +68,12 @@ public final class DemoCatalog {
                         "start", hhmm(slot.start()), "end", hhmm(slot.end())));
             }
             section.put("slots", slots);
+            // Jornada y sede son solo datos de demostración para probar los filtros del cliente web.
+            String shift = demoShift(seats.section());
+            if (!shift.isEmpty()) {
+                section.put("shift", shift);
+                section.put("campus", demoCampus(seats.section()));
+            }
             sections.add(section);
         }
         root.put("sections", sections);
@@ -86,6 +92,27 @@ public final class DemoCatalog {
                     String.join(", ", first.courses().stream().map(c -> c.value()).toList()));
         }
         return summary;
+    }
+
+    /** Sedes de demostración; la de cada grupo sale de su id, así que es siempre la misma. */
+    private static final List<String> DEMO_CAMPUSES = List.of("Sede Norte", "Sede Centro");
+
+    /**
+     * Jornada de demostración según la hora en que empieza el grupo (su primera franja del día más
+     * temprano): "mañana" antes de las 12:00, "tarde" antes de las 18:00 y "noche" desde entonces.
+     * En un caso real la jornada la define la institución; esto solo da datos para probar los filtros.
+     */
+    static String demoShift(sched.domain.Section section) {
+        int start = section.slots().stream().mapToInt(TimeSlot::start).min().orElse(-1);
+        if (start < 0) {
+            return "";
+        }
+        return start < 12 * 60 ? "mañana" : start < 18 * 60 ? "tarde" : "noche";
+    }
+
+    /** Sede de demostración, repartida de forma determinista según el id del grupo. */
+    static String demoCampus(sched.domain.Section section) {
+        return DEMO_CAMPUSES.get(Math.floorMod(section.id().value().hashCode(), DEMO_CAMPUSES.size()));
     }
 
     /** 450 → "07:30". */

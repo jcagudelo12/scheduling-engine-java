@@ -68,6 +68,8 @@ SIMULATOR_IMAGE=sched-simulator-java:dev
 if docker buildx version >/dev/null 2>&1; then
   say "Levantando el motor con docker compose (la primera vez construye la imagen, puede tardar varios minutos)"
   "${COMPOSE[@]}" up -d --build
+  # El simulador está en el perfil «tools»: «up --build» no lo reconstruye y cargaría el catálogo con código viejo.
+  "${COMPOSE[@]}" --profile tools build simulator
 else
   docker image inspect "$ENGINE_IMAGE" >/dev/null 2>&1 \
     || fail "falta la imagen $ENGINE_IMAGE y aquí no se puede construir. En su máquina: docker build -t $ENGINE_IMAGE ."
@@ -75,9 +77,10 @@ else
   "${COMPOSE[@]}" up -d
 fi
 
-# 4. Catálogo de demostración: se genera una vez (ignorado por git) y se carga con el simulador del contenedor.
+# 4. Catálogo de demostración: se regenera en cada arranque (es determinista y tarda un segundo; así trae los campos
+# nuevos si el simulador cambió) y se carga con el simulador del contenedor. Está ignorado por git.
 # Va ANTES de esperar a /app/: sin catálogo los motores no están listos (/ready responde 503) y Traefik contesta 404.
-if [ ! -f "$CATALOG" ]; then
+if command -v java >/dev/null || [ ! -f "$CATALOG" ]; then
   say "Generando el catálogo de demostración ($CATALOG)"
   command -v java >/dev/null || fail "se necesita Java para generar el catálogo de demostración (el laboratorio ya lo trae)"
   if [ ! -f "$JAR" ]; then
