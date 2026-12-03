@@ -20,6 +20,9 @@ import sched.domain.SectionId;
  *     penalización (empates por ids de grupo)
  * @param complete {@code false} si la búsqueda se cortó por el tiempo máximo: las alternativas
  *     son válidas pero no está garantizado que sean las mejores
+ * @param coursesWithoutOptions cursos pedidos sin ningún grupo candidato (sin cupo, sin grupos o
+ *     descartados por los filtros del estudiante); vacía si todos tienen al menos uno. El grupo ya
+ *     inscrito de un curso cuenta como candidato aunque no pase los filtros
  */
 public record Alternatives(
         long catalogSeq,
@@ -29,7 +32,8 @@ public record Alternatives(
         boolean selectionValid,
         Conflicts conflicts,
         List<Alternative> alternatives,
-        boolean complete) {
+        boolean complete,
+        List<CourseId> coursesWithoutOptions) {
 
     /** Por qué cambia el grupo de un curso respecto de la selección original. */
     public enum Reason {
@@ -39,6 +43,11 @@ public record Alternatives(
         CLASH,
         /** El curso no tenía grupo elegido. */
         NOT_SELECTED,
+        /**
+         * El grupo elegido tiene cupo pero no cumple los filtros del estudiante (jornada, sede o
+         * franjas permitidas), así que no puede ser candidato. No aplica a los grupos ya inscritos.
+         */
+        FILTERED,
         /** El grupo elegido era válido; cambia para acomodar el cambio de otros cursos. */
         REARRANGED
     }

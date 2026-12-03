@@ -26,6 +26,65 @@ class ConvertTest {
     }
 
     @Test
+    void sectionWithShiftAndCampusRoundTrip() throws Exception {
+        Section original = new Section(new SectionId("MAT-01"), new CourseId("MAT"),
+                List.of(TimeSlot.of(Weekday.FRIDAY, 420, 540).orElseThrow()), 30, "nocturna", "Sede Norte");
+        var pb = Convert.sectionToPb(original, 7);
+        assertEquals("nocturna", pb.getShift());
+        assertEquals("Sede Norte", pb.getCampus());
+        assertEquals(new SectionSeats(original, 7), Convert.section(pb));
+    }
+
+    @Test
+    void sectionWithoutShiftAndCampusDoesNotWriteThem() {
+        Section original = new Section(new SectionId("MAT-01"), new CourseId("MAT"), List.of(), 30);
+        var pb = Convert.sectionToPb(original, 7);
+        assertEquals(false, pb.hasShift());
+        assertEquals(false, pb.hasCampus());
+    }
+
+    @Test
+    void oldMessageWithoutTheNewFieldsStillReads() throws Exception {
+        // Bytes de un grupo escrito antes de que existieran jornada y sede (campos 1 a 5).
+        var old = sched.proto.institution.v1.Section.newBuilder()
+                .setSectionId("MAT-01").setCourseId("MAT").setCapacity(30).setAvailableSeats(4).build();
+        var parsed = sched.proto.institution.v1.Section.parseFrom(old.toByteArray());
+        SectionSeats read = Convert.section(parsed);
+        assertEquals("", read.section().shift());
+        assertEquals("", read.section().campus());
+        assertEquals(4, read.available());
+    }
+
+    @Test
+    void shiftAndCampusAreTrimmed() throws Exception {
+        var pb = sched.proto.institution.v1.Section.newBuilder()
+                .setSectionId("MAT-01").setCourseId("MAT").setShift("  diurna ").setCampus("   ").build();
+        Section section = Convert.section(pb).section();
+        assertEquals("diurna", section.shift());
+        assertEquals("", section.campus());
+    }
+
+    @Test
+    void tooLongOrControlCharacterShiftAndCampusAreRejected() {
+        var base = sched.proto.institution.v1.Section.newBuilder().setSectionId("MAT-01").setCourseId("MAT");
+        var longShift = base.clone().setShift("x".repeat(65)).build();
+        var controlCampus = base.clone().setCampus("Sede\nNorte").build();
+        assertThrows(Convert.ConversionException.class, () -> Convert.section(longShift));
+        assertThrows(Convert.ConversionException.class, () -> Convert.section(controlCampus));
+        // Justo en el límite sí se acepta.
+        var limit = base.clone().setShift("x".repeat(64)).build();
+        assertEquals(64, assertDoesNotThrowShift(limit).length());
+    }
+
+    private static String assertDoesNotThrowShift(sched.proto.institution.v1.Section pb) {
+        try {
+            return Convert.section(pb).section().shift();
+        } catch (Convert.ConversionException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test
     void eventRoundTrip() throws Exception {
         CatalogEvent original = new CatalogEvent(42, new CatalogChange.SeatsChanged(new SectionId("MAT-01"), 3));
         assertEquals(original, Convert.catalogEvent(Convert.catalogEventToPb(original)));

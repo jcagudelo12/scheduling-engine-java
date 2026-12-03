@@ -20,6 +20,11 @@ import sched.solver.Solver;
  * no se hace la búsqueda y se lanza {@link AppException.CreditLimitExceeded}. Un curso sin
  * créditos informados cuenta 0, y sin tope ({@code max_credits = 0}) no se verifica nada.
  *
+ * <p>Los filtros del estudiante ({@link sched.domain.StudentFilters}) sí descartan: se aplican a
+ * los grupos antes de buscar, junto con el cupo, y la búsqueda solo arma combinaciones sin cruces
+ * con los grupos que quedan. Si un curso se queda sin ningún grupo, no hay combinaciones y se
+ * informa en {@link Combinations#coursesWithoutOptions()}.
+ *
  * <p>Las preferencias del estudiante no descartan combinaciones: las ordenan por penalización
  * (ver {@link Preferences}) y se devuelven las {@code maxResults} de menor penalización.
  *
@@ -67,7 +72,7 @@ public final class GenerateCombinations {
             // Si se excede el tope no se leen los grupos: la búsqueda no se va a hacer.
             List<Section> candidates = CreditCheck.exceeds(total, rules.maxCredits())
                     ? List.of()
-                    : catalog.openSectionsOf(student.eligibleCourses());
+                    : catalog.openSectionsOf(student.eligibleCourses(), student.filters()::admits);
             return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates);
         });
 
@@ -86,6 +91,6 @@ public final class GenerateCombinations {
                 .map(scored -> new ScoredSchedule(scored.schedule(), scored.cost()))
                 .toList();
         return new Combinations(snapshot.seq(), snapshot.stale(), snapshot.totalCredits(), snapshot.maxCredits(),
-                schedules, found.complete());
+                schedules, found.complete(), CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()));
     }
 }

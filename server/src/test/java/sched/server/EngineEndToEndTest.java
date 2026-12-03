@@ -188,6 +188,13 @@ class EngineEndToEndTest {
                 List.of(TimeSlot.of(day, start, start + 120).orElseThrow()), 30);
     }
 
+    /** Como {@link #section(String, String, Weekday, int)}, con la jornada y la sede que informa la institución. */
+    private static sched.domain.Section section(
+            String id, String course, Weekday day, int start, String shift, String campus) {
+        return new sched.domain.Section(new SectionId(id), new CourseId(course),
+                List.of(TimeSlot.of(day, start, start + 120).orElseThrow()), 30, shift, campus);
+    }
+
     /** Carga completa con créditos y reglas (tope de 12 créditos) con las credenciales dadas. */
     private LoadCatalogResponse loadCatalog(ChannelCredentials credentials) throws Exception {
         ManagedChannel channel = channel(credentials);
@@ -211,10 +218,12 @@ class EngineEndToEndTest {
                     });
             var chunk = CatalogChunk.newBuilder().setSeq(seq + 1)
                     // MAT-01 y FIS-01 se cruzan (lunes 7:00).
-                    .addSections(Convert.sectionToPb(section("MAT-01", "MAT", Weekday.MONDAY, 420), 5))
-                    .addSections(Convert.sectionToPb(section("MAT-02", "MAT", Weekday.TUESDAY, 420), 5))
-                    .addSections(Convert.sectionToPb(section("FIS-01", "FIS", Weekday.MONDAY, 420), 5))
-                    .addSections(Convert.sectionToPb(section("FIS-02", "FIS", Weekday.WEDNESDAY, 420), 5))
+                    // Jornada y sede por grupo: MAT-01 y FIS-01 diurnos en la Sede Norte; MAT-02 y FIS-02
+                    // nocturnos en la Sede Centro. QUI-01 y HIS-01 no las informan.
+                    .addSections(Convert.sectionToPb(section("MAT-01", "MAT", Weekday.MONDAY, 420, "diurna", "Sede Norte"), 5))
+                    .addSections(Convert.sectionToPb(section("MAT-02", "MAT", Weekday.TUESDAY, 420, "nocturna", "Sede Centro"), 5))
+                    .addSections(Convert.sectionToPb(section("FIS-01", "FIS", Weekday.MONDAY, 420, "diurna", "Sede Norte"), 5))
+                    .addSections(Convert.sectionToPb(section("FIS-02", "FIS", Weekday.WEDNESDAY, 420, "nocturna", "Sede Centro"), 5))
                     .addSections(Convert.sectionToPb(section("QUI-01", "QUI", Weekday.THURSDAY, 420), 5))
                     .addSections(Convert.sectionToPb(section("HIS-01", "HIS", Weekday.FRIDAY, 420), 5))
                     .addCourses(Convert.courseToPb(new sched.domain.Course(new CourseId("MAT"), 4)))
@@ -642,6 +651,58 @@ class EngineEndToEndTest {
         assertEquals(400, emptyToken.statusCode());
         assertEquals("se requiere al menos una asignatura", json(emptyToken).get("message").asString());
         assertEquals(400, post("/alternatives", token(), "{}").statusCode());
+    }
+
+    @Test
+    @Order(13)
+    void studentFiltersUseTheShiftAndCampusLoadedByTheInstitution() throws Exception {
+        ensureCatalog();
+        String token = token("MAT", "FIS");
+
+        // Sin filtros: se ven jornada y sede de cada grupo (nulas si la institución no las informó).
+        var all = json(post("/combinations", token, "{}"));
+        assertTrue(all.get("courses_without_options").isEmpty());
+        assertEquals(3, all.get("schedules").size());
+        var first = all.get("schedules").get(0).get("sections").get(0);
+        assertTrue(first.has("shift") && first.has("campus"), first.toString());
+
+        // Jornada (sin distinguir mayúsculas): solo los grupos nocturnos.
+        var night = json(post("/combinations", token, "{\"shifts\":[\"NOCTURNA\"]}"));
+        assertEquals(1, night.get("schedules").size());
+        assertEquals(List.of("MAT-02", "FIS-02"), sectionIds(night.get("schedules").get(0)));
+        var section = night.get("schedules").get(0).get("sections").get(0);
+        assertEquals("nocturna", section.get("shift").asString());
+        assertEquals("Sede Centro", section.get("campus").asString());
+
+        // Franjas permitidas: lunes y miércoles de 7:00 a 9:00 (el lunes en dos ventanas contiguas que se unen).
+        var allowed = json(post("/combinations", token, "{\"allowed\":["
+                + "{\"day\":\"monday\",\"start_minute\":420,\"end_minute\":480},"
+                + "{\"day\":\"monday\",\"start_minute\":480,\"end_minute\":540},"
+                + "{\"day\":\"wednesday\",\"start_minute\":420,\"end_minute\":540}]}"));
+        // MAT-02 es del martes y FIS-01 se cruza con MAT-01: queda (MAT-01, FIS-02).
+        assertEquals(List.of(List.of("MAT-01", "FIS-02")),
+                allowed.get("schedules").valueStream().map(EngineEndToEndTest::sectionIds).toList());
+
+        // Sede combinada con jornada que no existe en esa sede: sin opciones, y se informa cuáles cursos.
+        var empty = json(post("/combinations", token, "{\"shifts\":[\"diurna\"],\"campuses\":[\"Sede Centro\"]}"));
+        assertEquals(0, empty.get("schedules").size());
+        assertEquals(List.of("MAT", "FIS"),
+                empty.get("courses_without_options").valueStream().map(JsonNode::asString).toList());
+
+        // Jornada y franjas a la vez: 400.
+        var both = post("/combinations", token, "{\"shifts\":[\"diurna\"],\"allowed\":["
+                + "{\"day\":\"monday\",\"start_minute\":420,\"end_minute\":540}]}");
+        assertEquals(400, both.statusCode());
+        assertEquals("invalid_request", json(both).get("error").asString());
+
+        // /alternatives: el grupo elegido es diurno y el filtro pide nocturnos; el inscrito queda exento.
+        String selection = "\"selection\":{\"MAT\":\"MAT-01\",\"FIS\":\"FIS-02\"}";
+        var alternatives = json(post("/alternatives", token, "{" + selection + ",\"shifts\":[\"nocturna\"]}"));
+        assertEquals("filtered", alternatives.get("alternatives").get(0).get("changes").get(0).get("reason").asString());
+        var exempt = json(post("/alternatives", token,
+                "{" + selection + ",\"enrolled\":[\"MAT-01\"],\"shifts\":[\"nocturna\"]}"));
+        assertTrue(exempt.get("selection_valid").asBoolean());
+        assertEquals(0, exempt.get("alternatives").get(0).get("distance").asInt());
     }
 
     @Test

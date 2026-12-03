@@ -160,4 +160,25 @@ class CatalogTest {
         assertFalse(rules.exceedsCreditLimit(10));
         assertTrue(rules.exceedsCreditLimit(11));
     }
+
+    @Test
+    void openSectionsOfAppliesTheFilterOnTopOfSeats() throws Exception {
+        TimeSlot slot = TimeSlot.of(Weekday.MONDAY, 420, 540).orElseThrow();
+        Section day = new Section(new SectionId("MAT-01"), new CourseId("MAT"), List.of(slot), 30, "diurna", "Norte");
+        Section dayFull = new Section(new SectionId("MAT-02"), new CourseId("MAT"), List.of(slot), 30, "diurna", "Norte");
+        Section night = new Section(new SectionId("MAT-03"), new CourseId("MAT"), List.of(slot), 30, "nocturna", "Norte");
+        Section none = new Section(new SectionId("MAT-04"), new CourseId("MAT"), List.of(slot), 30);
+        Catalog catalog = Catalog.load(1, List.of(
+                new SectionSeats(day, 5), new SectionSeats(dayFull, 0), new SectionSeats(night, 5),
+                new SectionSeats(none, 5)));
+        List<CourseId> mat = List.of(new CourseId("MAT"));
+
+        StudentFilters diurna = new StudentFilters(java.util.Set.of("Diurna"), java.util.Set.of(), List.of());
+        assertEquals(List.of("MAT-01"),
+                catalog.openSectionsOf(mat, diurna::admits).stream().map(s -> s.id().value()).toList(),
+                "pasa el filtro y tiene cupo; el lleno y los de otra jornada o sin jornada quedan fuera");
+        assertEquals(List.of("MAT-01", "MAT-03", "MAT-04"),
+                catalog.openSectionsOf(mat, StudentFilters.NONE::admits).stream().map(s -> s.id().value()).toList());
+        assertEquals(catalog.openSectionsOf(mat), catalog.openSectionsOf(mat, s -> true));
+    }
 }

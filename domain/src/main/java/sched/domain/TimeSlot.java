@@ -15,4 +15,9 @@ public record TimeSlot(Weekday day, int start, int end) {
     public boolean overlaps(TimeSlot other) {
         return day == other.day && start < other.end && other.start < end;
     }
+
+    /** {@code true} si esta franja contiene por completo a {@code other} (mismo día, {@code [start, end)}). */
+    public boolean contains(TimeSlot other) {
+        return day == other.day && start <= other.start && other.end <= end;
+    }
 }

@@ -208,8 +208,12 @@ class EngineConfig {
             @Value("${sched.limits.max-courses}") int maxCourses,
             @Value("${sched.limits.max-avoid}") int maxAvoid,
             @Value("${sched.limits.max-id-length}") int maxIdLength,
-            @Value("${sched.limits.max-body-bytes}") long maxBodyBytes) {
-        return new RequestLimits(maxCourses, maxAvoid, maxIdLength, maxBodyBytes);
+            @Value("${sched.limits.max-body-bytes}") long maxBodyBytes,
+            @Value("${sched.limits.max-shifts}") int maxShifts,
+            @Value("${sched.limits.max-campuses}") int maxCampuses,
+            @Value("${sched.limits.max-filter-text-length}") int maxFilterTextLength) {
+        return new RequestLimits(
+                maxCourses, maxAvoid, maxIdLength, maxBodyBytes, maxShifts, maxCampuses, maxFilterTextLength);
     }
 
     /**

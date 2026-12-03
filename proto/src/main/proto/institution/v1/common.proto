@@ -30,4 +30,8 @@ message Section {
   repeated TimeSlot slots = 3;
   uint32 capacity = 4;
   uint32 available_seats = 5;
+  // Jornada y sede del grupo, en texto libre ("diurna", "Sede Norte"). Opcionales: ausentes en los
+  // mensajes anteriores a estos campos, que se leen sin ellos. Los usan los filtros del estudiante.
+  optional string shift = 6;
+  optional string campus = 7;
 }

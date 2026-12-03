@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * Réplica del catálogo que envía la institución (ADR 0003): todos los grupos del periodo
@@ -108,6 +109,15 @@ public final class Catalog {
      * <p>El costo depende de cuántos grupos tienen esos cursos, no del tamaño del catálogo.
      */
     public List<Section> openSectionsOf(List<CourseId> courses) {
+        return openSectionsOf(courses, section -> true);
+    }
+
+    /**
+     * Como {@link #openSectionsOf(List)}, pero solo los grupos que cumplen {@code filter} (los
+     * filtros estrictos del estudiante, {@link StudentFilters#admits}). Se evalúa solo sobre
+     * grupos con cupo.
+     */
+    public List<Section> openSectionsOf(List<CourseId> courses, Predicate<Section> filter) {
         List<Section> open = new ArrayList<>();
         Set<CourseId> seen = new HashSet<>();
         for (CourseId course : courses) {
@@ -121,7 +131,7 @@ public final class Catalog {
             }
             for (SectionId id : ids) {
                 Entry entry = entries.get(id);
-                if (entry != null && entry.available() > 0) {
+                if (entry != null && entry.available() > 0 && filter.test(entry.section())) {
                     open.add(entry.section());
                 }
             }
