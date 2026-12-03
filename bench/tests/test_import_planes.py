@@ -155,6 +155,131 @@ def test_sin_encabezados_es_un_problema():
     assert ip.parsear_palabras([w("hola", 1, 1)])["problemas"]
 
 
+# --- reglas nuevas: encabezados, recuadros raros, pie, resumen --------------------------------------
+
+def test_encabezados_semestre_con_numeros_arabigos():
+    pal = []
+    for i, xc in enumerate(COLUMNAS):
+        pal += [w("Semestre", xc - 12, 10), w(str(i + 1), xc + 14, 10)]
+    pal += [w("Semestre", 400, 300), w("2", 428, 300)]  # un 'Semestre 2' suelto en otra fila no cuenta
+    resto = [p for p in plano() if p["top"] != 10]  # el plano sin sus encabezados 'NIVEL ...'
+    r = ip.parsear_palabras(pal + resto)
+    assert [n["nivel"] for n in r["niveles"]] == [1, 2, 3] and r["problemas"] == []
+
+
+def test_caja_de_cero_creditos_o_con_pocos_numeros_no_es_problema():
+    pal = plano()
+    pal += [w("Deporte", 140, 100, "Calibri-Bold"), w("0", 140, 108), w("0", 155, 108), w("0", 170, 110)]
+    pal += [w("Nota", 240, 110, "Calibri-Bold"), w("54%", 240, 117), w("16", 260, 117)]  # leyenda: 1 numero + texto
+    r = ip.parsear_palabras(pal)
+    assert r["problemas"] == []
+    assert r["niveles"][1]["sin_creditos"] == ["Deporte"]
+    assert r["niveles"][2]["ignorados"] == ["Nota 54% [16]"]
+    assert r["creditos_totales_materias"] == 14
+
+
+def test_leer_caja_deduce_creditos_si_el_pdf_no_los_trae():
+    nums = [w(str(n), 10 + 10 * i, 50 + (5 if i > 1 else 0)) for i, n in enumerate([2, 4, 32, 64])]
+    datos, err, aviso = ip.leer_caja(nums)
+    assert err is None and datos["creditos"] == 2 and "dedujeron" in aviso
+    # cuatro numeros que no cuadran (32 != 16 x 3): no se adivina
+    malos = [w(str(n), 10 + 10 * i, 50) for i, n in enumerate([3, 4, 32, 64])]
+    assert ip.leer_caja(malos)[0] is None
+
+
+def test_leer_caja_ignora_codigos_largos_y_reordena_si_hay_una_sola_lectura():
+    nums = [w(str(n), 10 + 10 * i, 50) for i, n in enumerate([670304032, 4, 5, 64, 80, 3])]
+    datos, err, aviso = ip.leer_caja(nums)
+    assert err is None and datos == {"horas_presenciales": 4, "horas_independientes": 5, "creditos": 3}
+    assert "reordenaron" in aviso
+
+
+def test_leer_caja_tolera_total_independiente_mal_digitado():
+    nums = [w(str(n), 10 + 10 * i, 50) for i, n in enumerate([8, 4, 5, 3, 64, 32])]  # 8 = glifo suelto
+    datos, err, _ = ip.leer_caja(nums)
+    assert err is None and datos["creditos"] == 3
+
+
+def _pie(c, h=20, hi=28, t=None):
+    t = t if t is not None else c
+    return [w(str(v), 10 + 10 * i, 50) for i, v in enumerate([h, hi, t, 16 * h, 16 * hi])]
+
+
+def test_leer_pie_corrige_solo_digito_sobrante():
+    assert ip.leer_pie(_pie(16, t=169))[0] == 16          # 20+28 = 48 = 3 x 16 y 16 es prefijo de 169
+    assert "prefijo" in ip.leer_pie(_pie(16, t=169))[2]
+    assert ip.leer_pie(_pie(16, t=18))[0] == 18           # numero valido que discrepa: NO se corrige
+    assert ip.leer_pie(_pie(16))[2] is None
+
+
+def test_leer_pie_corto_de_tres_numeros():
+    corto = [w(str(v), 10 + 10 * i, 50) for i, v in enumerate([20, 28, 16])]
+    assert ip.leer_pie(corto)[0] == 16
+    assert ip.leer_pie([w("20", 1, 1), w("28", 11, 1), w("15", 21, 1)])[0] is None
+
+
+def test_total_del_programa_solo_con_numeros_pegados_a_total():
+    pal = [w("TOTAL", 400, 500), w("2752", 440, 500), w("4096", 470, 500), w("144", 500, 500), w("100.00%", 520, 500)]
+    assert ip.encontrar_total_programa(pal) == 144
+    assert ip.encontrar_total_programa([w("Total", 1, 1), w("130", 40, 1), w("100%", 60, 1)]) == 130
+    assert ip.encontrar_total_programa([w("Total", 1, 1), w("horas", 30, 1), w("semanales", 60, 1), w("36", 90, 1)]) is None
+
+
+def test_normalizar_escala_de_un_lienzo_gigante():
+    grandes = [{**p, "size": 4.6 * 3.6, "x0": p["x0"] * 3.6, "x1": p["x1"] * 3.6, "top": p["top"] * 3.6,
+                "bottom": p["bottom"] * 3.6} for p in plano()]
+    normales = ip.normalizar_escala(grandes)
+    assert abs(normales[0]["top"] - plano()[0]["top"]) < 0.01
+    assert ip.normalizar_escala([{**p, "size": 4.6} for p in plano()])[0]["top"] == plano()[0]["top"]  # ya normal
+    assert ip.parsear_palabras(grandes)["problemas"] == []
+
+
+def test_texto_vertical_no_parte_los_recuadros():
+    letras = [w(c, 180, 40 + 2 * i) for i, c in enumerate("ABCDE")]
+    assert ip.quitar_texto_vertical(letras) == []
+    iconos = [w("X", 180, 40), w("X", 180, 90), w("X", 180, 140), w("X", 180, 190)]  # una por recuadro: se conservan
+    assert len(ip.quitar_texto_vertical(iconos)) == 4
+    r = ip.parsear_palabras(plano() + letras)
+    assert r["problemas"] == [] and r["numero_materias"] == 5
+
+
+def test_propedeuticas_no_cuentan_en_el_pie_del_nivel():
+    pal = plano()
+    pal += [w("COMPONENTE", 140, 112, "Calibri-Bold"), w("PROPÉDEUTICO", 190, 112, "Calibri-Bold")]
+    pal += caja(140, 118, ["Propedéutica 1"], 4, 5, 3)
+    r = ip.parsear_palabras(pal)
+    assert r["problemas"] == []
+    nivel2 = r["niveles"][1]
+    assert [m["creditos"] for m in nivel2["materias"]] == [3] and nivel2["creditos_materias"] == 3
+    assert [m["nombre"] for m in nivel2["propedeuticas"]] == ["Propedéutica 1"]
+    assert r["creditos_totales_propedeuticas"] == 3 and r["validacion"] == "pie_por_nivel"
+
+
+def test_validacion_indica_el_chequeo_usado():
+    assert ip.parsear_palabras(plano())["validacion"] == "pie_por_nivel"
+    assert ip.parsear_palabras(plano(creditos_pie=(6, 4, 5)))["validacion"] == "ninguna"
+
+
+def test_mallas_compartidas_por_hash_y_resumen():
+    progs = [{"slug": "a", "pdf_sha256": "x", "validado": True}, {"slug": "b", "pdf_sha256": "x", "validado": True},
+             {"slug": "c", "pdf_sha256": "y", "validado": False},
+             {"slug": "d", "validado": False, "sin_malla": "no hay enlace"}]
+    ip.marcar_mallas_compartidas(progs)
+    assert progs[0]["comparte_malla_con"] == ["b"] and progs[1]["comparte_malla_con"] == ["a"]
+    assert "comparte_malla_con" not in progs[2] and "comparte_malla_con" not in progs[3]
+    assert ip.resumen(progs) == {"programas": 4, "validados": 2, "sin_validar": 1, "sin_malla": 1}
+
+
+def test_offline_falla_si_algo_no_esta_en_la_cache(tmp_path):
+    cliente = ip.Cliente(sin_red=True)
+    assert cliente.sesion is None  # nunca se crea una sesion de red
+    with pytest.raises(FileNotFoundError, match="offline"):
+        cliente.obtener("https://example.invalid/x.pdf", tmp_path / "no-existe.pdf", binario=True)
+    (tmp_path / "si.txt").write_text("hola", encoding="utf-8")
+    assert cliente.obtener("https://example.invalid/si", tmp_path / "si.txt") == "hola"
+    assert cliente.peticiones == 0
+
+
 # --- PDFs reales (solo si estan en la cache local) ---------------------------------------------------
 
 def _pdf(nombre):
@@ -176,3 +301,32 @@ def test_pdf_real_valida_contra_el_pie(pdf, niveles, creditos, materias):
     assert len(r["niveles"]) == niveles
     assert r["creditos_totales_pie"] == r["creditos_totales_materias"] == creditos
     assert r["numero_materias"] == materias
+
+
+@pytest.mark.parametrize("pdf,creditos,materias", [
+    ("Malla-Cine.pdf", 144, 59),                                   # pie '169' con digito sobrante; creditos deducidos
+    ("Malla-Ingenieria-de-la-Calidad-Pensum-2_compressed.pdf", 151, 50),  # total indep. mal digitado
+    ("Plan-de-Estudios-diseno__2026-2.pdf", 130, 52),              # lienzo gigante, pie con fila de creditos aparte
+    ("Plan-Estudios-DisenoComunicacion-Interactiva.pdf", 130, 52), # pie corto + texto vertical
+    ("Malla-Interpretacion-y-Traduccion-Lengua-de-Senas-Colombiana-espanol-Pensum-1_2025.pdf", 120, 40),  # 'Semestre N'
+    ("Malla-Ing-Financiera-Pensum-1-y-Tecn-Analisis-Costos-pensum-12.pdf", 155, 52),  # propedeuticas aparte
+])
+def test_pdf_real_con_reglas_nuevas(pdf, creditos, materias):
+    r = ip.parsear_pdf(_pdf(pdf))
+    assert r["problemas"] == [] and r["validacion"] == "pie_por_nivel"
+    assert r["creditos_totales_pie"] == r["creditos_totales_materias"] == creditos
+    assert r["numero_materias"] == materias
+
+
+def test_pdf_real_financiera_separa_las_propedeuticas():
+    r = ip.parsear_pdf(_pdf("Malla-Ing-Financiera-Pensum-1-y-Tecn-Analisis-Costos-pensum-12.pdf"))
+    assert r["creditos_totales_propedeuticas"] == 14 and r["creditos_total_programa_pdf"] == 169
+
+
+@pytest.mark.parametrize("pdf,fragmento", [
+    ("Malla-Artes-de-la-Grabacion-y-Produccion-Musical.pdf", "Nivel 10"),  # el pie (12) no cuadra con sus propias cajas (16)
+    ("Malla_Fisica-2025.pdf", "Nivel 2"),   # los pies omiten Ingles; el resumen del PDF (144) si suma las materias
+])
+def test_pdf_real_inconsistente_no_se_valida(pdf, fragmento):
+    r = ip.parsear_pdf(_pdf(pdf))
+    assert r["validacion"] == "ninguna" and any(fragmento in t for t in r["problemas"])
