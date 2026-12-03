@@ -212,19 +212,72 @@ réplicas del motor) con un botón, y le da un token para pegar. Por debajo usa 
 1. Abra la pestaña **5. Demo** y pulse **Encender la demo**. El script:
    1. crea los certificados, llaves y `deploy/.env` de desarrollo **solo si faltan** (nunca cambia los que ya existen);
    2. comprueba que los puertos 8080 y 50051 estén libres;
-   3. levanta el motor (`docker compose` sobre `deploy/docker-compose.yml`);
-   4. genera (la primera vez) y carga el **catálogo de demostración** (`simulation/fixtures/demo.json`);
+   3. levanta el motor (`docker compose` sobre `deploy/docker-compose.yml`). Si su máquina puede construir imágenes,
+      reconstruye la del motor **y la del simulador** (la que carga el catálogo) cuando el código cambió;
+   4. **regenera en cada arranque** el **catálogo de demostración** (`simulation/fixtures/demo.json`; tarda un segundo y
+      sale siempre igual, así trae los campos nuevos si el simulador cambió) y lo carga en el motor;
    5. espera a que `http://127.0.0.1:8080/app/` responda.
 
    El registro se ve en vivo. **La primera vez** puede tardar varios minutos (construye imágenes); las siguientes, menos de uno.
 2. Cuando el estado diga **Encendida**, genere un **token** en el formulario (estudiante `P0001` por defecto; las
    asignaturas vienen del catálogo de demostración) y cópielo con el botón del recuadro.
-3. Pulse **Abrir el cliente web** (se abre en otra pestaña), **pegue el token** en el campo de arriba y pruebe: franjas a
-   evitar, combinaciones, alternativas.
+3. Pulse **Abrir el cliente web** (se abre en otra pestaña), **pegue el token** en el campo de arriba y pruebe:
+   filtros, franjas a evitar, combinaciones y alternativas (ver [Qué probar](#qué-probar-en-el-cliente-web)).
 4. **Apáguela** cuando termine (ver abajo).
 
 **Estados:** *Apagada*, *Arrancando* (el script está trabajando), *Encendida* (todos los contenedores corren; lo dice
 Docker, no solo el script) y *Con error* (falta algún servicio o el último arranque falló; el registro se muestra).
+
+#### Qué probar en el cliente web
+
+El cliente tiene una sección **«3. Filtros»** que descarta grupos de forma **estricta** (los que no cumplen no se usan;
+con los que quedan, el motor arma solo combinaciones sin choques y con cupo):
+
+- **Filtrar horario por**, una sola opción a la vez:
+  - *Sin filtro*.
+  - *Jornada*: escriba una o varias separadas por coma. En el catálogo de demostración son `mañana`, `tarde` y `noche`
+    (da igual mayúsculas o minúsculas).
+  - *Franjas en que puedo asistir*: marque bloques en la cuadrícula verde. Un grupo solo queda si **todas** sus clases
+    caen completas dentro de lo marcado.
+- **Sedes que aceptas** (opcional, se suma a lo anterior): `Sede Norte`, `Sede Centro`.
+
+Pruebas sugeridas con el estudiante `P0001` y sus 5 asignaturas:
+
+| Qué hacer | Qué debería verse |
+|---|---|
+| *Sin filtro* → **Ver combinaciones** | 1 combinación; cada grupo muestra su jornada y su sede |
+| *Jornada* `noche` | Mensaje: «Con los filtros elegidos, estas asignaturas no tienen ningún grupo disponible: …» |
+| *Franjas* de lunes a viernes, 18:00 a 22:00 | El mismo tipo de mensaje, con las asignaturas que no tienen grupos en esas horas |
+| *Sede* `Sede Norte` | «No hay ninguna combinación…» sin asignaturas vacías: cada una tiene grupos en esa sede, pero chocan entre sí |
+
+Con 5 asignaturas casi cualquier filtro deja alguna sin grupos. Para ver combinaciones que **sobrevivan** a un filtro,
+genere el token solo con `MEC07-2,MEC07-3`: sin filtro salen 3 combinaciones, y con *Jornada* `tarde, noche` siguen
+saliendo 3. Las reglas completas están en [docs/api-http.md](../docs/api-http.md) y en el
+[ADR 0013](../docs/adr/0013-filtros-estrictos-del-estudiante.md).
+
+#### Sin el laboratorio: desde la consola
+
+La demo **no necesita** que el laboratorio esté encendido: el botón solo ejecuta un script que también puede correr usted
+desde la raíz del repositorio. Es además la forma de **reconstruir las imágenes** cuando cambió el código del motor
+(dentro del laboratorio no se puede, ver abajo).
+
+```bash
+lab/run-demo.sh
+```
+
+Hace los mismos pasos 1 a 5 de arriba y termina con `LISTA: abra http://127.0.0.1:8080/app/ ...`. Luego genere el
+token (vale 10 minutos; con otras asignaturas cambie `--courses`):
+
+```bash
+java -jar simulation/target/sched-simulation.jar token --key deploy/keys/private/dev-1.key --kid dev-1 --student P0001 --courses MEC07-3,MEC07-5,MEC07-1,MEC07-2,MEC07-4 --iss institucion-dev --aud sched-engine
+```
+
+(Si `simulation/target/sched-simulation.jar` no existe, compílelo una vez con
+`./mvnw -q -pl simulation -am package -DskipTests`.) Abra `http://127.0.0.1:8080/app/`, pegue el token y, al terminar:
+
+```bash
+lab/run-demo.sh stop
+```
 
 **Cosas que conviene saber**
 
@@ -238,9 +291,9 @@ Docker, no solo el script) y *Con error* (falta algún servicio o el último arr
   experimentos, y mientras corre una prueba la demo no se enciende: comparten la CPU y se falsearían las cifras.
   La página muestra «Detén la demo en la pestaña 5. Demo».
 - **Dentro del laboratorio no se construyen imágenes.** El contenedor del laboratorio no trae `buildx`, así que usa la
-  imagen `sched-engine-java:dev` ya construida (la misma de la prueba de carga). Si cambió el código del motor,
-  reconstruya en su máquina: `docker build -t sched-engine-java:dev .` (y, para el cargador del catálogo, la primera vez,
-  `docker build --target simulator -t sched-simulator-java:dev .`).
+  imagen `sched-engine-java:dev` ya construida (la misma de la prueba de carga). Si cambió el código del motor o del
+  simulador, encienda la demo una vez **desde la consola** (`lab/run-demo.sh`, ver arriba): reconstruye las dos imágenes.
+  Si no, el catálogo se cargaría con un simulador viejo y, por ejemplo, la jornada y la sede saldrían vacías.
 
 **Apagarla.** Botón **Apagar la demo** (`docker compose down`): conserva el historial del catálogo, así que la próxima vez
 no hace falta recargarlo. Si algo quedó raro, el desplegable «Apagar y borrar también el historial (volúmenes)» (pide
