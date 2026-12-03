@@ -94,6 +94,8 @@ services:
       replicas: 3
     labels:
       traefik.enable: "true"
+      # Etiqueta propia de esta pila: el Traefik de aquí (lb) solo mira los contenedores que la llevan.
+      sched.stack: deploy
       traefik.http.routers.engine.rule: PathPrefix(`/`)
       traefik.http.routers.engine.entrypoints: web
       traefik.http.routers.engine.middlewares: engine-inflight,engine-ratelimit,engine-bodylimit
@@ -117,6 +119,9 @@ services:
       - --providers.docker=true
       # Solo los contenedores con traefik.enable=true (no la ingesta ni NATS).
       - --providers.docker.exposedbydefault=false
+      # Y solo los de ESTA pila: Traefik ve todos los contenedores del equipo. Sin este filtro, otra pila con el mismo
+      # router "engine" (la prueba de carga de bench/) haría que Traefik lo descarte por duplicado y responda 404.
+      - "--providers.docker.constraints=Label(`sched.stack`,`deploy`)"
       - --entrypoints.web.address=:80
       # Lecturas lentas (slowloris): se corta la solicitud que tarda más de 10 s en llegar.
       - --entrypoints.web.transport.respondingtimeouts.readtimeout=10s
