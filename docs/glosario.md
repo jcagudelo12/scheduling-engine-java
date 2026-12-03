@@ -160,4 +160,6 @@ estadísticos están explicados a nivel intuitivo en
 | **Rcupo** (`r_cupo`) | Rechazos por falta de cupo (otro estudiante tomó el último) |
 | **Rtotal** (`r_total`) | Rtraslape + Rcupo |
 | **Reducción** (`r`) | (Ttotal de A − Ttotal de B) / Ttotal de A: la fracción de tiempo que se ahorra con el motor. La hipótesis principal compara su media con 0,20 |
+| **Variante** | Corrida del experimento en la que se cambia a propósito algo del escenario (hoy, la distribución de semestres con `population.semesterWeights`) para preguntar «¿y si...?». **No es un resultado de la tesis**: el laboratorio la marca siempre como variante y `metadata.json` guarda `variant` |
+| **Modo de tiempo** (`engine.timeMode`) | `zero`: el tiempo de búsqueda del motor no cuenta y el experimento es reproducible bit a bit. `measured`: se suma el tiempo real del solver (lo que usa la tesis); varía un poco entre corridas y máquinas |
 | **Plataforma simulada** | La "fuente de verdad" del experimento: valida los cruces y los cupos de cada envío sin usar el solver |

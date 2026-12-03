@@ -949,7 +949,8 @@ frente a escribir la página a mano (FastAPI + HTML) porque entrega formularios,
 líneas de Python que cualquier compañero puede leer; el razonamiento completo está en el
 [ADR 0012](adr/0012-laboratorio-de-pruebas.md).
 
-**Dónde aparece.** `lab/app.py` (la página), `lab/runner.py` (lanza y detiene `bench/run-pico.sh`), versión fijada en
+**Dónde aparece.** `lab/app.py` (la página), `lab/runner.py` (lanza y detiene `bench/run-pico.sh`),
+`lab/experiments.py` (lanza el experimento de la tesis), versión fijada en
 `lab/requirements.txt`. Corre dentro de un contenedor (`lab/Dockerfile`), así que solo hace falta Docker.
 
 **Cómo verlo.** `lab/start.sh` y abrir <http://127.0.0.1:8090>. Guía paso a paso en [lab/README.md](../lab/README.md).
@@ -1143,6 +1144,14 @@ engañarnos con el azar, usa estadística. No hace falta saber de fórmulas para
 - **Rtotal, Rtraslape, Rcupo.** Rechazos de la plataforma simulada: **Rtraslape** por cruce de horario,
   **Rcupo** por falta de cupo y **Rtotal** su suma. En B (con el motor) Rtraslape debe ser **0 por diseño**:
   si no, el análisis marca **FALLA** y el comando termina con código 3.
+- **Ttotal.** Segundos (del reloj simulado) que tarda un perfil desde que empieza a matricular hasta que
+  confirma. Menos es mejor; la hipótesis principal compara el de A con el de B.
+- **Modo de tiempo** (`zero` o `measured`). En `measured` se suma al reloj simulado el tiempo **real** que
+  tarda el motor en buscar combinaciones en su máquina (es lo que usa la tesis, pero cambia un poco entre
+  corridas). En `zero` ese tiempo no cuenta: el experimento es **reproducible bit a bit**.
+- **Variante.** Una corrida en la que se cambia a propósito algo del escenario (hoy, cómo se reparten los
+  estudiantes por semestre) para preguntar «¿y si...?». No es un resultado de la tesis y siempre se marca como
+  variante. Ver [Variante: distribución de semestres](simulador.md#variante-distribución-de-semestres).
 
 Cómo se aplican en concreto: [Análisis estadístico](simulador.md#análisis-estadístico),
 [Calibración](simulador.md#calibración) y [Sensibilidad](simulador.md#sensibilidad). Para aprender más,

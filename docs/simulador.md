@@ -386,6 +386,7 @@ compartidos se calibran con la consulta en [`calibrated.json`](../simulation/exp
 | | `popularitySkew`, `extraBlockProbability` | 0,5, 0,2 | Dispersión de la popularidad de los grupos (profesor, horario) y probabilidad de un bloque semanal adicional (laboratorio) |
 | | `minSections`, `maxSections`, `targetGroupSize` | 2, 6, 25 | Cuántos grupos tiene una asignatura |
 | `population` | `preference` | mañana 0,40 / tarde 0,25 / noche 0,35 | Jornada preferida (supuesto) |
+| | `semesterWeights` | ausente | **Variante opcional**: 10 pesos relativos (semestres 1 a 10) que reemplazan la distribución de semestres de la consulta. Ausente = la de la tesis ([detalle](#variante-distribución-de-semestres)) |
 | `arrivals` | `windowStartSeconds`, `windowWeights` | 3 ventanas, un día entre sí, iguales | Ventanas de matrícula |
 | | `arrivalsPerMinute` | 6 | Tasa de Poisson dentro de la ventana |
 | | `rushShare`, `rushMeanSeconds` | 0,3, 120 s | Fracción que entra en la avalancha de la apertura y su media |
@@ -427,7 +428,8 @@ En `--out`:
   - `r_traslape`, `r_cupo`: rechazos por cruce y por cupo, **contados por la plataforma
     simulada**, no por el motor. En B `r_traslape` debe ser 0 por diseño.
 - **`metadata.json`**: semilla, parámetros efectivos, resumen de la oferta, versión (`git
-  describe`, o `desconocida`), fecha, versión de Java y los flujos de aleatoriedad.
+  describe`, o `desconocida`), fecha, versión de Java, los flujos de aleatoriedad y `variant`
+  (`null`, o los pesos de semestre si la corrida es una [variante](#variante-distribución-de-semestres)).
 
 Además imprime las medias por condición (incluida `courses_enrolled`) y la comparación con la
 consulta. **Amenaza a la validez:** si la media de asignaturas matriculadas difiere entre A y B en
@@ -437,6 +439,35 @@ debe pagarse con menos materias). `metadata.json` guarda las medias (`coursesEnr
 **Verificación de corrección.** En B, cada combinación y cada alternativa que entrega el motor se
 comprueba contra la plataforma (sin cruces y cubriendo las asignaturas pedidas); si alguna fallara,
 el experimento termina con error en lugar de contarlo en silencio.
+
+#### Avance por la salida de error
+
+Mientras corre, `experiment` escribe en la **salida de error** (stderr) líneas como `PROGRESS A 120/500`: cuántos perfiles
+han empezado a matricular en cada condición (primero todos en A y luego todos en B, así que el total es dos veces
+`profiles`). Se escribe una línea cada 2 % de los perfiles y al terminar cada condición. Lo lee el
+[laboratorio](../lab/README.md#3-experimento) para su barra de avance. Es solo información: no cambia ningún
+archivo de resultados ni el azar, y la salida estándar es la de siempre.
+
+### Variante: distribución de semestres
+
+Por defecto, el semestre de cada perfil sale de la tabla A4 de la consulta (la distribución de la tesis). El campo
+opcional `population.semesterWeights` la reemplaza para preguntar «¿y si...?»:
+
+```json
+{ "population": { "semesterWeights": [10, 10, 5, 5, 5, 5, 4, 4, 4, 4] } }
+```
+
+- Son **exactamente 10 pesos** (semestres 1 a 10), **relativos**: no tienen que sumar 100. Cada perfil cae en el
+  semestre `s` con probabilidad `peso(s) / suma`.
+- Se valida al cargar: ni negativos ni vacíos, al menos uno mayor que 0 y exactamente 10; si no, error claro
+  («configuración inválida: population.semesterWeights ...»).
+- **Sin el campo, nada cambia**: se usa la misma tabla y la misma secuencia de números aleatorios, así que `results.csv`
+  y el análisis salen **idénticos byte a byte** (lo fija una prueba con la huella de los perfiles de la semilla 7, y se
+  comprobó con el hash sha256 de `results.csv` y `analysis.json` antes y después del cambio).
+- Con el campo, `metadata.json` guarda `"variant": {"semesterWeights": [...]}`; sin él, `"variant": null`. Una corrida
+  con variante **no es un resultado de la tesis** y debe presentarse siempre como variante.
+- Solo reemplaza los semestres: programa, número de asignaturas, jornada y ventanas siguen saliendo de su distribución.
+  La oferta se genera según la demanda de esos perfiles, así que cambia con ellos.
 
 ### Reproducir
 

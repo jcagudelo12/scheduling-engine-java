@@ -27,11 +27,16 @@ final class ProfileGenerator {
             ExperimentConfig config, Calibration calibration, Curriculum curriculum, int maxCredits) {
         SplittableRandom random = config.rng("profiles", 0);
         List<Calibration.Category> programs = calibration.programs();
+        // Variante opcional (population.semesterWeights); sin ella, la distribución de la consulta y el mismo flujo de azar de siempre.
+        double[] semesterWeights = config.population().semesterWeights() == null
+                ? null : config.population().semesterWeights().stream().mapToDouble(Double::doubleValue).toArray();
 
         List<Profile> profiles = new ArrayList<>();
         for (int i = 0; i < config.profiles(); i++) {
             String program = Calibration.pick(random, programs).id();
-            int semester = Calibration.uniformIn(random, Calibration.pick(random, calibration.semesters()));
+            int semester = semesterWeights == null
+                    ? Calibration.uniformIn(random, Calibration.pick(random, calibration.semesters()))
+                    : Seeds.pick(random, semesterWeights) + 1;
             int intended = Calibration.uniformIn(random, Calibration.pick(random, calibration.courseCounts()));
             Shift preference = config.population().preference().pick(random);
             int window = Seeds.pick(random, Seeds.toArray(config.arrivals().windowWeights())) + 1;

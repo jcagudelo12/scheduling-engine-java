@@ -15,6 +15,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "REPO", tmp_path)
     monkeypatch.setattr(paths, "SCENARIOS", tmp_path / "bench/lab-runs/scenarios")
     monkeypatch.setattr(paths, "RUNS", tmp_path / "bench/lab-runs/runs")
+    monkeypatch.setattr(paths, "EXPERIMENT_RUNS", tmp_path / "bench/lab-runs/experiments")
     monkeypatch.setattr(runner, "cleanup_containers", lambda: None)
     monkeypatch.setattr(runner, "leftover_containers", lambda: [])
     runner._children.clear()

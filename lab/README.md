@@ -13,8 +13,8 @@ comandos largos. Por qué existe y qué se descartó: [ADR 0012](../docs/adr/001
 >    [socket de Docker](../docs/conceptos-base.md#socket-de-docker), y quien lo controla controla toda la máquina.
 >    Escucha solo en `127.0.0.1`. **Nunca lo despliegue en un servidor.**
 
-Fase actual: **1** (pestañas *Escenario* y *Prueba de carga*). El experimento de la tesis, el historial y la demo
-llegarán en las fases 2 y 3 (ver el ADR).
+Fase actual: **2** (pestañas *Escenario*, *Prueba de carga* y *Experimento*). El historial y la demo llegarán en la
+fase 3 (ver el ADR).
 
 ## Qué necesita
 
@@ -95,7 +95,7 @@ Al terminar aparece la **tabla de resultados por paso** (p50, p95 y p99 en milis
 un botón para **descargar el reporte HTML de k6** y, en un desplegable, el informe completo de
 [`bench/report_pico.py`](../bench/README.md). Las corridas anteriores se pueden consultar en la misma pestaña.
 
-Solo puede haber **una prueba a la vez**.
+Solo puede haber **una prueba a la vez**, y **tampoco** mientras corre un experimento (ver la pestaña 3).
 
 #### Grafana dentro de la página
 
@@ -107,6 +107,69 @@ pestaña». Detalles:
 - Grafana se apaga y vuelve a levantar en **cada paso**, así que entre pasos el recuadro puede quedar vacío unos segundos.
 - Si abrió la página como `localhost` en lugar de `127.0.0.1`, el navegador no comparte la sesión con Grafana: use
   `127.0.0.1`.
+
+### 3. Experimento
+
+Es el **experimento de la tesis**: se simula un grupo de estudiantes que se matriculan y se compara el **flujo A
+(reactivo)**, donde cada uno prueba grupos a mano y la plataforma le rechaza los que chocan o se llenaron, con el **flujo
+B (asistido)**, donde antes de enviar nada le pide al motor combinaciones válidas. Los mismos estudiantes, grupos y cupos
+pasan por las dos formas. Debajo se usa el comando `experiment` del simulador
+([docs/simulador.md](../docs/simulador.md#experimento-pareado-reactivo-frente-a-asistido)).
+
+**Paso a paso**
+
+1. Abra la pestaña **3. Experimento**. El desplegable «¿Qué significa cada cosa?» explica A, B, T_total, R_traslape,
+   R_cupo, R_total, semilla y modo de tiempo.
+2. Elija la **configuración base**. Lista los JSON de `simulation/experiments/`; `calibrated.json` es la de la tesis.
+3. Elija el número de **perfiles** (estudiantes; la tesis usa 500) y la **semilla** (la tesis usa 42).
+4. Elija el **modo de tiempo**:
+   - `zero` (por defecto aquí): el tiempo que tarda el motor en buscar no cuenta. Es **reproducible**: la misma
+     configuración da los mismos resultados bit a bit, en cualquier máquina.
+   - `measured`: se suma el tiempo real del solver en su máquina. Es lo que usa la tesis, pero el resultado cambia un
+     poco entre corridas y la CPU ocupada (la propia página, por ejemplo) lo altera.
+5. Marque o no el **análisis estadístico** (normalidad, Wilcoxon o t, intervalos de confianza, potencia).
+6. (Opcional) Abra **«Variante: distribución de semestres»** y active el interruptor. Aparece una tabla con la
+   distribución calibrada (la de la consulta del ITM) y una columna editable de pesos; una gráfica compara calibrada
+   frente a variante. Ver [la variante](#la-variante-de-semestres).
+7. Pulse **Lanzar el experimento**. La página guarda la configuración usada en
+   `bench/lab-runs/experiments/<id>/config.json` y lanza el simulador en segundo plano.
+
+**Mientras corre** ve una barra con los perfiles procesados y el **tiempo restante estimado**, y el registro. Cada
+estudiante se simula dos veces: primero todos en A y luego todos en B, por eso la barra tiene dos tramos. El botón
+**Detener el experimento** corta la simulación, borra lo que haya quedado a medias y confirma que no quedan procesos.
+
+**Al terminar** ve:
+
+- un **resumen por condición** (media, mediana, % de estudiantes con R_total > 0) y la **diferencia A − B**;
+- las **pruebas estadísticas** si pidió el análisis, en lenguaje sencillo (reducción del tiempo, rechazos, condición de
+  diseño, validez, potencia) y el `analysis.md` completo en un desplegable;
+- **gráficas**: distribución de T_total y de R_total por condición, y T_total y R_total medios por semestre;
+- una **comparación con los resultados oficiales** de la tesis (`simulation/experiments/resultados/`);
+- **descargas**: `results.csv`, `analysis.md`, la configuración usada y `metadata.json`.
+
+Las corridas anteriores aparecen en una lista (con su estado y el aviso de variante) para volver a verlas.
+
+**Una sola corrida a la vez, y no junto a una prueba de carga.** El experimento usa un núcleo al 100 % y, en modo
+`measured`, suma tiempo real del solver: una prueba de carga lo falsearía. Y al revés, el experimento le quitaría CPU
+a la prueba de carga. Por eso la página no deja lanzar uno mientras corre el otro (en ninguna de las dos direcciones).
+
+La primera vez, si el jar del simulador no existe o es más viejo que el código, se compila antes (en el registro
+aparece «Compilando el simulador»; necesita red para bajar las dependencias de Maven la primera vez).
+
+#### La variante de semestres
+
+Por defecto los estudiantes se reparten en semestres como en la consulta real (tabla A4: 1-2 el 21,5 %, 3-4 el
+13,3 %, 5-6 el 14,8 % y 7 o más el 50,4 %). La variante permite preguntar «¿y si hubiera muchos más estudiantes de
+primeros semestres?».
+
+- Es **opcional y está desactivada por defecto**: sin ella el experimento es idéntico al de la tesis.
+- Los pesos son **relativos** (no hace falta que sumen 100). Un semestre con peso 0 no tendrá estudiantes.
+- La corrida queda **marcada como variante** en todas partes: aviso «VARIANTE — no son resultados de la tesis» en el
+  formulario, en los resultados y en la lista de corridas, y `"variant"` en `metadata.json`.
+- Aunque deje la tabla igual que la calibrada, la corrida cuenta como variante: usa otro camino del azar y sus números
+  no coinciden con los oficiales (la distribución sí es la misma).
+- Los resultados oficiales de `simulation/experiments/resultados/` no se tocan nunca: el laboratorio escribe solo en
+  `bench/lab-runs/experiments/`.
 
 ## Detenerlo
 
@@ -150,8 +213,11 @@ sí es Linux). Si lo prueba y funciona, documéntelo aquí.
 | `scenarios.py` | Pestaña Escenario: validar, generar (usa `bench/generate_scenario.py`), guardar y listar escenarios |
 | `runner.py` | Pestaña Prueba de carga: lanza `bench/run-pico.sh` en su propio grupo de procesos, lo vigila, lo detiene y limpia |
 | `results.py` | Tabla de resultados por paso (mismas definiciones que `bench/report_pico.py`) |
+| `experiment_tab.py` | Pestaña Experimento (Streamlit): formulario, avance en vivo, resultados y gráficas |
+| `experiments.py` | Pestaña Experimento, la lógica: validar, generar la config, lanzar y detener, progreso, resúmenes y análisis |
+| `run-experiment.sh` | Compila el jar si hace falta y lanza el simulador (lo usa `experiments.py`) |
 | `paths.py` | Rutas (todo lo generado va a `bench/lab-runs/`, ignorado por git) |
-| `smoke.py` | Prueba de humo real contra Docker (ver abajo) |
+| `smoke.py`, `smoke_experiment.py` | Pruebas de humo reales: la de carga contra Docker, la del experimento con el simulador (ver abajo) |
 | `Dockerfile`, `docker-compose.yml`, `start.sh`, `requirements.txt` | La imagen (Python, JDK 25, cliente de Docker, versiones fijas), cómo se arranca y sus dependencias |
 | `tests/` | Pruebas con pytest |
 
@@ -164,9 +230,14 @@ Con el laboratorio arrancado:
 
 ```sh
 docker exec sched-lab python -m pytest lab/tests bench/tests    # pruebas (segundos)
-docker exec sched-lab python lab/smoke.py                       # prueba de humo REAL (varios minutos)
+docker exec sched-lab python lab/smoke.py                       # prueba de humo REAL de la carga (varios minutos)
+docker exec sched-lab python lab/smoke_experiment.py            # prueba de humo REAL del experimento (menos de un minuto)
 ```
 
 `lab/smoke.py` genera un escenario pequeño con estudiantes por semestre propios, lanza una prueba corta con Grafana y
 el panel de k6, comprueba que responden y que termina con la tabla de resultados, y después lanza otra que **detiene a
 la mitad** comprobando que no quedan contenedores. No lance una prueba mientras corre otra.
+
+`lab/smoke_experiment.py` lanza un experimento pequeño (30 perfiles, modo `zero`, con análisis) y comprueba que los
+resultados y el análisis se leen; otro con variante (todo en los semestres 1 y 2) y comprueba que queda marcado y que
+`results.csv` solo trae esos semestres; y uno grande que **detiene a la mitad** comprobando que no quedan procesos.
