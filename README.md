@@ -248,6 +248,7 @@ adapters/                                                                       
 server/                  Spring Boot: composición e inyección, calentamiento, métricas       -> server/README.md
 simulation/              simulador de escenarios, institución simulada y experimento         -> simulation/README.md
 sdk/                     SDK de integración: agente universidad -> motor (solo usa proto/)   -> sdk/README.md
+university/              universidad simulada en Python: PostgreSQL + API (FastAPI)          -> university/README.md
 benchmarks/              microbenchmarks con JMH                                             -> benchmarks/README.md
 quality/                 reglas de arquitectura (ArchUnit) y cobertura agregada (JaCoCo)     -> quality/README.md
 bench/                   prueba de carga con k6, perfiles y resultados                       -> bench/README.md

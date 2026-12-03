@@ -300,6 +300,30 @@ lab/run-demo.sh stop
   simulador, encienda la demo una vez **desde la consola** (`lab/run-demo.sh`, ver arriba): reconstruye las dos imágenes.
   Si no, el catálogo se cargaría con un simulador viejo y, por ejemplo, la jornada y la sede saldrían vacías.
 
+#### Con la universidad simulada y el SDK
+
+La demo normal carga un catálogo fijo (`simulation/fixtures/demo.json`) una sola vez. Para verla como funcionaría con una
+universidad de verdad (las inscripciones bajan cupos en la base de datos de la universidad y el motor se entera solo, en
+uno o dos segundos), encienda tres cosas **en este orden** desde la consola:
+
+```bash
+SIN_CATALOGO_DEMO=1 lab/run-demo.sh
+```
+
+```bash
+university/start.sh
+```
+
+```bash
+sdk/start.sh
+```
+
+`SIN_CATALOGO_DEMO=1` enciende el motor **sin** cargarle `demo.json`: el catálogo lo pone el SDK con su primera carga
+(hasta entonces `/app/` no responde). El token ya no se genera en esta pestaña: lo da la universidad al hacer login
+(`POST /auth/login` en <http://127.0.0.1:8070/docs>). El paso a paso para probarlo está en
+[university/README.md](../university/README.md) y [sdk/README.md](../sdk/README.md). Para volver a la demo normal, apague
+el SDK (`sdk/start.sh stop`) y encienda la demo sin la variable: recarga `demo.json`.
+
 **Apagarla.** Botón **Apagar la demo** (`docker compose down`): conserva el historial del catálogo, así que la próxima vez
 no hace falta recargarlo. Si algo quedó raro, el desplegable «Apagar y borrar también el historial (volúmenes)» (pide
 confirmación) borra además el volumen del motor. Desde la consola: `lab/run-demo.sh stop` (o `lab/run-demo.sh stop -v`),
