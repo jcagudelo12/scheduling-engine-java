@@ -47,7 +47,7 @@ public final class ExperimentCli {
         Files.createDirectories(out);
 
         long started = System.nanoTime();
-        Experiment.Result result = Experiment.run(config);
+        Experiment.Result result = Experiment.run(config, Experiment.prepare(config), progressToStderr());
         double wallSeconds = (System.nanoTime() - started) / 1e9;
 
         ResultsCsv.write(out.resolve("results.csv"), result.reactive(), result.assisted());
@@ -80,6 +80,20 @@ public final class ExperimentCli {
         List<ResultRow> rowsA = rows.stream().filter(r -> r.condition().equals("A")).toList();
         System.out.print(CalibrationReport.format(
                 CalibrationReport.compare(rows, Calibration.load(flags.get("--calibration"))), rowsA.size()));
+    }
+
+    /**
+     * Avance por la salida de error (la estándar queda para el resumen): {@code PROGRESS <condición> <hechos>/<total>}
+     * cada 2 % de los perfiles y al terminar cada condición. No toca los archivos de resultados.
+     */
+    static Experiment.Progress progressToStderr() {
+        return (condition, started, total) -> {
+            int step = Math.max(1, total / 50);
+            if (started % step == 0 || started == total) {
+                System.err.printf(Locale.ROOT, "PROGRESS %s %d/%d%n", condition.code(), started, total);
+                System.err.flush();
+            }
+        };
     }
 
     static String summary(Experiment.Result result) {
@@ -125,6 +139,9 @@ public final class ExperimentCli {
         meta.put("date", Instant.now().toString());
         meta.put("java", System.getProperty("java.version"));
         meta.put("configFile", configFile);
+        // null = distribución de semestres de la consulta (la de la tesis); si no, la corrida es una VARIANTE.
+        meta.put("variant", config.population().semesterWeights() == null
+                ? null : Map.of("semesterWeights", config.population().semesterWeights()));
         meta.put("streams", List.of("offer", "profiles", "arrivals", "behavior-time", "behavior-choice"));
         Map<String, Object> offer = new LinkedHashMap<>();
         offer.put("courses", result.setup().offer().courses().size());

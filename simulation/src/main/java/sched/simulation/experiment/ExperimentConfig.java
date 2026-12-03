@@ -1,5 +1,6 @@
 package sched.simulation.experiment;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -113,8 +114,14 @@ public record ExperimentConfig(
             double popularitySkew) {
     }
 
-    /** @param preference jornada preferida de los estudiantes (supuesto: la consulta no lo preguntó) */
-    public record PopulationParams(ShiftWeights preference) {
+    /**
+     * @param preference jornada preferida de los estudiantes (supuesto: la consulta no lo preguntó)
+     * @param semesterWeights VARIANTE opcional: pesos relativos de los semestres 1 a 10 (exactamente 10 valores).
+     *     Si falta (lo normal), los semestres salen de la distribución de la consulta (A4), la de la tesis, y los
+     *     resultados no cambian. Si está, la reemplaza: la corrida es un "¿y si...?" y no un resultado de la tesis.
+     */
+    public record PopulationParams(
+            ShiftWeights preference, @JsonInclude(JsonInclude.Include.NON_NULL) List<Double> semesterWeights) {
     }
 
     /**
@@ -239,7 +246,7 @@ public record ExperimentConfig(
                 42, 500, "",
                 new OfferParams(null, 1.1, 20, 5, 2, 4, 2, 4, 2, 6, 25, 2,
                         new ShiftWeights(0.40, 0.30, 0.30), 0.85, 0.7, 0.7, 0.2, 0.5),
-                new PopulationParams(new ShiftWeights(0.40, 0.25, 0.35)),
+                new PopulationParams(new ShiftWeights(0.40, 0.25, 0.35), null),
                 new ArrivalParams(List.of(0.0, 86_400.0, 172_800.0), List.of(1.0, 1.0, 1.0), 6.0, 0.3, 120),
                 new PlatformParams(2.0),
                 new EngineParams("forward-checking", 50, 5, "measured", 0.7, 5, true),
@@ -377,9 +384,26 @@ public record ExperimentConfig(
         require(behavior.assistedBrowseFactor() >= 0, "behavior.assistedBrowseFactor no puede ser negativo");
         require(behavior.combinationsReviewed() >= 1 && behavior.alternativesReviewed() >= 1,
                 "behavior: combinationsReviewed y alternativesReviewed deben ser al menos 1");
+        validateSemesterWeights(population.semesterWeights());
         require(engine.maxResults() > 0 && engine.maxAlternatives() > 0 && engine.pickTop() > 0,
                 "engine: maxResults, maxAlternatives y pickTop deben ser positivos");
         return this;
+    }
+
+    /** La variante de semestres: nada (por defecto) o 10 pesos no negativos, finitos y con al menos uno positivo. */
+    private static void validateSemesterWeights(List<Double> weights) {
+        if (weights == null) {
+            return;
+        }
+        require(weights.size() == Curriculum.SEMESTERS,
+                "population.semesterWeights debe tener " + Curriculum.SEMESTERS + " pesos (semestres 1 a "
+                        + Curriculum.SEMESTERS + "), no " + weights.size());
+        for (int i = 0; i < weights.size(); i++) {
+            Double w = weights.get(i);
+            require(w != null && Double.isFinite(w) && w >= 0,
+                    "population.semesterWeights: el peso del semestre " + (i + 1) + " debe ser un número no negativo");
+        }
+        require(weights.stream().anyMatch(w -> w > 0), "population.semesterWeights: al menos un peso debe ser mayor que 0");
     }
 
     private static void require(boolean condition, String message) {

@@ -27,6 +27,14 @@ public final class Experiment {
             ExperimentConfig config, Setup setup, List<StudentResult> reactive, List<StudentResult> assisted) {
     }
 
+    /** Avisa del avance: perfiles de una condición que ya empezaron su matrícula. Solo informa, no cambia nada. */
+    @FunctionalInterface
+    public interface Progress {
+        Progress NONE = (condition, started, total) -> { };
+
+        void onProfileStarted(Condition condition, int started, int total);
+    }
+
     private Experiment() {
     }
 
@@ -78,14 +86,24 @@ public final class Experiment {
     }
 
     public static Result run(ExperimentConfig config, Setup setup) {
+        return run(config, setup, Progress.NONE);
+    }
+
+    public static Result run(ExperimentConfig config, Setup setup, Progress progress) {
         return new Result(config, setup,
-                runCondition(config, setup.offer(), setup.profiles(), Condition.REACTIVE),
-                runCondition(config, setup.offer(), setup.profiles(), Condition.ASSISTED));
+                runCondition(config, setup.offer(), setup.profiles(), Condition.REACTIVE, progress),
+                runCondition(config, setup.offer(), setup.profiles(), Condition.ASSISTED, progress));
     }
 
     /** Corre una condición con su propia plataforma (y, en B, su propio motor). */
     public static List<StudentResult> runCondition(
             ExperimentConfig config, Offer offer, List<Profile> profiles, Condition condition) {
+        return runCondition(config, offer, profiles, condition, Progress.NONE);
+    }
+
+    /** Igual, avisando a {@code progress} cada vez que un perfil empieza (las llegadas van en orden de reloj simulado). */
+    public static List<StudentResult> runCondition(
+            ExperimentConfig config, Offer offer, List<Profile> profiles, Condition condition, Progress progress) {
         EventQueue queue = new EventQueue();
         boolean assisted = condition == Condition.ASSISTED;
         EngineBridge engine = assisted ? new EngineBridge(offer, config.engine()) : null;
@@ -100,13 +118,17 @@ public final class Experiment {
 
         Map<CourseId, List<Section>> sections = offer.sectionsByCourse();
         List<Tally> tallies = new ArrayList<>();
+        int[] started = {0};
         for (Profile profile : profiles) {
             Tally tally = new Tally();
             tallies.add(tally);
             Runnable start = assisted
                     ? new AssistedStudent(profile, sections, platform, engine, queue, config, tally)::start
                     : new ReactiveStudent(profile, sections, platform, queue, config, tally)::start;
-            queue.at(profile.arrivalSeconds(), start);
+            queue.at(profile.arrivalSeconds(), () -> {
+                progress.onProfileStarted(condition, ++started[0], profiles.size());
+                start.run();
+            });
         }
         queue.run();
 
