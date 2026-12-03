@@ -234,6 +234,9 @@ def blocking_reason():
     if runner.active_run():
         return ("Hay una prueba de carga en marcha. Las dos pruebas comparten la CPU de esta máquina y se falsearían "
                 "mutuamente: espere a que termine o deténgala.")
+    import demo   # aquí y no arriba: demo importa runner y experiments solo cuando los necesita
+    if reason := demo.blocking_for_tests():
+        return reason
     return None
 
 

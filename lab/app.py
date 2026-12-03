@@ -1,7 +1,8 @@
-"""Laboratorio de pruebas (fases 1 y 2): Escenario, Prueba de carga y Experimento. Se arranca con lab/start.sh.
+"""Laboratorio de pruebas (fases 1 a 3): Escenario, Prueba de carga, Experimento, Historial y Demo. Se arranca con lab/start.sh.
 
 La página solo dibuja; la lógica está en scenarios.py (generar datos), runner.py (lanzar y detener la prueba) y
-results.py (tabla de resultados); la pestaña Experimento está en experiment_tab.py (dibujo) y experiments.py (lógica).
+results.py (tabla de resultados); las pestañas Experimento, Historial y Demo están en experiment_tab.py, history_tab.py y
+demo_tab.py (dibujo) y experiments.py, history.py y demo.py (lógica).
 Todo lo que no es dibujo se prueba sin la página (lab/tests/).
 """
 
@@ -13,8 +14,11 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # para importar los módulos hermanos
 
+import demo  # noqa: E402
+import demo_tab  # noqa: E402
 import experiment_tab  # noqa: E402
 import experiments  # noqa: E402
+import history_tab  # noqa: E402
 import paths  # noqa: E402
 import results  # noqa: E402
 import runner  # noqa: E402
@@ -42,7 +46,8 @@ st.caption(
     "Seguridad: este laboratorio tiene acceso al Docker de su máquina (equivale a control total de ella). Úselo solo "
     "en su equipo de desarrollo, abierto en http://127.0.0.1:8090, y nunca lo despliegue en un servidor.")
 
-tab_scenario, tab_load, tab_experiment = st.tabs(["1. Escenario", "2. Prueba de carga", "3. Experimento"])
+tab_scenario, tab_load, tab_experiment, tab_history, tab_demo = st.tabs(
+    ["1. Escenario", "2. Prueba de carga", "3. Experimento", "4. Historial", "5. Demo"])
 
 
 # ------------------------------------------------------------------------------------------------ pestaña Escenario
@@ -238,6 +243,8 @@ with tab_load:
     if not active and (experiment_running := experiments.active_run()):
         st.warning(f"Hay un experimento en marcha ({experiment_running['id']}): comparte la CPU con la prueba de carga y "
                    "la falsearía. Espere a que termine o deténgalo en la pestaña «3. Experimento».")
+    if not active and (demo_blocked := demo.blocking_for_tests()):
+        st.warning(demo_blocked)
     if active:
         st.info("Hay una prueba en marcha. Solo puede haber una a la vez.")
         show_live(active)
@@ -322,3 +329,12 @@ with tab_load:
 
 with tab_experiment:
     experiment_tab.render()
+
+
+# ------------------------------------------------------------------------------------------------ pestañas Historial y Demo
+
+with tab_history:
+    history_tab.render()
+
+with tab_demo:
+    demo_tab.render()

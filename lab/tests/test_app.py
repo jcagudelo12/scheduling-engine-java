@@ -16,6 +16,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "SCENARIOS", tmp_path / "scenarios")
     monkeypatch.setattr(paths, "RUNS", tmp_path / "runs")
     monkeypatch.setattr(paths, "EXPERIMENT_RUNS", tmp_path / "experiments")
+    monkeypatch.setattr(paths, "DEMO_RUNS", tmp_path / "demo")
     monkeypatch.setattr(runner, "leftover_containers", lambda: [])
 
 
@@ -23,7 +24,8 @@ def test_page_renders_and_warns_about_official_numbers(sandbox):
     app = AppTest.from_file(APP, default_timeout=60).run()
     assert not app.exception
     assert any("NO son las oficiales" in w.value for w in app.warning)
-    assert [t.label for t in app.tabs] == ["1. Escenario", "2. Prueba de carga", "3. Experimento"]
+    assert [t.label for t in app.tabs] == ["1. Escenario", "2. Prueba de carga", "3. Experimento", "4. Historial",
+                                          "5. Demo"]
 
 
 def test_generate_button_creates_a_scenario(sandbox):
@@ -99,3 +101,44 @@ def test_experiment_tab_marks_variant_runs(sandbox):
     app = AppTest.from_file(APP, default_timeout=60).run()
     assert not app.exception
     assert any(VARIANT_TEXT in e.value for e in app.error)
+
+
+# --------------------------------------------------------------------------------------------- pestañas Historial y Demo
+
+def test_history_tab_renders_with_no_runs(sandbox):
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    assert not app.exception
+    assert any("Aún no hay corridas" in i.value for i in app.info)
+
+
+def test_history_tab_lists_runs_and_compares_experiments(sandbox):
+    fake_finished_run(variant=False, run_id="20261202-100000")
+    fake_finished_run(variant=True, run_id="20261202-110000")
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    assert not app.exception
+    assert any("Todas las corridas" in s.value for s in app.subheader)
+    app.multiselect(key="hist_cmp_exp").set_value(["20261202-100000", "20261202-110000"])
+    app = app.run()
+    assert not app.exception
+    assert any(VARIANT_TEXT in w.value for w in app.error)
+
+
+def test_history_tab_delete_needs_the_confirmation_checkbox(sandbox):
+    fake_finished_run(variant=False, run_id="20261202-100000")
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    delete = next(b for b in app.button if b.label == "Borrar la corrida")
+    assert delete.disabled
+    app.checkbox(key="hist_del_ok_experiment_20261202-100000").check()
+    app = app.run()
+    next(b for b in app.button if b.label == "Borrar la corrida").click()
+    app = app.run()
+    assert not app.exception
+    assert not experiments.run_folder("20261202-100000").exists()
+
+
+def test_demo_tab_renders_when_off(sandbox):
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    assert not app.exception
+    assert any("Estado de la demo: Apagada" in s.value for s in app.info)
+    assert any(b.label == "Encender la demo" for b in app.button)
+    assert any("127.0.0.1" in w.value for w in app.warning)

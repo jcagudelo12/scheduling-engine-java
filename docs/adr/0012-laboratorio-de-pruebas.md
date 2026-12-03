@@ -46,7 +46,7 @@ lanza los scripts que ya existen (`bench/run-pico.sh`, `bench/generate_scenario.
 |---|---|---|
 | **1** | Pestañas **Escenario** (generar datos con estudiantes por semestre) y **Prueba de carga** (lanzar, ver en vivo con Grafana y k6, tabla de resultados) | Esta decisión; construida |
 | **2** | **Experimento de la tesis** con progreso y resultados | Construida (ver la [nota del 2026-12-02](#nota-2026-12-02-fase-2-y-variante-opcional-de-semestres)) |
-| **3** | **Historial y comparación** de corridas y **Demo** (`/app/`) | Pendiente |
+| **3** | **Historial y comparación** de corridas y **Demo** (`/app/`) | Construida (ver la [nota del 2026-12-03](#nota-2026-12-03-fase-3-historial-y-demo)) |
 
 ### Explorar y demostrar frente a medir cifras oficiales
 
@@ -95,7 +95,7 @@ quiera como root. Por eso:
 - Las cifras del laboratorio **no son oficiales** (ver arriba).
 - Solo una prueba a la vez (los puertos y los núcleos fijados son únicos): la página lo impone.
 
-**Pendiente**: fase 3.
+**Pendiente**: nada de lo previsto; las fases 1 a 3 están construidas.
 
 ## Alternativas consideradas
 
@@ -149,3 +149,36 @@ Detalles en [`lab/README.md`](../../lab/README.md#3-experimento).
   explicación, para parecerse a la tesis.
 - **Coste:** el jar del simulador se compila dentro del contenedor la primera vez (o si el código cambió), y la imagen
   trae ahora `git` para que `metadata.json` anote la versión.
+
+## Nota (2026-12-03): fase 3, Historial y Demo
+
+**Fase 3 construida:** pestañas «4. Historial» y «5. Demo». Detalles de uso en [`lab/README.md`](../../lab/README.md#4-historial).
+
+- **Historial:** tabla única de pruebas de carga y experimentos, comparación de 2 a 5 corridas de cada tipo (pasos
+  alineados por réplicas y tasa, diferencias de configuración, avisos de comparabilidad) y descarga en CSV. Solo **lee**
+  lo que dejaron las corridas.
+- **Notas en `note.txt`.** La nota de cada corrida (hasta 200 caracteres, texto plano) vive en su propia carpeta y
+  **nunca se reescribe `run.json`**, que es el registro de lo que pasó.
+- **Borrado confirmado.** Se puede borrar una corrida (nunca una en marcha) solo tras marcar una casilla de confirmación;
+  se valida el identificador, que la carpeta esté directamente dentro de `bench/lab-runs/` y que no sea un enlace
+  simbólico. Los resultados oficiales no se tocan.
+- **La medición oficial de la carga no se incluye en la comparación.** Los archivos crudos de `bench/results/` mezclan
+  repeticiones y mesetas distintas y no coinciden uno a uno con `report-pico.md`; la página lo comprueba y, si no
+  coincide, no usa nada (hoy no coincide). Los resultados oficiales de la tesis sí se pueden incluir en la comparación de experimentos.
+- **La demo usa el despliegue de `deploy/`** (seguro: token, TLS, tres réplicas), no un motor aparte sin seguridad, para
+  que lo que se muestra sea lo que se despliega. **`lab/docker-compose.demo.yml`** lo acompaña y deja los puertos
+  publicados solo en `127.0.0.1` (con `!override`; `deploy/docker-compose.yml` publica `8080` y `50051` en todas las
+  interfaces y no se modifica). El arranque (`lab/run-demo.sh`) nunca regenera secretos: llama a `deploy/setup-dev.sh`
+  sin `--force` solo si falta algo.
+- **Sin `iframe`.** El motor envía `frame-ancestors 'none'` a propósito (nadie debe poder incrustarlo); la demo se abre
+  en otra pestaña con un botón. No se relajó esa cabecera.
+- **Exclusión mutua.** La demo no se enciende mientras corre una prueba de carga o un experimento, y estos no arrancan con
+  la demo encendida o arrancando (comparte CPU y falsearía las cifras). Si la demo está encendida lo dice Docker
+  (proyecto `sched-engine`), con una consulta en caché de pocos segundos.
+- **Token de desarrollo** firmado con el comando `token` del simulador y la llave de `deploy/keys` (lista de argumentos,
+  sin shell, asignaturas validadas). Dura 10 minutos: es el máximo que acepta el motor (`maxTtl`), con más devuelve 401.
+- **Sin construir imágenes dentro del laboratorio.** Su contenedor no trae `buildx`, y los Dockerfile usan BuildKit: la demo
+  usa la imagen `sched-engine-java:dev` ya construida y, si hay `buildx` (en su máquina), `--build`. Costo: si cambia el
+  código del motor, hay que reconstruir la imagen a mano.
+- **Orden del arranque.** El catálogo se carga **antes** de esperar a `/app/`: sin catálogo los motores no están listos y
+  Traefik responde 404.

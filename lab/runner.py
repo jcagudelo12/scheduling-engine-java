@@ -246,6 +246,9 @@ def start(config, script=None):
         if experiments.active_run():
             raise ValueError("Hay un experimento en marcha. Comparte la CPU con la prueba de carga y se falsearían "
                              "mutuamente: espere a que termine o deténgalo.")
+        import demo   # mismo motivo: demo importa runner y experiments solo cuando los necesita
+        if reason := demo.blocking_for_tests():
+            raise ValueError(reason)
         stem = time.strftime("%Y%m%d-%H%M%S")
         run_id, n = stem, 1
         while run_folder(run_id).exists():   # dos corridas en el mismo segundo no deben pisarse
