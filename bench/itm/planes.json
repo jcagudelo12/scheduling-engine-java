@@ -1,0 +1,1173 @@
+{
+  "fuente": "https://www.itm.edu.co/aspirante-pregrado/ (paginas de programa y PDF 'Descargar Malla Curricular'); informacion publica",
+  "generado": "2026-12-03",
+  "programas": [
+    {
+      "slug": "ingenieria-de-sistemas",
+      "nombre": "Ingeniería de Sistemas",
+      "pagina_url": "https://www.itm.edu.co/aspirante-pregrado/programas-profesionales/ingenieria-de-sistemas/",
+      "pdf_url": "https://www.itm.edu.co/wp-content/uploads/facultad-ingenierias/2026/Malla-Ingenieria-de-Sistemas-Pensum-52026.pdf",
+      "nombre_en_pdf": "Ingeniería de Sistemas",
+      "pensum": "5",
+      "fecha_pensum": "1/08/2023",
+      "propedeutico": "Tecnología en Desarrollo de Software",
+      "validado": true,
+      "problemas": [],
+      "avisos": [],
+      "numero_materias": 55,
+      "creditos_totales_pie": 156,
+      "creditos_totales_materias": 156,
+      "niveles": [
+        {
+          "nivel": 1,
+          "creditos_pie": 13,
+          "creditos_materias": 13,
+          "materias": [
+            {
+              "nombre": "Matemáticas Básicas",
+              "nombre_normalizado": "matematicas basicas",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Geometría Vectorial y Analítica",
+              "nombre_normalizado": "geometria vectorial y analitica",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Habilidades Comunicativas",
+              "nombre_normalizado": "habilidades comunicativas",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            },
+            {
+              "nombre": "Introducción a la Informática",
+              "nombre_normalizado": "introduccion a la informatica",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Introducción a la Formación Profesional",
+              "nombre_normalizado": "introduccion a la formacion profesional",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 2,
+          "creditos_pie": 16,
+          "creditos_materias": 16,
+          "materias": [
+            {
+              "nombre": "Cálculo Diferencial",
+              "nombre_normalizado": "calculo diferencial",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Álgebra Lineal",
+              "nombre_normalizado": "algebra lineal",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Matemáticas para la Informática",
+              "nombre_normalizado": "matematicas para la informatica",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Lógica de Programación y Laboratorio",
+              "nombre_normalizado": "logica de programacion y laboratorio",
+              "horas_presenciales": 6,
+              "horas_independientes": 9,
+              "creditos": 5
+            },
+            {
+              "nombre": "Electiva I",
+              "nombre_normalizado": "electiva i",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 3,
+          "creditos_pie": 17,
+          "creditos_materias": 17,
+          "materias": [
+            {
+              "nombre": "Cálculo Integral",
+              "nombre_normalizado": "calculo integral",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Física Mecánica y Laboratorio",
+              "nombre_normalizado": "fisica mecanica y laboratorio",
+              "horas_presenciales": 6,
+              "horas_independientes": 9,
+              "creditos": 5
+            },
+            {
+              "nombre": "Estructura de Datos",
+              "nombre_normalizado": "estructura de datos",
+              "horas_presenciales": 6,
+              "horas_independientes": 9,
+              "creditos": 5
+            },
+            {
+              "nombre": "Fundamentos y Diseño de Bases de Datos",
+              "nombre_normalizado": "fundamentos y diseno de bases de datos",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Fundamentación Ambiental",
+              "nombre_normalizado": "fundamentacion ambiental",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 4,
+          "creditos_pie": 14,
+          "creditos_materias": 14,
+          "materias": [
+            {
+              "nombre": "Estadística General",
+              "nombre_normalizado": "estadistica general",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Programación de Software",
+              "nombre_normalizado": "programacion de software",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Ciencia, Tecnología y Sociedad - CTS",
+              "nombre_normalizado": "ciencia tecnologia y sociedad cts",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Definición y Análisis de Requisitos",
+              "nombre_normalizado": "definicion y analisis de requisitos",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Desarrollo de Bases de Datos",
+              "nombre_normalizado": "desarrollo de bases de datos",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            },
+            {
+              "nombre": "Inglés I",
+              "nombre_normalizado": "ingles i",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 5,
+          "creditos_pie": 18,
+          "creditos_materias": 18,
+          "materias": [
+            {
+              "nombre": "Aplicaciones y Servicios Web",
+              "nombre_normalizado": "aplicaciones y servicios web",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Trabajo de Grado - Tecnología",
+              "nombre_normalizado": "trabajo de grado tecnologia",
+              "horas_presenciales": 2,
+              "horas_independientes": 22,
+              "creditos": 8
+            },
+            {
+              "nombre": "Redes LAN",
+              "nombre_normalizado": "redes lan",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Diseño de Sistemas de Información",
+              "nombre_normalizado": "diseno de sistemas de informacion",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Inglés II",
+              "nombre_normalizado": "ingles ii",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 6,
+          "creditos_pie": 14,
+          "creditos_materias": 14,
+          "materias": [
+            {
+              "nombre": "Formulación y Evaluación de Proyectos",
+              "nombre_normalizado": "formulacion y evaluacion de proyectos",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Administración de Sistemas de Información",
+              "nombre_normalizado": "administracion de sistemas de informacion",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Pruebas y Calidad de Software",
+              "nombre_normalizado": "pruebas y calidad de software",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Metodologías de Desarrollo de SI",
+              "nombre_normalizado": "metodologias de desarrollo de si",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Optativa I",
+              "nombre_normalizado": "optativa i",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 7,
+          "creditos_pie": 17,
+          "creditos_materias": 17,
+          "materias": [
+            {
+              "nombre": "Investigación de Operaciones",
+              "nombre_normalizado": "investigacion de operaciones",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Matemáticas para la Informática Avanzada",
+              "nombre_normalizado": "matematicas para la informatica avanzada",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Administración de Bases de Datos",
+              "nombre_normalizado": "administracion de bases de datos",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Arquitecturas de Software I",
+              "nombre_normalizado": "arquitecturas de software i",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Métodos Numéricos",
+              "nombre_normalizado": "metodos numericos",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Inglés IV",
+              "nombre_normalizado": "ingles iv",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 8,
+          "creditos_pie": 15,
+          "creditos_materias": 15,
+          "materias": [
+            {
+              "nombre": "Optimización",
+              "nombre_normalizado": "optimizacion",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Análisis de Algoritmos",
+              "nombre_normalizado": "analisis de algoritmos",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Seminario de Investigación",
+              "nombre_normalizado": "seminario de investigacion",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Arquitecturas de Software II",
+              "nombre_normalizado": "arquitecturas de software ii",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Optativa II",
+              "nombre_normalizado": "optativa ii",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Sistemas Operativos",
+              "nombre_normalizado": "sistemas operativos",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 9,
+          "creditos_pie": 18,
+          "creditos_materias": 18,
+          "materias": [
+            {
+              "nombre": "Aprendizaje Computacional",
+              "nombre_normalizado": "aprendizaje computacional",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Inteligencia de Negocios",
+              "nombre_normalizado": "inteligencia de negocios",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Trabajo de Grado - Ingeniería",
+              "nombre_normalizado": "trabajo de grado ingenieria",
+              "horas_presenciales": 2,
+              "horas_independientes": 10,
+              "creditos": 4
+            },
+            {
+              "nombre": "Programación Distribuida",
+              "nombre_normalizado": "programacion distribuida",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Aseguramiento de la Calidad de Software",
+              "nombre_normalizado": "aseguramiento de la calidad de software",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Arquitectura de Computadores",
+              "nombre_normalizado": "arquitectura de computadores",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            }
+          ]
+        },
+        {
+          "nivel": 10,
+          "creditos_pie": 14,
+          "creditos_materias": 14,
+          "materias": [
+            {
+              "nombre": "Análisis de Datos",
+              "nombre_normalizado": "analisis de datos",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Electiva II",
+              "nombre_normalizado": "electiva ii",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Gestión de Proyectos",
+              "nombre_normalizado": "gestion de proyectos",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Optativa III",
+              "nombre_normalizado": "optativa iii",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Despliegue de Software",
+              "nombre_normalizado": "despliegue de software",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Introducción a Modelos de Informática en la Nube",
+              "nombre_normalizado": "introduccion a modelos de informatica en la nube",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "ciencias-ambientales",
+      "nombre": "Ciencias Ambientales",
+      "pagina_url": "https://www.itm.edu.co/aspirante-pregrado/programas-profesionales/ciencias-ambientales/",
+      "pdf_url": "https://www.itm.edu.co/wp-content/uploads/2021/08/Malla-Ciencias-Ambientales.pdf",
+      "nombre_en_pdf": "Ciencias Ambientales",
+      "pensum": "1",
+      "fecha_pensum": "15 de agosto de 2018",
+      "propedeutico": null,
+      "validado": true,
+      "problemas": [],
+      "avisos": [
+        "Nivel 7: 'CONTAMINACIÓN AMBIENTAL': se ignoraron numeros sueltos del PDF: [4, 5, 3, 64, 80, 6]"
+      ],
+      "numero_materias": 44,
+      "creditos_totales_pie": 119,
+      "creditos_totales_materias": 119,
+      "niveles": [
+        {
+          "nivel": 1,
+          "creditos_pie": 12,
+          "creditos_materias": 12,
+          "materias": [
+            {
+              "nombre": "MATEMÁTICAS BÁSICAS",
+              "nombre_normalizado": "matematicas basicas",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "HABILIDADES COMUNICATIVAS",
+              "nombre_normalizado": "habilidades comunicativas",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            },
+            {
+              "nombre": "INTRODUCCIÓN A LA FORMACIÓN PROFESIONAL",
+              "nombre_normalizado": "introduccion a la formacion profesional",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "INTRODUCCIÓN A LA ADMINISTRACIÓN",
+              "nombre_normalizado": "introduccion a la administracion",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "INTRODUCCIÓN A LA INFORMÁTICA",
+              "nombre_normalizado": "introduccion a la informatica",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            }
+          ]
+        },
+        {
+          "nivel": 2,
+          "creditos_pie": 14,
+          "creditos_materias": 14,
+          "materias": [
+            {
+              "nombre": "CÁLCULO DIFERENCIAL",
+              "nombre_normalizado": "calculo diferencial",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "QUÍMICA BÁSICA Y LAB",
+              "nombre_normalizado": "quimica basica y lab",
+              "horas_presenciales": 6,
+              "horas_independientes": 9,
+              "creditos": 5
+            },
+            {
+              "nombre": "BIOLOGÍA GENERAL",
+              "nombre_normalizado": "biologia general",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "GEOLOGÍA",
+              "nombre_normalizado": "geologia",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            }
+          ],
+          "sin_creditos": [
+            "Requisitos de Grado: Cátedra Ciudadanía y Paz Deporte y Cultura"
+          ]
+        },
+        {
+          "nivel": 3,
+          "creditos_pie": 14,
+          "creditos_materias": 14,
+          "materias": [
+            {
+              "nombre": "CÁLCULO INTEGRAL",
+              "nombre_normalizado": "calculo integral",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "QUÍMICA ORGÁNICA Y LAB",
+              "nombre_normalizado": "quimica organica y lab",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "CIENCIA TECNOLOGÍA Y SOCIEDAD",
+              "nombre_normalizado": "ciencia tecnologia y sociedad",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "MICROBIOLOGÍA",
+              "nombre_normalizado": "microbiologia",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "HIDROLOGÍA",
+              "nombre_normalizado": "hidrologia",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            }
+          ]
+        },
+        {
+          "nivel": 4,
+          "creditos_pie": 14,
+          "creditos_materias": 14,
+          "materias": [
+            {
+              "nombre": "ECONOMÍA GENERAL",
+              "nombre_normalizado": "economia general",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "ESTADÍSTICA GENERAL",
+              "nombre_normalizado": "estadistica general",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "ECOLOGÍA",
+              "nombre_normalizado": "ecologia",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "SISTEMAS DE INFORMACIÓN GEOGRÁFICA",
+              "nombre_normalizado": "sistemas de informacion geografica",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "INGLÉS I",
+              "nombre_normalizado": "ingles i",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 5,
+          "creditos_pie": 13,
+          "creditos_materias": 13,
+          "materias": [
+            {
+              "nombre": "ECONOMÍA AMBIENTAL",
+              "nombre_normalizado": "economia ambiental",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "ESTADÍSTICA INFERENCIAL",
+              "nombre_normalizado": "estadistica inferencial",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "ELECTIVA I",
+              "nombre_normalizado": "electiva i",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "BOTÁNICA",
+              "nombre_normalizado": "botanica",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "INGLÉS II",
+              "nombre_normalizado": "ingles ii",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 6,
+          "creditos_pie": 14,
+          "creditos_materias": 14,
+          "materias": [
+            {
+              "nombre": "LEGISLACIÓN AMBIENTAL",
+              "nombre_normalizado": "legislacion ambiental",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "ADMINISTRACIÓN AMBIENTAL",
+              "nombre_normalizado": "administracion ambiental",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "ELECTIVA II",
+              "nombre_normalizado": "electiva ii",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "ZOOLOGÍA",
+              "nombre_normalizado": "zoologia",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "OPTATIVA I",
+              "nombre_normalizado": "optativa i",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "INGLÉS III",
+              "nombre_normalizado": "ingles iii",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 7,
+          "creditos_pie": 15,
+          "creditos_materias": 15,
+          "materias": [
+            {
+              "nombre": "EVALUACIÓN IMPACTO AMBIENTAL",
+              "nombre_normalizado": "evaluacion impacto ambiental",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "CONTAMINACIÓN AMBIENTAL",
+              "nombre_normalizado": "contaminacion ambiental",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "MATEMÁTICAS FINANCIERAS",
+              "nombre_normalizado": "matematicas financieras",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "BIOLOGÍA DE LA CONSERVACIÓN",
+              "nombre_normalizado": "biologia de la conservacion",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "OPTATIVA II",
+              "nombre_normalizado": "optativa ii",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "INGLÉS IV",
+              "nombre_normalizado": "ingles iv",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 8,
+          "creditos_pie": 13,
+          "creditos_materias": 13,
+          "materias": [
+            {
+              "nombre": "GESTIÓN DE RIESGO AMBIENTAL",
+              "nombre_normalizado": "gestion de riesgo ambiental",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "SEMINARIO DE INVESTIGACIÓN",
+              "nombre_normalizado": "seminario de investigacion",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "FORMULACIÓN Y EVALUACIÓN DE PROYECTOS",
+              "nombre_normalizado": "formulacion y evaluacion de proyectos",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "ECOLOGÍA DEL PAISAJE",
+              "nombre_normalizado": "ecologia del paisaje",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "OPTATIVA III",
+              "nombre_normalizado": "optativa iii",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 9,
+          "creditos_pie": 10,
+          "creditos_materias": 10,
+          "materias": [
+            {
+              "nombre": "SISTEMAS DE GESTIÓN AMBIENTAL",
+              "nombre_normalizado": "sistemas de gestion ambiental",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "TRABAJO DE GRADO - PROGRAMA PROFESIÓNAL",
+              "nombre_normalizado": "trabajo de grado programa profesional",
+              "horas_presenciales": 2,
+              "horas_independientes": 10,
+              "creditos": 4
+            },
+            {
+              "nombre": "ORDENAMIENTO TERRITORIAL",
+              "nombre_normalizado": "ordenamiento territorial",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "tecnologia-en-sistemas-de-produccion",
+      "nombre": "Tecnología en Sistemas de Producción",
+      "pagina_url": "https://www.itm.edu.co/aspirante-pregrado/tecnologias/tecnologia-en-sistemas-de-produccion/",
+      "pdf_url": "https://www.itm.edu.co/wp-content/uploads/2026/11/Malla-curricular-Tecnologia-en-Sistemas-de-Produccion.pdf",
+      "nombre_en_pdf": "TECNOLOGÍA EN SISTEMAS DE PRODUCCIÓN",
+      "pensum": "2",
+      "fecha_pensum": null,
+      "propedeutico": null,
+      "validado": true,
+      "problemas": [],
+      "avisos": [
+        "el PDF no trae legible la fecha del pensum"
+      ],
+      "numero_materias": 35,
+      "creditos_totales_pie": 92,
+      "creditos_totales_materias": 92,
+      "niveles": [
+        {
+          "nivel": 1,
+          "creditos_pie": 17,
+          "creditos_materias": 17,
+          "materias": [
+            {
+              "nombre": "Matemáticas Básicas",
+              "nombre_normalizado": "matematicas basicas",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Geometría Vectorial y Analítica",
+              "nombre_normalizado": "geometria vectorial y analitica",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Habilidades Comunicativas",
+              "nombre_normalizado": "habilidades comunicativas",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            },
+            {
+              "nombre": "Introducción a la formación profesional",
+              "nombre_normalizado": "introduccion a la formacion profesional",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Seguridad y Salud en el Trabajo",
+              "nombre_normalizado": "seguridad y salud en el trabajo",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Introducción a la Informática",
+              "nombre_normalizado": "introduccion a la informatica",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Inglés I",
+              "nombre_normalizado": "ingles i",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 2,
+          "creditos_pie": 18,
+          "creditos_materias": 18,
+          "materias": [
+            {
+              "nombre": "Cálculo Diferencial",
+              "nombre_normalizado": "calculo diferencial",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Química Básica y Laboratorio",
+              "nombre_normalizado": "quimica basica y laboratorio",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Dibujo Asistido por Computador",
+              "nombre_normalizado": "dibujo asistido por computador",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Sistemas de Producción",
+              "nombre_normalizado": "sistemas de produccion",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Fundamentos de cadena de suministro",
+              "nombre_normalizado": "fundamentos de cadena de suministro",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Análisis exploratorio de datos",
+              "nombre_normalizado": "analisis exploratorio de datos",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Inglés II",
+              "nombre_normalizado": "ingles ii",
+              "horas_presenciales": 4,
+              "horas_independientes": 2,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 3,
+          "creditos_pie": 19,
+          "creditos_materias": 19,
+          "materias": [
+            {
+              "nombre": "Cálculo Integral",
+              "nombre_normalizado": "calculo integral",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Física Mecánica y Laboratorio",
+              "nombre_normalizado": "fisica mecanica y laboratorio",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Ciencia de los Materiales y Lab.",
+              "nombre_normalizado": "ciencia de los materiales y lab",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Ingeniería de Métodos",
+              "nombre_normalizado": "ingenieria de metodos",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Fundamentación Ambiental",
+              "nombre_normalizado": "fundamentacion ambiental",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Visualización de datos",
+              "nombre_normalizado": "visualizacion de datos",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Electiva I",
+              "nombre_normalizado": "electiva i",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 4,
+          "creditos_pie": 18,
+          "creditos_materias": 18,
+          "materias": [
+            {
+              "nombre": "Estadística General",
+              "nombre_normalizado": "estadistica general",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Optativa I",
+              "nombre_normalizado": "optativa i",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Fundamentos de procesos de Manufactura",
+              "nombre_normalizado": "fundamentos de procesos de manufactura",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Optimización",
+              "nombre_normalizado": "optimizacion",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Costos de operaciones",
+              "nombre_normalizado": "costos de operaciones",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Algorítmos y programación",
+              "nombre_normalizado": "algoritmos y programacion",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Electiva II",
+              "nombre_normalizado": "electiva ii",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            }
+          ]
+        },
+        {
+          "nivel": 5,
+          "creditos_pie": 20,
+          "creditos_materias": 20,
+          "materias": [
+            {
+              "nombre": "Herramientas para la productividad",
+              "nombre_normalizado": "herramientas para la productividad",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            },
+            {
+              "nombre": "Procesos de manufactura sostenible",
+              "nombre_normalizado": "procesos de manufactura sostenible",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Fundamentos de economía circular",
+              "nombre_normalizado": "fundamentos de economia circular",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Administración de la produccion",
+              "nombre_normalizado": "administracion de la produccion",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Trabajo de Grado Tecnología",
+              "nombre_normalizado": "trabajo de grado tecnologia",
+              "horas_presenciales": 2,
+              "horas_independientes": 10,
+              "creditos": 4
+            },
+            {
+              "nombre": "Sistemas de Control",
+              "nombre_normalizado": "sistemas de control",
+              "horas_presenciales": 4,
+              "horas_independientes": 5,
+              "creditos": 3
+            },
+            {
+              "nombre": "Ciencia, Tecnología y Sociedad",
+              "nombre_normalizado": "ciencia tecnologia y sociedad",
+              "horas_presenciales": 2,
+              "horas_independientes": 4,
+              "creditos": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

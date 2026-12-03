@@ -50,3 +50,6 @@ graphify-out/.graphify_build_state.json
 graphify-out/.graphify_labels.json.sig
 graphify-out/.graphify_labels.pending.json
 graphify-out/.graphify_*.tmp
+
+# Importador de planes del ITM (prototipo): descargas en cache local
+bench/itm/cache/
