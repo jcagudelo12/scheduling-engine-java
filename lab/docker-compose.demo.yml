@@ -1,0 +1,17 @@
+# Ajuste para la pestaña "5. Demo" del laboratorio: se usa JUNTO a deploy/docker-compose.yml, que no se modifica.
+#
+#   docker compose -f deploy/docker-compose.yml -f lab/docker-compose.demo.yml up -d --build
+#
+# Solo cambia los puertos que el despliegue publica: deploy/docker-compose.yml los abre en TODAS las interfaces
+# ("8080:80" y "50051:50051"), es decir, cualquiera de su red podría llegar al motor. Aquí quedan solo en 127.0.0.1
+# (la propia máquina). "!override" reemplaza la lista de puertos en vez de sumarse a la original; sin él Compose
+# dejaría también los puertos abiertos a toda la red.
+name: sched-engine
+
+services:
+  lb:
+    ports: !override
+      - "127.0.0.1:8080:80"
+  ingest:
+    ports: !override
+      - "127.0.0.1:50051:50051"

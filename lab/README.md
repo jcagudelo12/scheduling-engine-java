@@ -1,8 +1,8 @@
 # Laboratorio de pruebas
 
 Una **página web local** para configurar un escenario de prueba (por ejemplo, cuántos estudiantes hay en cada
-semestre), lanzar la prueba de carga del motor y **verla en vivo** (Grafana, panel de k6, registro) sin escribir
-comandos largos. Por qué existe y qué se descartó: [ADR 0012](../docs/adr/0012-laboratorio-de-pruebas.md).
+semestre), lanzar la prueba de carga del motor y **verla en vivo** (Grafana, panel de k6, registro), comparar corridas
+y encender la demo del motor sin escribir comandos largos. Por qué existe y qué se descartó: [ADR 0012](../docs/adr/0012-laboratorio-de-pruebas.md).
 
 > **Dos advertencias antes de empezar**
 >
@@ -13,8 +13,8 @@ comandos largos. Por qué existe y qué se descartó: [ADR 0012](../docs/adr/001
 >    [socket de Docker](../docs/conceptos-base.md#socket-de-docker), y quien lo controla controla toda la máquina.
 >    Escucha solo en `127.0.0.1`. **Nunca lo despliegue en un servidor.**
 
-Fase actual: **2** (pestañas *Escenario*, *Prueba de carga* y *Experimento*). El historial y la demo llegarán en la
-fase 3 (ver el ADR).
+Fase actual: **3** (pestañas *Escenario*, *Prueba de carga*, *Experimento*, *Historial* y *Demo*). Es la última fase
+prevista (ver el ADR).
 
 ## Qué necesita
 
@@ -95,7 +95,7 @@ Al terminar aparece la **tabla de resultados por paso** (p50, p95 y p99 en milis
 un botón para **descargar el reporte HTML de k6** y, en un desplegable, el informe completo de
 [`bench/report_pico.py`](../bench/README.md). Las corridas anteriores se pueden consultar en la misma pestaña.
 
-Solo puede haber **una prueba a la vez**, y **tampoco** mientras corre un experimento (ver la pestaña 3).
+Solo puede haber **una prueba a la vez**, y **tampoco** mientras corre un experimento (pestaña 3) ni con la demo encendida (pestaña 5).
 
 #### Grafana dentro de la página
 
@@ -171,9 +171,87 @@ primeros semestres?».
 - Los resultados oficiales de `simulation/experiments/resultados/` no se tocan nunca: el laboratorio escribe solo en
   `bench/lab-runs/experiments/`.
 
+### 4. Historial
+
+Junta **todas las corridas** de las pestañas 2 y 3 en una sola tabla, para encontrarlas, compararlas y limpiar.
+
+- **La tabla** muestra, de la más nueva a la más vieja: el tipo (prueba de carga o experimento), el identificador, la
+  fecha, el estado, un resumen de la configuración (en las pruebas de carga, los pasos como `1×1000, 3×8000` y la
+  meseta; en los experimentos, perfiles, semilla y modo de tiempo) y el **resultado principal** (en las pruebas de
+  carga, el peor p99 y si todos los pasos cumplen E2; en los experimentos, el T_total medio de A y de B y cuánto baja).
+  Los experimentos con distribución de semestres propia llevan la marca **VARIANTE**. Se puede filtrar por tipo y por
+  estado; por defecto se ven solo las **terminadas**.
+- **Notas.** En «Poner una nota a una corrida» puede escribir una frase (hasta 200 caracteres, solo texto) para
+  reconocerla después, por ejemplo «sin Grafana, 3 réplicas». Se guarda en un archivo `note.txt` dentro de la carpeta de
+  la corrida; no se toca nada más de ella.
+- **Comparar pruebas de carga.** Elija de 2 a 5 pruebas terminadas. Verá una tabla con **un paso por fila** (alineados por
+  réplicas y tasa pico: si una corrida no hizo ese paso, sale vacío) con p50, p95, p99, errores, solicitudes
+  descartadas, CPU y si cumple E2; una **gráfica del p99 por paso**; y una tabla con **solo lo que cambia** entre las
+  configuraciones. La página avisa si las corridas usaron escenarios distintos o si tenían Grafana o el panel de k6
+  encendidos (esas cifras no son oficiales). La casilla «Incluir la medición oficial» está desactivada porque los
+  archivos crudos de `bench/results/` mezclan repeticiones y no coinciden uno a uno con el informe publicado
+  (`bench/results/report-pico.md`); se compara contra ese informe a mano.
+- **Comparar experimentos.** Igual, de 2 a 5 experimentos, con la casilla «Incluir resultados oficiales de la tesis».
+  La tabla trae, por corrida y métrica (T_total, R_total, R_traslape, R_cupo), la media y la mediana de A y de B y su
+  diferencia A − B, junto con perfiles, semilla, modo de tiempo y si es variante; hay una gráfica del T_total medio de A y de B.
+  **Cuidado al leer:** las corridas con VARIANTE no son resultados de la tesis, y comparar el modo `zero` con
+  `measured` (o con la tesis, que usa `measured`) no es justo: `zero` no cuenta el tiempo del solver. La página lo avisa.
+- **Descargar** la tabla de cada comparación como CSV.
+- **Borrar una corrida.** Está dentro de un desplegable y exige marcar «Confirmo que quiero borrar esta corrida».
+  Borra **solo la carpeta de esa corrida** en `bench/lab-runs/` y no se puede deshacer. Una corrida en marcha no se
+  puede borrar (deténgala antes). Los resultados oficiales nunca se tocan.
+
+### 5. Demo
+
+Enciende el **cliente web de demostración** (`/app/`) con el despliegue **seguro** de `deploy/` (token, TLS y tres
+réplicas del motor) con un botón, y le da un token para pegar. Por debajo usa `lab/run-demo.sh`, que hace lo que
+[inicio-rapido.md](../docs/inicio-rapido.md#cliente-de-demostración) describe a mano.
+
+**Paso a paso**
+
+1. Abra la pestaña **5. Demo** y pulse **Encender la demo**. El script:
+   1. crea los certificados, llaves y `deploy/.env` de desarrollo **solo si faltan** (nunca cambia los que ya existen);
+   2. comprueba que los puertos 8080 y 50051 estén libres;
+   3. levanta el motor (`docker compose` sobre `deploy/docker-compose.yml`);
+   4. genera (la primera vez) y carga el **catálogo de demostración** (`simulation/fixtures/demo.json`);
+   5. espera a que `http://127.0.0.1:8080/app/` responda.
+
+   El registro se ve en vivo. **La primera vez** puede tardar varios minutos (construye imágenes); las siguientes, menos de uno.
+2. Cuando el estado diga **Encendida**, genere un **token** en el formulario (estudiante `P0001` por defecto; las
+   asignaturas vienen del catálogo de demostración) y cópielo con el botón del recuadro.
+3. Pulse **Abrir el cliente web** (se abre en otra pestaña), **pegue el token** en el campo de arriba y pruebe: franjas a
+   evitar, combinaciones, alternativas.
+4. **Apáguela** cuando termine (ver abajo).
+
+**Estados:** *Apagada*, *Arrancando* (el script está trabajando), *Encendida* (todos los contenedores corren; lo dice
+Docker, no solo el script) y *Con error* (falta algún servicio o el último arranque falló; el registro se muestra).
+
+**Cosas que conviene saber**
+
+- **No se ve dentro de la página.** El motor envía a propósito `frame-ancestors 'none'` para que ninguna otra página lo
+  pueda incrustar; por eso la demo se abre en otra pestaña.
+- **Seguridad.** Los puertos quedan **solo en `127.0.0.1`** (el archivo `lab/docker-compose.demo.yml` los limita; el de
+  `deploy/` los abre a toda la red y no se modifica). Las llaves y contraseñas son de **desarrollo**. **Nunca** exponga
+  la demo a una red ni a internet.
+- **El token vale 10 minutos** (el motor rechaza tokens más largos): si el cliente web responde 401, genere otro.
+- **No a la vez que las pruebas.** Con la demo encendida (o arrancando) no se pueden lanzar pruebas de carga ni
+  experimentos, y mientras corre una prueba la demo no se enciende: comparten la CPU y se falsearían las cifras.
+  La página muestra «Detén la demo en la pestaña 5. Demo».
+- **Dentro del laboratorio no se construyen imágenes.** El contenedor del laboratorio no trae `buildx`, así que usa la
+  imagen `sched-engine-java:dev` ya construida (la misma de la prueba de carga). Si cambió el código del motor,
+  reconstruya en su máquina: `docker build -t sched-engine-java:dev .` (y, para el cargador del catálogo, la primera vez,
+  `docker build --target simulator -t sched-simulator-java:dev .`).
+
+**Apagarla.** Botón **Apagar la demo** (`docker compose down`): conserva el historial del catálogo, así que la próxima vez
+no hace falta recargarlo. Si algo quedó raro, el desplegable «Apagar y borrar también el historial (volúmenes)» (pide
+confirmación) borra además el volumen del motor. Desde la consola: `lab/run-demo.sh stop` (o `lab/run-demo.sh stop -v`),
+o `docker compose -f deploy/docker-compose.yml -f lab/docker-compose.demo.yml down`.
+
 ## Detenerlo
 
 - **Una prueba:** botón *Detener la prueba* (o espere a que termine).
+- **La demo:** botón *Apagar la demo* de la pestaña 5 (o `lab/run-demo.sh stop`). `lab/start.sh stop` apaga el
+  laboratorio pero **no** la demo: apáguela antes. Comprobar: `docker compose -p sched-engine ps` no debe mostrar nada.
 - **El laboratorio:** `lab/start.sh stop`. Los datos de `bench/lab-runs/` se conservan; para borrarlos, elimine esa carpeta.
 - **Comprobar que no queda nada** de una prueba: `docker ps -a --filter name=bench-pico --filter name=obs-` no debe mostrar nada.
 
@@ -188,6 +266,10 @@ primeros semestres?».
 | El recuadro de Grafana pide usuario | Es lo esperado la primera vez (ver [arriba](#grafana-dentro-de-la-página)) |
 | La página se queda en «preparando» varios minutos | La primera vez se compila el simulador y Maven descarga dependencias (se guardan en el volumen `sched-lab_maven-cache`). Mire el registro en vivo |
 | `permission denied` al hablar con Docker dentro del laboratorio | `DOCKER_GID` no coincide con el grupo del socket: arranque con `lab/start.sh`, que lo detecta |
+| «Detén la demo en la pestaña 5. Demo» al lanzar una prueba | La demo está encendida: apáguela en esa pestaña |
+| La demo dice que el puerto 8080 o 50051 está en uso | Otro programa (¿el motor de desarrollo o `deploy/` encendido a mano?) los usa: apáguelo |
+| La demo falla con «requires BuildKit» o «falta la imagen» | Dentro del laboratorio no se pueden construir imágenes: `docker build -t sched-engine-java:dev .` en su máquina |
+| El cliente web responde 401 | El token vale 10 minutos: genere otro en la pestaña 5 |
 | Quedaron contenedores de una prueba | `docker compose -f bench/docker-compose.pico.yml -f bench/docker-compose.observe.yml --profile r3 down -v --remove-orphans` |
 
 ## Docker Desktop (Windows y macOS)
@@ -216,6 +298,9 @@ sí es Linux). Si lo prueba y funciona, documéntelo aquí.
 | `experiment_tab.py` | Pestaña Experimento (Streamlit): formulario, avance en vivo, resultados y gráficas |
 | `experiments.py` | Pestaña Experimento, la lógica: validar, generar la config, lanzar y detener, progreso, resúmenes y análisis |
 | `run-experiment.sh` | Compila el jar si hace falta y lanza el simulador (lo usa `experiments.py`) |
+| `history_tab.py`, `history.py` | Pestaña Historial: dibujo y lógica (juntar corridas, alinear pasos, diferencias, notas, borrado) |
+| `demo_tab.py`, `demo.py` | Pestaña Demo: dibujo y lógica (encender y apagar, estado de Docker, token, exclusión con las pruebas) |
+| `run-demo.sh`, `docker-compose.demo.yml` | Enciende la demo con `deploy/`; el segundo archivo deja los puertos solo en `127.0.0.1` |
 | `paths.py` | Rutas (todo lo generado va a `bench/lab-runs/`, ignorado por git) |
 | `smoke.py`, `smoke_experiment.py` | Pruebas de humo reales: la de carga contra Docker, la del experimento con el simulador (ver abajo) |
 | `Dockerfile`, `docker-compose.yml`, `start.sh`, `requirements.txt` | La imagen (Python, JDK 25, cliente de Docker, versiones fijas), cómo se arranca y sus dependencias |
