@@ -17,6 +17,11 @@
 # que las réplicas estén "healthy" (healthcheck = /ready): la carga empieza con la réplica caliente. `SCHED_WARMUP=off bench/run-pico.sh`
 # reproduce el arranque en frío de bench/results/report-pico.md (medido antes del calentamiento).
 #
+# Escenario ya generado (lo usa el laboratorio, lab/): SCENARIO_DIR=<carpeta> usa los datos de esa carpeta en lugar de
+# regenerarlos con `--profile itm`. La carpeta debe estar DENTRO de bench/ (k6 solo ve bench/, montada en el contenedor) y
+# traer scenario.json, students.json, alternatives.json, worst.json y drain.txt (los escribe generate_scenario.py --out-dir).
+# Sin SCENARIO_DIR todo es como siempre. OUT puede apuntar a cualquier carpeta de bench/ (p. ej. bench/lab-runs/<id>).
+#
 # Cada paso levanta todo de cero (NATS vacío, motores recién iniciados, catálogo `--profile itm`),
 # con cada réplica en núcleos fijos. Resultados crudos: bench/results/<prefijo>_*.{json,txt}
 # (ignorados por git). Resumen: python3 bench/report_pico.py <prefijo>... (ver bench/README.md).
@@ -48,6 +53,7 @@ STORM_CPUS=${STORM_CPUS:-7}
 OBSERVE=${OBSERVE:-0}                # 1: añade Prometheus, Grafana y cAdvisor (bench/docker-compose.observe.yml)
 K6_DASHBOARD=${K6_DASHBOARD:-0}      # 1: activa el panel web de k6 (127.0.0.1:5665) y exporta su reporte HTML
 export OBSERVE_CPUS=${OBSERVE_CPUS:-2,3}   # núcleos de Grafana, Prometheus y cAdvisor (no son del motor ni de k6)
+SCENARIO_DIR=${SCENARIO_DIR:-}       # carpeta (dentro de bench/) con un escenario ya generado; vacío: se regenera el de siempre
 export GRAFANA_PORT=${GRAFANA_PORT:-3000}
 export PROMETHEUS_PORT=${PROMETHEUS_PORT:-9090}
 K6_DASHBOARD_PORT=${K6_DASHBOARD_PORT:-5665}
@@ -74,14 +80,33 @@ if [ "$K6_DASHBOARD" = 1 ]; then
   check_port "panel de k6" "$K6_DASHBOARD_PORT" K6_DASHBOARD_PORT
 fi
 
+# Dónde están los datos. DATA_DIR lo leen el simulador y la ráfaga (ruta desde la raíz del repositorio); DATA_REL es la
+# misma carpeta vista desde bench/, que es lo que k6 monta en /bench ("" = la propia bench/).
+DATA_DIR=bench; DATA_REL=""
+if [ -n "$SCENARIO_DIR" ]; then
+  [ -d "$SCENARIO_DIR" ] || { echo "error: SCENARIO_DIR=$SCENARIO_DIR no es una carpeta." >&2; exit 1; }
+  abs_scenario=$(cd "$SCENARIO_DIR" && pwd -P)
+  abs_bench=$(cd bench && pwd -P)
+  case "$abs_scenario/" in
+    "$abs_bench"/?*) ;;
+    *) echo "error: SCENARIO_DIR debe estar dentro de bench/ (k6 solo ve esa carpeta); recibido: $SCENARIO_DIR" >&2; exit 1 ;;
+  esac
+  DATA_REL=${abs_scenario#"$abs_bench"/}
+  DATA_DIR="bench/$DATA_REL"
+  for f in scenario.json students.json alternatives.json worst.json drain.txt; do
+    [ -f "$DATA_DIR/$f" ] || { echo "error: falta $DATA_DIR/$f (¿se generó con generate_scenario.py --out-dir?)." >&2; exit 1; }
+  done
+fi
+data_file() { echo "${DATA_REL:+$DATA_REL/}$1"; }   # nombre de archivo como lo ve k6 (relativo a bench/)
+
 if [ "$MODE" = worst ]; then
   PREFIX=${PREFIX:-worst}
   STEPS=${STEPS:-"1:50 1:100 1:200"}   # solo perfiles 7x8: la tasa es mucho menor
-  COMBOS_FILE=${WORST_FILE:-worst.json}; ALT_SHARE=0; STORM_RATE=0
+  COMBOS_FILE=$(data_file "${WORST_FILE:-worst.json}"); ALT_SHARE=0; STORM_RATE=0
 else
   PREFIX=${PREFIX:-pico}
   STEPS=${STEPS:-"1:1000 1:2000 1:4000 1:8000 3:4000 3:8000 3:12000"}
-  COMBOS_FILE=students.json; ALT_SHARE=${ALT_SHARE:-0.2}
+  COMBOS_FILE=$(data_file students.json); ALT_SHARE=${ALT_SHARE:-0.2}
 fi
 
 HTTP=18080
@@ -103,12 +128,18 @@ if [ "$OBSERVE" = 1 ]; then
   export GRAFANA_ADMIN_PASSWORD
 fi
 # Ctrl+C o kill: no dejar contenedores (ni sus puertos) ocupados para la próxima corrida.
-trap 'echo; echo "==> Interrumpido: apagando los contenedores de la corrida"; $C --profile r3 down -v >/dev/null 2>&1; exit 130' INT TERM
+# También se detienen el muestreo y la ráfaga (procesos en segundo plano, que ignoran Ctrl+C) y el contenedor de k6.
+trap 'echo; echo "==> Interrumpido: apagando los contenedores de la corrida"; kill ${sampler:-} ${storm:-} 2>/dev/null || true; docker rm -f bench-pico-k6 >/dev/null 2>&1 || true; $C --profile r3 down -v >/dev/null 2>&1 || true; exit 130' INT TERM
 SIMULATOR=simulation/target/sched-simulation.jar
 mkdir -p "$OUT"
 
-echo "==> Datos con semilla fija (perfil itm)"
-python3 bench/generate_scenario.py --profile itm | tee "$OUT/${PREFIX}_scenario.txt"
+if [ -n "$SCENARIO_DIR" ]; then
+  echo "==> Datos ya generados: $DATA_DIR"
+  { cat "$DATA_DIR/scenario.txt" 2>/dev/null || echo "escenario de $DATA_DIR (sin scenario.txt)"; } | tee "$OUT/${PREFIX}_scenario.txt"
+else
+  echo "==> Datos con semilla fija (perfil itm)"
+  python3 bench/generate_scenario.py --profile itm | tee "$OUT/${PREFIX}_scenario.txt"
+fi
 ./mvnw -q -pl simulation -am package -DskipTests
 
 wait_until() { # descripción comando... — espera hasta 120 s
@@ -145,7 +176,7 @@ sample() { # archivo — CPU y memoria de los contenedores de la prueba (incluid
   local file=$1
   while :; do
     docker stats --no-stream --format "$(date +%s) {{.Name}} {{.CPUPerc}} {{.MemUsage}}" \
-      $(docker ps -q --filter name=bench-pico-) >> "$file" 2>/dev/null
+      $(docker ps -q --filter name=bench-pico-) >> "$file" 2>/dev/null || true   # un contenedor que termina a media consulta no debe matar el muestreo
   done
 }
 
@@ -163,7 +194,7 @@ for step in $STEPS; do
   $C "${profile[@]}" up -d nats ingest "${engines[@]}" lb "${observers[@]}" >/dev/null 2>&1
   wait_until "ingesta" bash -c "exec 3<>/dev/tcp/localhost/$GRPC"
   for attempt in $(seq 1 50); do
-    SCHED_INGEST_TLS=disabled SCHED_INGEST_URL="localhost:$GRPC" java -jar "$SIMULATOR" load bench/scenario.json >/dev/null 2>&1 && break
+    SCHED_INGEST_TLS=disabled SCHED_INGEST_URL="localhost:$GRPC" java -jar "$SIMULATOR" load "$DATA_DIR/scenario.json" >/dev/null 2>&1 && break
     [ "$attempt" = 50 ] && { echo "no se pudo cargar el catálogo" >&2; exit 1; }
     sleep 0.3
   done
@@ -180,7 +211,7 @@ for step in $STEPS; do
   if [ "$STORM_RATE" != 0 ]; then
     SCHED_INGEST_TLS=disabled SCHED_INGEST_URL="localhost:$GRPC" taskset -c "$STORM_CPUS" \
       java -jar "$SIMULATOR" seat-storm --plaintext --rate "$STORM_RATE" --duration "$HOLD" \
-      --sections bench/drain.txt --seq 2 --start-at "$hold_start" > "$OUT/${tag}_storm.txt" 2>&1 &
+      --sections "$DATA_DIR/drain.txt" --seq 2 --start-at "$hold_start" > "$OUT/${tag}_storm.txt" 2>&1 &
     storm=$!
   fi
   sample "$OUT/${tag}_stats.txt" & sampler=$!
@@ -194,10 +225,11 @@ for step in $STEPS; do
   docker run --rm --name bench-pico-k6 --network bench-pico_default --cpuset-cpus "$k6_cpus" "${k6_extra[@]}" \
     -u "$(id -u):$(id -g)" -v "$PWD/bench:/bench" -w /bench \
     -e TARGET="$target" -e START_MS="$start_ms" -e RATE="$rate" -e RAMP="$RAMP" -e HOLD="$HOLD" -e DOWN="$DOWN" \
-    -e ALT_SHARE="$ALT_SHARE" -e COMBOS_FILE="$COMBOS_FILE" -e STORM_AT_MS="$hold_start" \
+    -e ALT_SHARE="$ALT_SHARE" -e COMBOS_FILE="$COMBOS_FILE" -e ALTS_FILE="$(data_file alternatives.json)" \
+    -e DRAIN_FILE="$(data_file drain.txt)" -e STORM_AT_MS="$hold_start" \
     -e STORM_RATE="$STORM_RATE" -e E1_SAMPLE="$E1_SAMPLE" -e OUT="/${OUT}/${tag}.json" \
     grafana/k6 run --quiet load-pico.js > "$OUT/${tag}_k6.txt" 2>&1 || true
-  kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null || true
+  kill "$sampler" 2>/dev/null || true; wait "$sampler" 2>/dev/null || true
   [ "$STORM_RATE" != 0 ] && { wait "$storm" 2>/dev/null || true; }
 
   for e in "${engines[@]}"; do
