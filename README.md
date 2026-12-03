@@ -205,7 +205,7 @@ sin Docker para el motor, el camino C (desarrollo local) está en la misma guía
 - [docs/simulador.md](docs/simulador.md) y [simulation/experiments/](simulation/experiments/README.md): el experimento estadístico.
 - [docs/calidad/](docs/calidad/README.md): el análisis de atributos de calidad (E1 a E5).
 - [bench/README.md](bench/README.md): pruebas de carga y de rendimiento.
-- [lab/README.md](lab/README.md): el **laboratorio de pruebas**, una página local para configurar un escenario, lanzar la prueba de carga y verla en vivo (solo necesita Docker).
+- [lab/README.md](lab/README.md): el **laboratorio de pruebas**, una página local para configurar un escenario, lanzar la prueba de carga y verla en vivo, correr el experimento, comparar corridas y encender la demo (solo necesita Docker).
 - [docs/sdk.md](docs/sdk.md): el diseño propuesto del agente de integración.
 
 ## Documentación
@@ -225,7 +225,7 @@ sin Docker para el motor, el camino C (desarrollo local) está en la misma guía
 | [Atributos de calidad](docs/calidad/README.md) | Ficha de contexto, supuestos, priorización y los escenarios E1 a E5 |
 | [Cómo contribuir](CONTRIBUTING.md) | Flujo de trabajo, regla de capas, pruebas, cobertura, commits y ADRs |
 | [Prueba de carga](bench/README.md) | Metodología, resultados y las condiciones en que se midió cada cifra |
-| [Laboratorio de pruebas](lab/README.md) | Página web local para generar escenarios (estudiantes por semestre), lanzar la prueba de carga y verla en vivo; corre en un contenedor |
+| [Laboratorio de pruebas](lab/README.md) | Página web local para generar escenarios (estudiantes por semestre), lanzar la prueba de carga y verla en vivo, correr el experimento, comparar corridas y encender la demo; corre en un contenedor |
 | [Experimento pareado: cómo reproducirlo](simulation/experiments/README.md) | Pasos y archivos del experimento estadístico del simulador |
 
 ## Mapa del repositorio

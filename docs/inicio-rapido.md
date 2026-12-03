@@ -299,6 +299,9 @@ con la explicación de cada cambio. Es un medio de prueba y demostración; el ap
 motor. `/app/**` se sirve **sin token** (son archivos estáticos sin datos de estudiantes); la API
 sigue exigiéndolo.
 
+> **Sin escribir comandos:** la pestaña «5. Demo» del [laboratorio de pruebas](../lab/README.md#5-demo) enciende el
+> despliegue seguro (camino B), carga este catálogo y genera el token con un botón.
+
 ```sh
 # 1. Levantar el motor: desarrollo local sin token (camino C, pasos 1 y 2) o el compose (camino B)
 docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2 -js
