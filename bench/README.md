@@ -263,7 +263,7 @@ salvo que se diga otra cosa.
 
 | Cifra | Token | Calentamiento de la JVM | Catálogo | Combinaciones por respuesta | Fecha | Dónde |
 |---|---|---|---|---|---|---|
-| p99 < 3 ms hasta 4.000/s; arranque 4,26 s; 147 MB | **Sin** token ni TLS | **No** (`SCHED_WARMUP=off`; mide también la primera solicitud en frío) | 5.000 grupos de 1.000 cursos, 50.000 estudiantes, solo `/combinations` | 5 (`MAX_COMBINATIONS`; el motor trae 200 por defecto) | 2026-10-06 | [Resultados](#resultados-2026-10-06), [`report.md`](results/report.md) |
+| p99 < 3 ms hasta 4.000/s; arranque 4,26 s; 147 MB | **Sin** token ni TLS | **No** (`SCHED_WARMUP=off`; mide también la primera solicitud en frío) | 5.000 grupos de 1.000 cursos, 50.000 estudiantes, solo `/combinations` | 5 (`MAX_COMBINATIONS`; entonces el motor traía 200 por defecto, hoy trae 5) | 2026-10-06 | [Resultados](#resultados-2026-10-06), [`report.md`](results/report.md) |
 | ~5.000/s con p99 de 3 ms (1 réplica); 8.000/s con p99 de 15 ms (3 réplicas) | **Sin** token ni TLS | **No** existía todavía (arranque en frío) | Perfil `itm`: 3.475 grupos, 29.755 estudiantes, 80 % `/combinations` y 20 % `/alternatives` | 5 | 2026-11-22 | [`report-pico.md`](results/report-pico.md) |
 | 4.000-4.500/s con p99 de ~12-19 ms | **Con** token (EdDSA) | **Sí**: réplica ya caliente (la fase fría se descarta) | Perfil `itm` | 5 | 2026-11-22 | [`profile-server.md`](results/profile-server.md#5-tasa-sostenible-en-estado-estable-con-token) |
 | ~2.500/s sin desbordarse | **Con** token | **No**: JVM recién arrancada y pico abrupto | Perfil `itm` | 5 | 2026-11-22 | [`profile-server.md`](results/profile-server.md#por-qué-se-desborda-la-latencia-con-token) |
@@ -271,8 +271,9 @@ salvo que se diga otra cosa.
 
 Cómo leerlo: sin token el motor hace menos trabajo por solicitud (no verifica la firma, unos 105 µs
 de CPU), así que aguanta más. El calentamiento no cambia el rendimiento en estado estable, cambia
-cómo se comporta la réplica en sus primeros 30 segundos. Y el valor de 5 combinaciones es el de las
-pruebas, no el del motor (`SCHED_MAX_COMBINATIONS=200`).
+cómo se comporta la réplica en sus primeros 30 segundos. Y el valor de 5 combinaciones se pasaba
+explícitamente en las pruebas; hasta el 2026-12-02 el motor traía 200 por defecto (`SCHED_MAX_COMBINATIONS`) y desde el
+2026-12-03 trae 5, igual que las pruebas. No confundir con `max_results` (200) del simulador, que es otro ajuste.
 
 ## Cómo se garantizan condiciones controladas
 
@@ -289,7 +290,7 @@ pruebas, no el del motor (`SCHED_MAX_COMBINATIONS=200`).
 | Variación | 3 repeticiones; se reporta la **mediana** y el rango del p99 |
 | Colas vacías entre tasas | Pausa de 5 s entre una tasa y la siguiente |
 | Entorno registrado | Fecha, CPU, kernel, modo de frecuencia, versiones e ID de la imagen, carga del sistema antes de cada repetición |
-| Combinaciones por respuesta | Hasta 5 por defecto **de la prueba** (`MAX_COMBINATIONS`, que se pasa al motor como `SCHED_MAX_COMBINATIONS`); lo que verá el estudiante. El motor, sin configurar, devuelve hasta 200 |
+| Combinaciones por respuesta | Hasta 5 por defecto **de la prueba** (`MAX_COMBINATIONS`, que se pasa al motor como `SCHED_MAX_COMBINATIONS`); lo que verá el estudiante. El motor, sin configurar, también devuelve hasta 5 desde el 2026-12-03 (antes, 200) |
 
 Antes de medir: cerrar programas pesados y, si es posible, poner el procesador en modo
 `performance` (`sudo cpupower frequency-set -g performance`); el modo usado queda en el reporte.

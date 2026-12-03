@@ -10,10 +10,11 @@ El proyecto incluye el motor, el SDK de integración y el front con el que el es
 materias y filtros y ve sus 5 mejores combinaciones. La matrícula sigue haciéndose en el sistema
 académico.
 
-> **Estado de la implementación (2026-11-23).** Esta ficha describe lo que el cliente necesita. El
-> motor ya calcula las *k* mejores combinaciones de forma exacta con ramificación y poda, pero con
-> un solo criterio (las ventanas `avoid`) y con *k* = `SCHED_MAX_COMBINATIONS`, que vale 200 por
-> defecto y 5 en las pruebas de carga. Los demás filtros y criterios siguen pendientes: ver la
+> **Estado de la implementación (2026-12-03).** Esta ficha describe lo que el cliente necesita. El
+> motor ya calcula las *k* mejores combinaciones de forma exacta con ramificación y poda, con un
+> solo criterio de orden (las ventanas `avoid`) y con *k* = `SCHED_MAX_COMBINATIONS`, que vale 5 por
+> defecto. Ya acepta los filtros estrictos de jornada, sede y franjas permitidas
+> ([ADR 0013](../adr/0013-filtros-estrictos-del-estudiante.md)); los demás filtros y criterios siguen pendientes: ver la
 > [nota del ADR 0006](../adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-de-implementación-2026-11-23).
 
 ## Lo que dice el cliente
@@ -92,7 +93,7 @@ Estas decisiones son restricciones del contexto. No se reabren en esta entrega:
 | [0002](../adr/0002-roles-de-la-institucion.md) | La institución empuja los datos; el motor nunca la consulta ni escribe en ella |
 | [0003](../adr/0003-replica-del-catalogo.md) | El motor responde desde una réplica en memoria y marca `stale` cuando puede estar desactualizada |
 | [0005](../adr/0005-varias-instancias-con-historial-compartido.md) | Varias instancias de consulta alimentadas por un historial compartido, con una sola ingesta |
-| [0006](../adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md) | El motor devuelve las mejores combinaciones exactas según los criterios que ordena el estudiante (objetivo: 5; hoy `SCHED_MAX_COMBINATIONS`, 200 por defecto, y solo el criterio `avoid`: [nota](../adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-de-implementación-2026-11-23)) |
+| [0006](../adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md) | El motor devuelve las mejores combinaciones exactas según los criterios que ordena el estudiante (objetivo: 5; hoy `SCHED_MAX_COMBINATIONS`, 5 por defecto, y solo el criterio `avoid`: [nota](../adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-de-implementación-2026-11-23)) |
 
 El rendimiento del motor ya está medido ([bench/README.md](../../bench/README.md)): p99 de 2,6 ms
 a 4.000 solicitudes/s (medido el 2026-10-06 **sin token** y sin calentamiento de la JVM, con 5 combinaciones por respuesta y un catálogo de 5.000 grupos;

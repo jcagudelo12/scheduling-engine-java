@@ -95,18 +95,26 @@ La decisión no se cambia; esto solo dice qué parte ya existe en el código.
 - **Un criterio de "mejor":** la penalización por las ventanas `avoid` del estudiante (restricción
   suave). Las alternativas usan un costo distinto: primero cuántos grupos cambian y luego la
   penalización.
-- **El valor de k es configurable:** `SCHED_MAX_COMBINATIONS`. **Por defecto es 200**, no 5; las
-  pruebas de carga de `bench/` lo fijan en 5, que es lo que vería el estudiante. Las alternativas
-  usan `SCHED_MAX_ALTERNATIVES` (por defecto 5).
+- **El valor de k es configurable:** `SCHED_MAX_COMBINATIONS`. **Por defecto era 200**, no 5; desde el
+  2026-12-03 es 5 (ver la [nota de abajo](#nota-2026-12-03-filtros-estrictos-y-valor-por-defecto-5)).
+  Las pruebas de carga de `bench/` ya usaban 5. Las alternativas usan `SCHED_MAX_ALTERNATIVES`
+  (por defecto 5).
 - Créditos por curso en el catálogo y tope de créditos del periodo: si los cursos pedidos lo superan, no
   se busca y la API responde `422`.
 
 **Pendiente**
 
-- Los filtros estrictos del estudiante: jornada o franjas, mínimo de créditos, días libres, máximo
-  de horas por día y sede (el catálogo todavía no trae la sede de cada grupo).
+- Los filtros estrictos que faltan: mínimo de créditos, días libres y máximo de horas por día
+  (jornada, franjas y sede ya están: [ADR 0013](0013-filtros-estrictos-del-estudiante.md)).
 - Los criterios ordenados por el estudiante (huecos, días con clase, cupo, cambios de sede) y la
   prioridad por materia.
-- Cambiar el valor por defecto a 5 cuando existan los criterios anteriores (hoy el portal tendría
-  que pedir solo las primeras 5 de las 200).
+
+## Nota (2026-12-03): filtros estrictos y valor por defecto 5
+
+La decisión no se cambia. El [ADR 0013](0013-filtros-estrictos-del-estudiante.md) implementa la jornada,
+las franjas permitidas y la sede como filtros estrictos, con **dos diferencias respecto de lo que
+suponía la tabla de este ADR**: la jornada no es una lista fija (mañana, tarde, noche) sino un texto
+libre que la institución informa por grupo, y el catálogo ya trae la sede de cada grupo. Además el
+valor por defecto de `SCHED_MAX_COMBINATIONS` pasó a **5**, porque con filtros estrictos el estudiante
+puede acotar el espacio; los criterios ordenados siguen pendientes.
 

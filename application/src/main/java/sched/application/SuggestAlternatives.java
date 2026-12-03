@@ -55,6 +55,8 @@ import sched.solver.Solver;
  * grupo elegido no tiene cupo o no existe; {@code CLASH} si tiene cupo pero se cruza con otro
  * grupo con cupo de la selección; {@code REARRANGED} si era válido y cambia para acomodar otros.
  * Los cruces con un grupo sin cupo no se reportan: ese grupo se va a cambiar de todos modos.
+ * {@code FILTERED} si tiene cupo pero no cumple los filtros del estudiante (y no está inscrito);
+ * tiene prioridad sobre {@code CLASH}.
  *
  * <p><b>Grupos ya inscritos.</b> El estudiante puede indicar cuáles de sus elecciones ya tiene
  * inscritas ({@code enrolled}); esos grupos cuentan como con cupo aunque la réplica marque 0,
@@ -69,7 +71,7 @@ import sched.solver.Solver;
 public final class SuggestAlternatives {
 
     /** Lo que se lee del catálogo de un grupo elegido; {@code section} es null si no existe. */
-    private record Selected(CourseId course, SectionId id, Section section, boolean hasSeats) {
+    private record Selected(CourseId course, SectionId id, Section section, boolean hasSeats, boolean admitted) {
     }
 
     private record Snapshot(
@@ -115,7 +117,9 @@ public final class SuggestAlternatives {
     /**
      * @param enrolled grupos de la selección que el estudiante ya tiene inscritos. Ya tienen su
      *     cupo, así que cuentan como disponibles aunque la réplica marque 0 (quizá el último cupo
-     *     lo tomó él): se agregan a los candidatos y no generan {@code NO_SEATS}. Cada uno debe
+     *     lo tomó él): se agregan a los candidatos y no generan {@code NO_SEATS}. Tampoco se les
+     *     aplican los filtros del estudiante: ya están inscritos, así que siguen siendo candidatos
+     *     aunque no cumplan la jornada, la sede o las franjas permitidas. Cada uno debe
      *     estar en {@code selection}, o es {@link AppException.InvalidSelection}.
      */
     public Alternatives execute(StudentContext student, Map<CourseId, SectionId> selection, Set<SectionId> enrolled)
@@ -139,7 +143,7 @@ public final class SuggestAlternatives {
             EnrollmentRules rules = catalog.rules();
             boolean exceeds = CreditCheck.exceeds(total, rules.maxCredits());
             List<Section> candidates = new ArrayList<>(
-                    exceeds ? List.of() : catalog.openSectionsOf(student.eligibleCourses()));
+                    exceeds ? List.of() : catalog.openSectionsOf(student.eligibleCourses(), student.filters()::admits));
             boolean ownAdded = false;
             Map<CourseId, Selected> selected = new LinkedHashMap<>();
             if (!exceeds) {
@@ -153,7 +157,9 @@ public final class SuggestAlternatives {
                             candidates.add(section);
                             ownAdded = true;
                         }
-                        selected.put(course, new Selected(course, id, section, seats));
+                        // El grupo inscrito está exento de los filtros; los demás deben pasarlos.
+                        boolean admitted = own || section == null || student.filters().admits(section);
+                        selected.put(course, new Selected(course, id, section, seats, admitted));
                     }
                 }
             }
@@ -176,7 +182,7 @@ public final class SuggestAlternatives {
         }
 
         Conflicts conflicts = conflictsOf(student.eligibleCourses(), snapshot.selected());
-        Map<CourseId, Reason> reasons = reasonsOf(conflicts);
+        Map<CourseId, Reason> reasons = reasonsOf(conflicts, snapshot.selected());
         boolean selectionValid = snapshot.selected().size() == student.eligibleCourses().size()
                 && reasons.isEmpty();
 
@@ -195,7 +201,8 @@ public final class SuggestAlternatives {
             alternatives.add(describe(scored, student.eligibleCourses(), chosen, reasons, preferences));
         }
         return new Alternatives(snapshot.seq(), snapshot.stale(), snapshot.totalCredits(), snapshot.maxCredits(),
-                selectionValid, conflicts, alternatives, found.complete());
+                selectionValid, conflicts, alternatives, found.complete(),
+                CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()));
     }
 
     /** cost(g) = (g ≠ elección del curso ? W : 0) + penalización(g); ver la documentación de la clase. */
@@ -245,9 +252,15 @@ public final class SuggestAlternatives {
     }
 
     /** Razón por la que el grupo elegido de cada curso con problema debe cambiar. */
-    private static Map<CourseId, Reason> reasonsOf(Conflicts conflicts) {
+    private static Map<CourseId, Reason> reasonsOf(Conflicts conflicts, Map<CourseId, Selected> selected) {
         Map<CourseId, Reason> reasons = new HashMap<>();
         conflicts.withoutSeats().forEach(c -> reasons.put(c.course(), Reason.NO_SEATS));
+        // Con cupo pero fuera de los filtros: no es candidato, así que cambia aunque no se cruce.
+        selected.forEach((course, s) -> {
+            if (!s.admitted()) {
+                reasons.putIfAbsent(course, Reason.FILTERED);
+            }
+        });
         for (Clash clash : conflicts.clashes()) {
             reasons.putIfAbsent(clash.first().course(), Reason.CLASH);
             reasons.putIfAbsent(clash.second().course(), Reason.CLASH);

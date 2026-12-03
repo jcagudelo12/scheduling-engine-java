@@ -12,10 +12,10 @@
     "semantic_hash": "b902aa18169b9489d0d9bdcdfd46e742"
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/AlternativesController.java": {
-    "mtime": 1795483880.9527414,
-    "seen": 1796259225.4043064,
-    "ast_hash": "94304eb5bd44224914ff930306f0d187",
-    "semantic_hash": "94304eb5bd44224914ff930306f0d187"
+    "mtime": 1796316519.686981,
+    "seen": 1796317439.0754604,
+    "ast_hash": "1a2ebd31ec0068358db2510347d99be7",
+    "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/AppSecurityHeadersFilter.java": {
     "mtime": 1795483880.9528494,
@@ -42,10 +42,10 @@
     "semantic_hash": "dc58df54c60cd28ce8a815190afd9e60"
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/CombinationsController.java": {
-    "mtime": 1795483880.9532948,
-    "seen": 1796259225.4043245,
-    "ast_hash": "2ea2a3deee27eb36e4e5f238654270af",
-    "semantic_hash": "2ea2a3deee27eb36e4e5f238654270af"
+    "mtime": 1796316519.6868038,
+    "seen": 1796317439.0754838,
+    "ast_hash": "77e1edb06198d202104b2ef3efb6ecab",
+    "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/HealthController.java": {
     "mtime": 1791340322.0034418,
@@ -90,16 +90,16 @@
     "semantic_hash": "8b04a6fad666fe4955288b46e091dda2"
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/RequestLimits.java": {
-    "mtime": 1795483880.953995,
-    "seen": 1796259225.404352,
-    "ast_hash": "b42c91151e6030095103fcae84122f7a",
-    "semantic_hash": "b42c91151e6030095103fcae84122f7a"
+    "mtime": 1796316519.6863756,
+    "seen": 1796317439.075518,
+    "ast_hash": "ea9dec22c43c87116e887ce7685196d8",
+    "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/RequestValidation.java": {
-    "mtime": 1795483880.9540904,
-    "seen": 1796259225.4043553,
-    "ast_hash": "1c72b7ab86749da91229a1bfafd808b4",
-    "semantic_hash": "1c72b7ab86749da91229a1bfafd808b4"
+    "mtime": 1796316519.686553,
+    "seen": 1796317439.0755217,
+    "ast_hash": "e31c22b84099568e0efd6d95e16d2d20",
+    "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/VerifiedStudent.java": {
     "mtime": 1795483880.9541779,
@@ -126,16 +126,16 @@
     "semantic_hash": "b344d759903f0c2c507c850437cb685c"
   },
   "adapters/gateway-http/src/main/resources/static/app/js/logic.js": {
-    "mtime": 1795483880.9550462,
-    "seen": 1796259225.4043725,
-    "ast_hash": "4ba41b612c26344338386ac9c2e6b82f",
-    "semantic_hash": "4ba41b612c26344338386ac9c2e6b82f"
+    "mtime": 1796316594.8481548,
+    "seen": 1796317439.075543,
+    "ast_hash": "0c952d5001e066c0cf67fd0a90c4fb4a",
+    "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/resources/static/app/js/main.js": {
-    "mtime": 1795483880.955192,
-    "seen": 1796259225.4043767,
-    "ast_hash": "4f6ae5c39673243b6f2459b20f8dc0be",
-    "semantic_hash": "4f6ae5c39673243b6f2459b20f8dc0be"
+    "mtime": 1796316624.288133,
+    "seen": 1796317439.0755467,
+    "ast_hash": "04cc6b02e42cc46ac282a3467028ddd1",
+    "semantic_hash": ""
   },
   "adapters/gateway-http/src/test/java/sched/adapters/http/AlternativesControllerTest.java": {
     "mtime": 1795483880.9556541,
@@ -210,10 +210,10 @@
     "semantic_hash": "36f7c98513a3b148852a75b02e733d06"
   },
   "adapters/gateway-http/src/test/js/logic.test.js": {
-    "mtime": 1795483880.9567807,
-    "seen": 1796259225.4044204,
-    "ast_hash": "41c42b6526afd548d4f0345a8ad6920f",
-    "semantic_hash": "41c42b6526afd548d4f0345a8ad6920f"
+    "mtime": 1796316646.7259479,
+    "seen": 1796317439.0756054,
+    "ast_hash": "c17b31e65a3245145e20c7b5983a2d78",
+    "semantic_hash": ""
   },
   "adapters/gateway-http/src/test/js/package.json": {
     "mtime": 1795483880.957215,
@@ -312,10 +312,10 @@
     "semantic_hash": "8b2ef33597d007a8e6762a455e94627b"
   },
   "application/src/main/java/sched/application/Alternatives.java": {
-    "mtime": 1795483880.958718,
-    "seen": 1796259225.404477,
-    "ast_hash": "460eb8de458db1a97fe13f0170bb03a0",
-    "semantic_hash": "460eb8de458db1a97fe13f0170bb03a0"
+    "mtime": 1796316472.7997732,
+    "seen": 1796317439.075677,
+    "ast_hash": "ebb022312297037908c94c6b2041675b",
+    "semantic_hash": ""
   },
   "application/src/main/java/sched/application/AppException.java": {
     "mtime": 1795483880.958718,
@@ -342,10 +342,10 @@
     "semantic_hash": "71cf5df13cc42612c52914f31ae302e3"
   },
   "application/src/main/java/sched/application/Combinations.java": {
-    "mtime": 1795483880.9590273,
-    "seen": 1796259225.4044936,
-    "ast_hash": "846a61f12c38dc345701824a95ff987b",
-    "semantic_hash": "846a61f12c38dc345701824a95ff987b"
+    "mtime": 1796316472.7995925,
+    "seen": 1796317439.0756974,
+    "ast_hash": "b0fe06a60a37ec2c62ead1b623aeb41e",
+    "semantic_hash": ""
   },
   "application/src/main/java/sched/application/CreditCheck.java": {
     "mtime": 1795483880.9590273,
@@ -354,10 +354,10 @@
     "semantic_hash": "644d1199f9475bf89c29df6dc2470479"
   },
   "application/src/main/java/sched/application/GenerateCombinations.java": {
-    "mtime": 1795483880.9590273,
-    "seen": 1796259225.4045,
-    "ast_hash": "5c2279268db27da3ee1b4656a514f7a5",
-    "semantic_hash": "5c2279268db27da3ee1b4656a514f7a5"
+    "mtime": 1796316472.7999327,
+    "seen": 1796317439.0757089,
+    "ast_hash": "13d49346358fc2ca158f0741dda23159",
+    "semantic_hash": ""
   },
   "application/src/main/java/sched/application/IngestCatalog.java": {
     "mtime": 1795483880.9590273,
@@ -396,10 +396,10 @@
     "semantic_hash": "c223920f228d9205f38f1ea0997f904d"
   },
   "application/src/main/java/sched/application/SuggestAlternatives.java": {
-    "mtime": 1795483880.9600272,
-    "seen": 1796259225.404523,
-    "ast_hash": "523639869ca37a7b71873c4a91a1d5e0",
-    "semantic_hash": "523639869ca37a7b71873c4a91a1d5e0"
+    "mtime": 1796316489.3875365,
+    "seen": 1796317439.075738,
+    "ast_hash": "6fa58e7421489393f1bebf8e012cecc7",
+    "semantic_hash": ""
   },
   "application/src/main/java/sched/application/ports/CatalogLog.java": {
     "mtime": 1791340322.0072112,
@@ -684,10 +684,10 @@
     "semantic_hash": "deb8eccedee7a85c18b31f83aa8f6b0a"
   },
   "domain/src/main/java/sched/domain/Catalog.java": {
-    "mtime": 1795483880.980024,
-    "seen": 1796259225.4046855,
-    "ast_hash": "b98d0370cc0270ddb61222645aadb6fe",
-    "semantic_hash": "b98d0370cc0270ddb61222645aadb6fe"
+    "mtime": 1796316462.0642822,
+    "seen": 1796317439.0759387,
+    "ast_hash": "5a8fba8f0b455f08abdd5b0955628e3e",
+    "semantic_hash": ""
   },
   "domain/src/main/java/sched/domain/CatalogChange.java": {
     "mtime": 1791340322.0085156,
@@ -732,10 +732,10 @@
     "semantic_hash": "4663c49c0b9d6478a86f69749c7e6180"
   },
   "domain/src/main/java/sched/domain/Section.java": {
-    "mtime": 1791340322.0085156,
-    "seen": 1796259225.4047112,
-    "ast_hash": "7277416fc101dcf95b7b072f36014ebd",
-    "semantic_hash": "7277416fc101dcf95b7b072f36014ebd"
+    "mtime": 1796316459.2211,
+    "seen": 1796317439.075972,
+    "ast_hash": "880606d9d7bd2014e5461d783590b892",
+    "semantic_hash": ""
   },
   "domain/src/main/java/sched/domain/SectionId.java": {
     "mtime": 1791340322.0085156,
@@ -756,10 +756,10 @@
     "semantic_hash": "d949b09d6388b953344bb3e9320e9d54"
   },
   "domain/src/main/java/sched/domain/StudentContext.java": {
-    "mtime": 1795483880.980024,
-    "seen": 1796259225.4047241,
-    "ast_hash": "e022ce47a08110d0950dceec71c7ddcc",
-    "semantic_hash": "e022ce47a08110d0950dceec71c7ddcc"
+    "mtime": 1796316459.2651,
+    "seen": 1796317439.0759883,
+    "ast_hash": "f36c8b4ded058e3cb9c9bb8016bb8a93",
+    "semantic_hash": ""
   },
   "domain/src/main/java/sched/domain/StudentId.java": {
     "mtime": 1791340322.0085156,
@@ -768,10 +768,10 @@
     "semantic_hash": "fed156f11b85717489912ef3b34f121c"
   },
   "domain/src/main/java/sched/domain/TimeSlot.java": {
-    "mtime": 1791340322.0085156,
-    "seen": 1796259225.4047306,
-    "ast_hash": "e76a61eba04122086c99dee1235418f9",
-    "semantic_hash": "e76a61eba04122086c99dee1235418f9"
+    "mtime": 1796316459.246596,
+    "seen": 1796317439.0759997,
+    "ast_hash": "fb55b33c84792935a1af0eecd654fe86",
+    "semantic_hash": ""
   },
   "domain/src/main/java/sched/domain/Weekday.java": {
     "mtime": 1791340322.0085156,
@@ -780,10 +780,10 @@
     "semantic_hash": "e977b59e33748f0834c3249c6b0d465f"
   },
   "domain/src/test/java/sched/domain/CatalogTest.java": {
-    "mtime": 1795483880.9800272,
-    "seen": 1796259225.404737,
-    "ast_hash": "abcceb9424a7256d3449957516fc8899",
-    "semantic_hash": "abcceb9424a7256d3449957516fc8899"
+    "mtime": 1796316670.7548795,
+    "seen": 1796317439.0760076,
+    "ast_hash": "88edfccec145d5f7fd25386a7494173f",
+    "semantic_hash": ""
   },
   "domain/src/test/java/sched/domain/PreferencesTest.java": {
     "mtime": 1795483880.9800272,
@@ -804,8 +804,8 @@
     "semantic_hash": "85bfd099d9a55dfff05a8d8953ba5fca"
   },
   "lab/app.py": {
-    "mtime": 1796274522.6695187,
-    "seen": 1796275095.792304,
+    "mtime": 1796275130.3885052,
+    "seen": 1796317439.0760274,
     "ast_hash": "6c01ac111c2b776c22dbef18804f4fb4",
     "semantic_hash": ""
   },
@@ -816,8 +816,8 @@
     "semantic_hash": "acd8928c63a8c4ec51bd3b541c07023e"
   },
   "lab/paths.py": {
-    "mtime": 1796274335.448846,
-    "seen": 1796275095.7923403,
+    "mtime": 1796275130.389575,
+    "seen": 1796317439.0760617,
     "ast_hash": "9d0d485ab2209b164f6287b1cec73c04",
     "semantic_hash": ""
   },
@@ -828,8 +828,8 @@
     "semantic_hash": "855d4e52db61668f142bf23d99e91738"
   },
   "lab/runner.py": {
-    "mtime": 1796274345.932941,
-    "seen": 1796275095.7923534,
+    "mtime": 1796275130.389901,
+    "seen": 1796317439.0760772,
     "ast_hash": "d8b095e7969931f0ce76c5d1fdf3be0c",
     "semantic_hash": ""
   },
@@ -852,14 +852,14 @@
     "semantic_hash": "9fd6a02f955afc7811eacfc116ed20d1"
   },
   "lab/tests/conftest.py": {
-    "mtime": 1796274513.2586548,
-    "seen": 1796275095.79237,
+    "mtime": 1796275130.3900514,
+    "seen": 1796317439.0760968,
     "ast_hash": "53dea424a1159d7e5a181a5d1018b234",
     "semantic_hash": ""
   },
   "lab/tests/test_app.py": {
-    "mtime": 1796274647.209423,
-    "seen": 1796275095.792373,
+    "mtime": 1796275130.390213,
+    "seen": 1796317439.0761003,
     "ast_hash": "43397c86fbbb8f6c4ef09aadc83ce4ae",
     "semantic_hash": ""
   },
@@ -900,16 +900,16 @@
     "semantic_hash": "3183ba812b269772c23475c8a07ee3c7"
   },
   "proto/src/main/java/sched/proto/Convert.java": {
-    "mtime": 1795483880.9810698,
-    "seen": 1796259225.4047997,
-    "ast_hash": "f1b63fdeb3be65c6ceef4342c7c3fc5e",
-    "semantic_hash": "f1b63fdeb3be65c6ceef4342c7c3fc5e"
+    "mtime": 1796316540.0693767,
+    "seen": 1796317439.0761404,
+    "ast_hash": "5803d9b07391bb649945eb8ed41884bf",
+    "semantic_hash": ""
   },
   "proto/src/test/java/sched/proto/ConvertTest.java": {
-    "mtime": 1795483880.9810698,
-    "seen": 1796259225.404803,
-    "ast_hash": "08caf023c5e2be9f4fc2eda9178c9561",
-    "semantic_hash": "08caf023c5e2be9f4fc2eda9178c9561"
+    "mtime": 1796316540.069514,
+    "seen": 1796317439.076144,
+    "ast_hash": "f15b9a0c080a90c7a3933f130319a321",
+    "semantic_hash": ""
   },
   "quality/pom.xml": {
     "mtime": 1795483880.9810698,
@@ -936,10 +936,10 @@
     "semantic_hash": "bcba01bca65d578b7b53a5c9c0905f4a"
   },
   "server/src/main/java/sched/server/EngineConfig.java": {
-    "mtime": 1795483880.982027,
-    "seen": 1796259225.404819,
-    "ast_hash": "4af16ae5503925a633c608464925d00d",
-    "semantic_hash": "4af16ae5503925a633c608464925d00d"
+    "mtime": 1796316524.91292,
+    "seen": 1796317439.0761638,
+    "ast_hash": "ff5e27d4d23eade179d8c45bc53092e2",
+    "semantic_hash": ""
   },
   "server/src/main/java/sched/server/GrpcCredentials.java": {
     "mtime": 1795483880.982027,
@@ -1026,10 +1026,10 @@
     "semantic_hash": "dc9305d233995df619e3026d160e86d3"
   },
   "server/src/test/java/sched/server/EngineEndToEndTest.java": {
-    "mtime": 1795483880.9842477,
-    "seen": 1796259225.404869,
-    "ast_hash": "7baa2d864d9e0827d5ab0c9d9b5d0763",
-    "semantic_hash": "7baa2d864d9e0827d5ab0c9d9b5d0763"
+    "mtime": 1796316857.7636483,
+    "seen": 1796317439.0762336,
+    "ast_hash": "c235e7fe9ee264d3c18405c37e23773f",
+    "semantic_hash": ""
   },
   "server/src/test/java/sched/server/ExportRequestCasesTest.java": {
     "mtime": 1795484222.5040903,
@@ -1164,10 +1164,10 @@
     "semantic_hash": "6d2946b7196e035dd268c382aae22de5"
   },
   "simulation/src/main/java/sched/simulation/Scenario.java": {
-    "mtime": 1795483880.9879048,
-    "seen": 1796259225.404943,
-    "ast_hash": "7449d645e932926bc79c5ed6bdc2722f",
-    "semantic_hash": "7449d645e932926bc79c5ed6bdc2722f"
+    "mtime": 1796316567.721996,
+    "seen": 1796317439.0763295,
+    "ast_hash": "0994f91aee047db807d748e790c8de63",
+    "semantic_hash": ""
   },
   "simulation/src/main/java/sched/simulation/SeatStorm.java": {
     "mtime": 1795483880.9879897,
@@ -1320,10 +1320,10 @@
     "semantic_hash": "bf37c947e888c566ff6cb28fe3b9db74"
   },
   "simulation/src/main/java/sched/simulation/experiment/DemoCatalog.java": {
-    "mtime": 1795483880.9905791,
-    "seen": 1796259225.4050307,
-    "ast_hash": "e388321643712c050df0614a55d922e1",
-    "semantic_hash": "e388321643712c050df0614a55d922e1"
+    "mtime": 1796316567.7233875,
+    "seen": 1796317439.0764391,
+    "ast_hash": "79bbbdc6bffd5174532282d485cbed43",
+    "semantic_hash": ""
   },
   "simulation/src/main/java/sched/simulation/experiment/EngineBridge.java": {
     "mtime": 1795483880.9906802,
@@ -1476,10 +1476,10 @@
     "semantic_hash": "1e8839e9d62261d174fa8824e1b0b131"
   },
   "simulation/src/test/java/sched/simulation/DemoCatalogTest.java": {
-    "mtime": 1795483880.9933655,
-    "seen": 1796259225.4051151,
-    "ast_hash": "9f00a14b76edac057e0a89b89e2a5370",
-    "semantic_hash": "9f00a14b76edac057e0a89b89e2a5370"
+    "mtime": 1796317043.880287,
+    "seen": 1796317439.0765486,
+    "ast_hash": "3b84eb4f5eeff64ed3efce815637edd0",
+    "semantic_hash": ""
   },
   "simulation/src/test/java/sched/simulation/DevAuthTest.java": {
     "mtime": 1795483880.9938185,
@@ -1656,9 +1656,9 @@
     "semantic_hash": "1d0bee9a5d3514eb0628f56dbd82e141"
   },
   "README.md": {
-    "mtime": 1796274839.0164614,
-    "seen": 1796275095.792868,
-    "ast_hash": "8b474c2c9ecb95e3564255c428cd05d7",
+    "mtime": 1796317017.8700671,
+    "seen": 1796317439.0766854,
+    "ast_hash": "a2bf7da0b3f45a825f2c556e564fe13c",
     "semantic_hash": ""
   },
   "adapters/README.md": {
@@ -1674,10 +1674,10 @@
     "semantic_hash": "7c3f89ed19e911148fcae19e53064333"
   },
   "adapters/gateway-http/src/main/resources/static/app/index.html": {
-    "mtime": 1795483880.9548945,
-    "seen": 1796259225.4052303,
-    "ast_hash": "a285e0773947a184f3d7395abfb553ce",
-    "semantic_hash": "a285e0773947a184f3d7395abfb553ce"
+    "mtime": 1796316630.0714328,
+    "seen": 1796317439.0766976,
+    "ast_hash": "f2eb86c114765a82509b23ab016776bf",
+    "semantic_hash": ""
   },
   "application/README.md": {
     "mtime": 1795483880.958718,
@@ -1686,10 +1686,10 @@
     "semantic_hash": "795f59aeefd998d40f1862b7ac75437e"
   },
   "bench/README.md": {
-    "mtime": 1796259952.8049421,
-    "seen": 1796261217.9616177,
-    "ast_hash": "b897400ca25e94862501844bde924dfe",
-    "semantic_hash": "b897400ca25e94862501844bde924dfe"
+    "mtime": 1796317026.3248134,
+    "seen": 1796317439.0767052,
+    "ast_hash": "135d0ddb70485277ecc95c8a8d08cb3d",
+    "semantic_hash": ""
   },
   "bench/requirements.txt": {
     "mtime": 1795483880.962878,
@@ -1812,34 +1812,34 @@
     "semantic_hash": "ae566c7d9bc4847ef10737ec1fd9a144"
   },
   "docs/adr/0012-laboratorio-de-pruebas.md": {
-    "mtime": 1796274839.0161195,
-    "seen": 1796275095.7929645,
+    "mtime": 1796275130.3554225,
+    "seen": 1796317439.0767972,
     "ast_hash": "35a7f9ed086124b3a92c9130330af610",
     "semantic_hash": ""
   },
   "docs/adr/README.md": {
-    "mtime": 1796259952.8061576,
-    "seen": 1796261217.9617004,
-    "ast_hash": "0a7d4980499255ee422e796f8deb6382",
-    "semantic_hash": "0a7d4980499255ee422e796f8deb6382"
+    "mtime": 1796317000.3138347,
+    "seen": 1796317439.0768044,
+    "ast_hash": "a98656b0ad3041d9564e4bf69feedca9",
+    "semantic_hash": ""
   },
   "docs/api-http.md": {
-    "mtime": 1795483880.9764984,
-    "seen": 1796259225.40531,
-    "ast_hash": "dceabb6610a4e72ccd0508c6e1d74971",
-    "semantic_hash": "dceabb6610a4e72ccd0508c6e1d74971"
+    "mtime": 1796316956.958504,
+    "seen": 1796317439.0768082,
+    "ast_hash": "a2c7820fb053731194a9195e32dbc5c1",
+    "semantic_hash": ""
   },
   "docs/arquitectura.md": {
-    "mtime": 1795483880.9767551,
-    "seen": 1796259225.4053133,
+    "mtime": 1796317017.8711343,
+    "seen": 1796317439.0768118,
     "ast_hash": "c1e88e367e0c4454a260ce7173f19f35",
     "semantic_hash": "c1e88e367e0c4454a260ce7173f19f35"
   },
   "docs/calidad/01-ficha-de-contexto.md": {
-    "mtime": 1795483880.9770381,
-    "seen": 1796259225.4053164,
-    "ast_hash": "8b5764867c83ebc9b4bcc37ddd5f4721",
-    "semantic_hash": "8b5764867c83ebc9b4bcc37ddd5f4721"
+    "mtime": 1796317017.8746147,
+    "seen": 1796317439.0768154,
+    "ast_hash": "450bd78fb2752bc63afa45f004ecb4ce",
+    "semantic_hash": ""
   },
   "docs/calidad/02-supuestos.md": {
     "mtime": 1795483880.9770381,
@@ -1866,39 +1866,39 @@
     "semantic_hash": "fdd826db859e19ae652639e654793585"
   },
   "docs/conceptos-base.md": {
-    "mtime": 1796273730.5685942,
-    "seen": 1796273742.6239069,
-    "ast_hash": "d050a07ce0783d7da5a3d23bc7d38626",
+    "mtime": 1796317017.8743465,
+    "seen": 1796317439.0768356,
+    "ast_hash": "18e4caa152f9eca2325350a619937a41",
     "semantic_hash": ""
   },
   "docs/contrato-institucion.md": {
-    "mtime": 1795483880.9782917,
-    "seen": 1796259225.405335,
-    "ast_hash": "7276431ee709e7472cd7ce4532f586c3",
-    "semantic_hash": "7276431ee709e7472cd7ce4532f586c3"
+    "mtime": 1796317000.3140543,
+    "seen": 1796317439.0768392,
+    "ast_hash": "32c0fff8e3afa0bcde02eb94a076ba3e",
+    "semantic_hash": ""
   },
   "docs/glosario.md": {
-    "mtime": 1796273730.5689008,
-    "seen": 1796273742.6239147,
-    "ast_hash": "91a45aa15aab9e8dafc34cd0d4ee5c2f",
+    "mtime": 1796317026.3252068,
+    "seen": 1796317439.076843,
+    "ast_hash": "d88985c8058144c20362408ed7b6889c",
     "semantic_hash": ""
   },
   "docs/inicio-rapido.md": {
-    "mtime": 1796274839.0168533,
-    "seen": 1796275095.7930064,
-    "ast_hash": "7253cc3a772d7e850a09c3c3b34c1a47",
+    "mtime": 1796317017.87047,
+    "seen": 1796317439.0768466,
+    "ast_hash": "4289dea145547add6abe2392a7676fc9",
     "semantic_hash": ""
   },
   "docs/sdk.md": {
-    "mtime": 1795483880.9790819,
-    "seen": 1796259225.4053445,
-    "ast_hash": "258815b2911adbe1e23909b85f58c5b5",
-    "semantic_hash": "258815b2911adbe1e23909b85f58c5b5"
+    "mtime": 1796317000.314265,
+    "seen": 1796317439.0768502,
+    "ast_hash": "057a70ddda1cf9263490ae4110683f8f",
+    "semantic_hash": ""
   },
   "docs/simulador.md": {
-    "mtime": 1796273730.5692866,
-    "seen": 1796273742.6239266,
-    "ast_hash": "f5ff0379ac4971de7f626adf4544cb9c",
+    "mtime": 1796317026.3256269,
+    "seen": 1796317439.0768538,
+    "ast_hash": "d5dd7d303e9137e3ff43a2b0807fcc6e",
     "semantic_hash": ""
   },
   "docs/solucion-de-problemas.md": {
@@ -1914,8 +1914,8 @@
     "semantic_hash": "d77a194a01e23e124d5b3d84f513294e"
   },
   "lab/README.md": {
-    "mtime": 1796274861.6183164,
-    "seen": 1796275095.7930236,
+    "mtime": 1796275130.388231,
+    "seen": 1796317439.0768661,
     "ast_hash": "8b7b0cdd89cfdda0f445070c111fbbb7",
     "semantic_hash": ""
   },
@@ -1998,9 +1998,9 @@
     "semantic_hash": ""
   },
   "docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md": {
-    "mtime": 1795483880.9753976,
-    "seen": 1796259586.5558436,
-    "ast_hash": "cefa3f9274b46d52cfffb896ebe91b6c",
+    "mtime": 1796317000.313639,
+    "seen": 1796317439.0767717,
+    "ast_hash": "3d2281f03b75ecf5799288a0cb6d886f",
     "semantic_hash": ""
   },
   "lab/experiment_tab.py": {
@@ -2010,8 +2010,8 @@
     "semantic_hash": ""
   },
   "lab/experiments.py": {
-    "mtime": 1796274345.9333296,
-    "seen": 1796275095.7923307,
+    "mtime": 1796275130.389133,
+    "seen": 1796317439.076051,
     "ast_hash": "e5b68c35111ce66bf036dfa14ffa479e",
     "semantic_hash": ""
   },
@@ -2040,51 +2040,87 @@
     "semantic_hash": ""
   },
   "lab/demo.py": {
-    "mtime": 1796274561.809266,
-    "seen": 1796275095.792309,
+    "mtime": 1796275130.388659,
+    "seen": 1796317439.0760312,
     "ast_hash": "719675a0e3438882f2ba5f5474b00c2b",
     "semantic_hash": ""
   },
   "lab/demo_tab.py": {
-    "mtime": 1796274561.811787,
-    "seen": 1796275095.7923129,
+    "mtime": 1796275130.3887942,
+    "seen": 1796317439.0760348,
     "ast_hash": "689a6dbde686dff1c91f3da411a0c62e",
     "semantic_hash": ""
   },
   "lab/docker-compose.demo.yml": {
-    "mtime": 1796274257.5480893,
-    "seen": 1796275095.7923193,
+    "mtime": 1796275130.3888884,
+    "seen": 1796317439.0760388,
     "ast_hash": "5bdfb476bbe195ce80b6bf860f80e3a1",
     "semantic_hash": ""
   },
   "lab/history.py": {
-    "mtime": 1796274400.6223216,
-    "seen": 1796275095.7923338,
+    "mtime": 1796275130.3893335,
+    "seen": 1796317439.0760546,
     "ast_hash": "f548c470fc595f702d05579322bc634c",
     "semantic_hash": ""
   },
   "lab/history_tab.py": {
-    "mtime": 1796274796.8968613,
-    "seen": 1796275095.7923372,
+    "mtime": 1796275130.3894482,
+    "seen": 1796317439.0760581,
     "ast_hash": "5c6111159be5ccbb7b7ae15f9592c8d2",
     "semantic_hash": ""
   },
   "lab/run-demo.sh": {
-    "mtime": 1796274738.1143255,
-    "seen": 1796275095.7923467,
-    "ast_hash": "57156f3748c54dc11e9ffa5e48fabb7d",
+    "mtime": 1796317238.0811312,
+    "seen": 1796317439.076069,
+    "ast_hash": "a77e70609cf812073ecd4da617e87fdf",
     "semantic_hash": ""
   },
   "lab/tests/test_demo.py": {
-    "mtime": 1796274659.896594,
-    "seen": 1796275095.7923758,
+    "mtime": 1796275130.3903716,
+    "seen": 1796317439.0761042,
     "ast_hash": "f33d14c94d04ec07bcf07a7f44b211c6",
     "semantic_hash": ""
   },
   "lab/tests/test_history.py": {
-    "mtime": 1796274647.178872,
-    "seen": 1796275095.7923827,
+    "mtime": 1796275130.3905373,
+    "seen": 1796317439.076112,
     "ast_hash": "fe439424a2f7d7f361892dfa3c170223",
+    "semantic_hash": ""
+  },
+  "adapters/gateway-http/src/test/java/sched/adapters/http/StudentFiltersHttpTest.java": {
+    "mtime": 1796316739.0310278,
+    "seen": 1796317439.0755844,
+    "ast_hash": "519f07c7b61025b8e0a3c74a48e4e5e8",
+    "semantic_hash": ""
+  },
+  "application/src/main/java/sched/application/CoursesWithoutOptions.java": {
+    "mtime": 1796316472.80605,
+    "seen": 1796317439.075701,
+    "ast_hash": "8dccc6d6f32bfc6980edcec661abdbe3",
+    "semantic_hash": ""
+  },
+  "application/src/test/java/sched/application/StudentFiltersUseCasesTest.java": {
+    "mtime": 1796316708.1482267,
+    "seen": 1796317439.0757666,
+    "ast_hash": "09525ae1eba187e2fcbb999007032912",
+    "semantic_hash": ""
+  },
+  "domain/src/main/java/sched/domain/StudentFilters.java": {
+    "mtime": 1796316459.2561,
+    "seen": 1796317439.0759919,
+    "ast_hash": "01acad1538fd7a94f986ddc55b4a8ade",
+    "semantic_hash": ""
+  },
+  "domain/src/test/java/sched/domain/StudentFiltersTest.java": {
+    "mtime": 1796316670.7229035,
+    "seen": 1796317439.0760155,
+    "ast_hash": "b792b007572da13b472f28731f851dfd",
+    "semantic_hash": ""
+  },
+  "docs/adr/0013-filtros-estrictos-del-estudiante.md": {
+    "mtime": 1796317000.2996297,
+    "seen": 1796317439.0768008,
+    "ast_hash": "59f1e44b9ec2600b774bdd9d4ab52736",
     "semantic_hash": ""
   }
 }

@@ -41,9 +41,28 @@ public final class Convert {
         for (var slot : pb.getSlotsList()) {
             slots.add(timeSlot(slot, pb.getSectionId()));
         }
+        String shift = optionalText(pb.hasShift() ? pb.getShift() : "", "jornada", pb.getSectionId());
+        String campus = optionalText(pb.hasCampus() ? pb.getCampus() : "", "sede", pb.getSectionId());
         Section section = new Section(
-                new SectionId(pb.getSectionId()), new CourseId(pb.getCourseId()), slots, pb.getCapacity());
+                new SectionId(pb.getSectionId()), new CourseId(pb.getCourseId()), slots, pb.getCapacity(),
+                shift, campus);
         return new SectionSeats(section, pb.getAvailableSeats());
+    }
+
+    /** Longitud máxima de la jornada y de la sede de un grupo. */
+    static final int MAX_TEXT_LENGTH = 64;
+
+    /** Texto libre opcional (jornada o sede): sin espacios en los extremos, de hasta 64 caracteres y sin control. */
+    private static String optionalText(String raw, String what, String sectionId) throws ConversionException {
+        String text = raw.strip();
+        if (text.length() > MAX_TEXT_LENGTH) {
+            throw new ConversionException(
+                    what + " del grupo " + sectionId + " supera los " + MAX_TEXT_LENGTH + " caracteres");
+        }
+        if (text.chars().anyMatch(Character::isISOControl)) {
+            throw new ConversionException(what + " del grupo " + sectionId + " tiene caracteres de control");
+        }
+        return text;
     }
 
     /** Asignatura con sus créditos; los créditos no pueden ser negativos. */
@@ -101,6 +120,12 @@ public final class Convert {
                 .setCourseId(section.course().value())
                 .setCapacity(section.capacity())
                 .setAvailableSeats(available);
+        if (!section.shift().isEmpty()) {
+            builder.setShift(section.shift());
+        }
+        if (!section.campus().isEmpty()) {
+            builder.setCampus(section.campus());
+        }
         for (TimeSlot slot : section.slots()) {
             builder.addSlots(sched.proto.institution.v1.TimeSlot.newBuilder()
                     .setDay(weekdayToPb(slot.day()))

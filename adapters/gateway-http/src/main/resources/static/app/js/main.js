@@ -2,9 +2,10 @@
 // (solicitudes, textos, token, tiempo máximo) está en logic.js y se prueba con `node --test`.
 import {
   DAYS, START_HOUR, END_HOUR, TIMEOUT_MESSAGE,
-  buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToAvoid,
-  conflictsText, courseColors, creditsText, decodeTokenPayload, errorMessage, minutesToHHMM,
-  newRequestId, parseCourses, reasonText, selectionFrom, slotsText, timeoutFromQuery, tooManyWindows,
+  FILTER_MODES, buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToWindows,
+  conflictsText, courseColors, creditsText, decodeTokenPayload, errorMessage, filtersFrom, hasFilters,
+  minutesToHHMM, newRequestId, noOptionsText, parseCourses, reasonText, sectionExtraText, selectionFrom,
+  slotsText, timeoutFromQuery, tooManyWindows,
 } from './logic.js';
 
 const TOKEN_KEY = 'sched.token'; // solo sessionStorage: nunca localStorage
@@ -14,7 +15,8 @@ const $ = (id) => document.getElementById(id);
 const state = {
   token: '',
   tokenInfo: null,
-  cells: new Set(),
+  cells: new Set(), // franjas a evitar
+  allowedCells: new Set(), // franjas en que puede asistir (filtro estricto)
   selection: {}, // { curso: grupo }
   sectionsById: new Map(), // grupo -> sección (con franjas), de la última combinación o alternativa elegida
   enrolled: new Set(),
@@ -108,10 +110,14 @@ function fail(message) {
   return null;
 }
 
-// Grilla de franjas a evitar
+// Grillas de horas (franjas a evitar y franjas permitidas): mismo código, distinto conjunto de celdas
 
-function buildAvoidGrid() {
-  const grid = $('grilla-evitar');
+/**
+ * Construye y conecta una grilla de horas en el elemento `gridId`. `cells` es el conjunto de
+ * celdas marcadas; `onChange` se llama cada vez que cambia. Devuelve `clear()`.
+ */
+function setupHourGrid({ gridId, cells, onChange }) {
+  const grid = $(gridId);
   const hours = [];
   for (let h = START_HOUR; h < END_HOUR; h++) hours.push(h);
   grid.append(el('div', { attrs: { role: 'row' }, cls: 'row' }, el('div', { attrs: { role: 'columnheader' }, text: '' }),
@@ -134,44 +140,30 @@ function buildAvoidGrid() {
     grid.append(row);
   }
   grid.querySelector('[role="gridcell"]').tabIndex = 0;
-}
 
-function cellOf(node) {
-  return node?.closest?.('[role="gridcell"]') ?? null;
-}
+  const cellOf = (node) => node?.closest?.('[role="gridcell"]') ?? null;
 
-function setCell(cell, marked) {
-  const key = cellKey(cell.dataset.day, Number(cell.dataset.hour));
-  if (marked) state.cells.add(key);
-  else state.cells.delete(key);
-  cell.setAttribute('aria-selected', String(marked));
-  updateAvoidSummary();
-}
+  function setCell(cell, marked) {
+    const key = cellKey(cell.dataset.day, Number(cell.dataset.hour));
+    if (marked) cells.add(key);
+    else cells.delete(key);
+    cell.setAttribute('aria-selected', String(marked));
+    onChange();
+  }
 
-function updateAvoidSummary() {
-  const windows = cellsToAvoid(state.cells);
-  const hours = state.cells.size;
-  $('resumen-franjas').textContent = hours === 0
-    ? 'Sin franjas a evitar.'
-    : `${hours} hora${hours === 1 ? '' : 's'} a evitar en ${windows.length} ventana${windows.length === 1 ? '' : 's'}.`;
-}
+  function focusCell(cell) {
+    grid.querySelectorAll('[tabindex="0"]').forEach((c) => { c.tabIndex = -1; });
+    cell.tabIndex = 0;
+    cell.focus();
+  }
 
-function focusCell(cell) {
-  const grid = $('grilla-evitar');
-  grid.querySelectorAll('[tabindex="0"]').forEach((c) => { c.tabIndex = -1; });
-  cell.tabIndex = 0;
-  cell.focus();
-}
+  function neighbour(cell, dDay, dHour) {
+    const dayIndex = DAYS.findIndex((d) => d.key === cell.dataset.day) + dDay;
+    const hour = Number(cell.dataset.hour) + dHour;
+    if (dayIndex < 0 || dayIndex >= DAYS.length || hour < START_HOUR || hour >= END_HOUR) return null;
+    return grid.querySelector(`[data-day="${DAYS[dayIndex].key}"][data-hour="${hour}"]`);
+  }
 
-function neighbour(cell, dDay, dHour) {
-  const dayIndex = DAYS.findIndex((d) => d.key === cell.dataset.day) + dDay;
-  const hour = Number(cell.dataset.hour) + dHour;
-  if (dayIndex < 0 || dayIndex >= DAYS.length || hour < START_HOUR || hour >= END_HOUR) return null;
-  return $('grilla-evitar').querySelector(`[data-day="${DAYS[dayIndex].key}"][data-hour="${hour}"]`);
-}
-
-function wireAvoidGrid() {
-  const grid = $('grilla-evitar');
   let dragging = null; // estado que se pinta mientras se arrastra con el mouse
 
   grid.addEventListener('pointerdown', (event) => {
@@ -213,11 +205,51 @@ function wireAvoidGrid() {
     }
   });
 
-  $('limpiar-franjas').addEventListener('click', () => {
-    state.cells.clear();
+  return () => {
+    cells.clear();
     grid.querySelectorAll('[aria-selected="true"]').forEach((c) => c.setAttribute('aria-selected', 'false'));
-    updateAvoidSummary();
+    onChange();
+  };
+}
+
+function summaryText(cells, none, verb) {
+  const hours = cells.size;
+  const windows = cellsToWindows(cells).length;
+  return hours === 0
+    ? none
+    : `${hours} hora${hours === 1 ? '' : 's'} ${verb} en ${windows} ventana${windows === 1 ? '' : 's'}.`;
+}
+
+function updateAvoidSummary() {
+  $('resumen-franjas').textContent = summaryText(state.cells, 'Sin franjas a evitar.', 'a evitar');
+}
+
+function updateAllowedSummary() {
+  $('resumen-permitidas').textContent = summaryText(state.allowedCells, 'Sin franjas marcadas.', 'en que puedes asistir');
+}
+
+// Filtros estrictos: el modo (sin filtro, jornada o franjas permitidas) decide qué controles se ven.
+
+function currentFilterMode() {
+  return document.querySelector('input[name="modo-filtro"]:checked')?.value ?? FILTER_MODES.NONE;
+}
+
+function applyFilterMode() {
+  const mode = currentFilterMode();
+  $('filtro-jornada').hidden = mode !== FILTER_MODES.SHIFT;
+  $('filtro-permitidas').hidden = mode !== FILTER_MODES.ALLOWED;
+}
+
+/** Filtros listos para la solicitud, o null (y un aviso) si hay algo mal escrito. */
+function readFilters() {
+  const filters = filtersFrom({
+    mode: currentFilterMode(),
+    shiftsText: $('jornadas').value,
+    campusesText: $('sedes').value,
+    allowedCells: state.allowedCells,
   });
+  if (filters.error) return fail(filters.error);
+  return filters;
 }
 
 // Calendario semanal de una combinación
@@ -255,8 +287,9 @@ function sectionList(sections) {
   const list = el('ul', { cls: 'sections' });
   for (const section of sections) {
     const swatch = el('span', { cls: `swatch c${state.colors.get(section.course_id) ?? 0}`, attrs: { 'aria-hidden': 'true' } });
+    const extra = sectionExtraText(section);
     list.append(el('li', {}, swatch, el('strong', { text: `${section.course_id} · ${section.section_id}` }),
-      document.createTextNode(`: ${slotsText(section.slots) || 'sin horario'}`)));
+      document.createTextNode(`: ${slotsText(section.slots) || 'sin horario'}${extra ? ` (${extra})` : ''}`)));
   }
   return list;
 }
@@ -310,14 +343,16 @@ function summary(data) {
 async function seeCombinations() {
   const who = identity();
   if (!who) return;
-  const windows = cellsToAvoid(state.cells);
+  const windows = cellsToWindows(state.cells);
   if (tooManyWindows(windows)) return void showNotice('Marcaste demasiadas ventanas separadas; agrúpalas o quita algunas.', 'error');
+  const filters = readFilters();
+  if (!filters) return;
   clearNotice();
   const generation = ++state.generation.combinations;
   const button = $('ver-combinaciones');
   const container = $('resultado-combinaciones');
   setBusy(button, true);
-  const result = await ask('/combinations', buildCombinationsRequest({ ...who, avoid: windows }));
+  const result = await ask('/combinations', buildCombinationsRequest({ ...who, avoid: windows, ...filters }));
   if (generation !== state.generation.combinations) return;
   setBusy(button, false, 'Ver combinaciones');
   if (result.kind !== 'ok') return showFailure(container, result);
@@ -328,7 +363,10 @@ async function seeCombinations() {
   const box = el('div', {});
   box.append(summary(data));
   if (data.schedules.length === 0) {
-    box.append(el('p', { cls: 'notice notice-warn', text: 'No hay ninguna combinación completa sin cruces con cupo para esas asignaturas.' }));
+    const missing = noOptionsText(data.courses_without_options, hasFilters(filters));
+    box.append(el('p', { cls: 'notice notice-warn', text: missing ?? (hasFilters(filters)
+      ? 'Con los filtros elegidos no hay ninguna combinación completa sin cruces con cupo para esas asignaturas.'
+      : 'No hay ninguna combinación completa sin cruces con cupo para esas asignaturas.') }));
   } else {
     box.append(el('p', { text: `${data.schedules.length} ${data.schedules.length === 1 ? 'combinación' : 'combinaciones'}, de menor a mayor penalización.` }));
     const cards = el('ol', { cls: 'cards' });
@@ -377,7 +415,7 @@ function renderSelection() {
     });
     list.append(el('li', {},
       el('div', { cls: 'info' }, swatch, el('strong', { text: `${section.course_id} · ${id}` }),
-        document.createTextNode(`: ${slotsText(section.slots)}`)),
+        document.createTextNode(`: ${slotsText(section.slots)}${sectionExtraText(section) ? ` (${sectionExtraText(section)})` : ''}`)),
       el('label', { cls: 'check', attrs: { for: `inscrito-${id}` } }, check, document.createTextNode('Ya inscrito')),
       alert));
   }
@@ -399,6 +437,8 @@ function renderSimulationHelp() {
 async function requestAlternatives() {
   const who = identity();
   if (!who) return;
+  const filters = readFilters();
+  if (!filters) return;
   clearNotice();
   const generation = ++state.generation.alternatives;
   const container = $('resultado-alternativas');
@@ -406,9 +446,10 @@ async function requestAlternatives() {
   setBusy(button, true);
   const body = buildAlternativesRequest({
     ...who,
-    avoid: cellsToAvoid(state.cells),
+    avoid: cellsToWindows(state.cells),
     selection: state.selection,
     enrolled: [...state.enrolled],
+    ...filters,
   });
   const result = await ask('/alternatives', body);
   if (generation !== state.generation.alternatives) return;
@@ -436,7 +477,10 @@ async function requestAlternatives() {
     box.append(el('p', { cls: 'notice notice-warn', text: `El motor todavía ve cupo en ${unseen.join(', ')}: la alerta no coincide con su réplica del catálogo.` }));
   }
   if (data.alternatives.length === 0) {
-    box.append(el('p', { cls: 'notice notice-warn', text: 'No hay ninguna combinación completa con cupo y sin cruces para estas asignaturas.' }));
+    const missing = noOptionsText(data.courses_without_options, hasFilters(filters));
+    box.append(el('p', { cls: 'notice notice-warn', text: missing ?? (hasFilters(filters)
+      ? 'Con los filtros elegidos no hay ninguna combinación completa con cupo y sin cruces para estas asignaturas.'
+      : 'No hay ninguna combinación completa con cupo y sin cruces para estas asignaturas.') }));
   } else {
     box.append(el('p', { text: 'Alternativas, de la que cambia menos a la que cambia más:' }));
     const cards = el('ol', { cls: 'cards' });
@@ -461,9 +505,14 @@ async function requestAlternatives() {
 
 // Arranque
 
-buildAvoidGrid();
-wireAvoidGrid();
+const clearAvoid = setupHourGrid({ gridId: 'grilla-evitar', cells: state.cells, onChange: updateAvoidSummary });
+const clearAllowed = setupHourGrid({ gridId: 'grilla-permitidas', cells: state.allowedCells, onChange: updateAllowedSummary });
+$('limpiar-franjas').addEventListener('click', clearAvoid);
+$('limpiar-permitidas').addEventListener('click', clearAllowed);
+document.querySelectorAll('input[name="modo-filtro"]').forEach((radio) => radio.addEventListener('change', applyFilterMode));
+applyFilterMode();
 updateAvoidSummary();
+updateAllowedSummary();
 loadToken();
 $('ver-combinaciones').addEventListener('click', seeCombinations);
 $('pedir-alternativas').addEventListener('click', requestAlternatives);

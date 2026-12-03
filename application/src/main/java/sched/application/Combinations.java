@@ -1,6 +1,7 @@
 package sched.application;
 
 import java.util.List;
+import sched.domain.CourseId;
 
 /**
  * Resultado junto con el estado del catálogo con que se calculó.
@@ -12,7 +13,16 @@ import java.util.List;
  * @param schedules combinaciones de menor a mayor penalización (empates por ids de grupo)
  * @param complete {@code false} si la búsqueda se cortó por el tiempo máximo: las combinaciones
  *     son válidas pero no está garantizado que sean las mejores (ni todas las pedidas)
+ * @param coursesWithoutOptions cursos pedidos que quedaron sin ningún grupo candidato (sin cupo, sin
+ *     grupos en el catálogo o descartados por los filtros del estudiante); vacía si todos tienen
+ *     al menos uno. Mientras no esté vacía no puede haber combinaciones
  */
 public record Combinations(
-        long catalogSeq, boolean stale, int totalCredits, int maxCredits, List<ScoredSchedule> schedules, boolean complete) {
+        long catalogSeq,
+        boolean stale,
+        int totalCredits,
+        int maxCredits,
+        List<ScoredSchedule> schedules,
+        boolean complete,
+        List<CourseId> coursesWithoutOptions) {
 }

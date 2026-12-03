@@ -333,6 +333,11 @@ TOKEN=$(java -jar simulation/target/sched-simulation.jar token \
 
 Notas de uso:
 
+- **Filtros.** La sección "3. Filtros" descarta grupos de forma estricta: por **jornada** (texto como
+  lo nombra la institución; el catálogo de demostración usa `mañana`, `tarde` y `noche`) **o** por
+  **franjas en que puedes asistir** (una grilla como la de franjas a evitar), nunca las dos a la vez, y
+  opcionalmente por **sede** (`Sede Norte`, `Sede Centro`). Si un filtro deja una asignatura sin grupos,
+  la página lo dice.
 - **Alertas de cupo.** "Este grupo se quedó sin cupo" pide alternativas de inmediato; para que el
   motor también vea el cupo en 0, envía el cambio con el simulador (la página muestra el comando
   exacto): `java -jar simulation/target/sched-simulation.jar seats <seq> <grupo> 0 --plaintext`.
@@ -362,10 +367,13 @@ El motor se configura con variables de entorno (ver
 | `SCHED_NATS_URL` | `nats://localhost:4222` | Servidor NATS |
 | `SCHED_NATS_STREAM` | `SCHED_CATALOG` | Stream de JetStream con el historial |
 | `SCHED_NATS_SUBJECT_PREFIX` | `sched` | Prefijo de los sujetos de NATS |
-| `SCHED_MAX_COMBINATIONS` | `200` | Combinaciones máximas por respuesta |
+| `SCHED_MAX_COMBINATIONS` | `5` | Combinaciones máximas por respuesta |
 | `SCHED_MAX_ALTERNATIVES` | `5` | Alternativas máximas por respuesta de `POST /alternatives` |
 | `SCHED_MAX_COURSES` | `12` | Cursos máximos por solicitud (también elementos de `selection` y `enrolled`); más es `400` |
-| `SCHED_MAX_AVOID` | `42` | Ventanas `avoid` máximas por solicitud |
+| `SCHED_MAX_AVOID` | `42` | Ventanas `avoid` (y `allowed`) máximas por solicitud |
+| `SCHED_MAX_SHIFTS` | `10` | Jornadas (`shifts`) máximas por solicitud |
+| `SCHED_MAX_CAMPUSES` | `20` | Sedes (`campuses`) máximas por solicitud |
+| `SCHED_MAX_FILTER_TEXT_LENGTH` | `64` | Largo máximo de cada jornada o sede de un filtro |
 | `SCHED_MAX_ID_LENGTH` | `64` | Longitud máxima de un id (estudiante, curso, grupo) |
 | `SCHED_MAX_BODY_BYTES` | `65536` | Tamaño máximo del cuerpo HTTP; más es `413` |
 | `SCHED_SEARCH_TIMEOUT_MS` | `150` | Tiempo máximo de cada búsqueda en milisegundos; `0` lo desactiva. Al vencer, la respuesta trae `"complete": false` ([ADR 0009](adr/0009-tiempo-maximo-de-la-busqueda.md)) |

@@ -64,6 +64,31 @@ final class RequestValidation {
         return values;
     }
 
+    /**
+     * Una lista opcional de textos libres de un filtro (jornadas o sedes): sin elementos nulos ni
+     * en blanco, de hasta {@code maxLength} caracteres y sin caracteres de control.
+     */
+    static List<String> optionalTextList(String field, List<String> values, int max, int maxLength) {
+        if (values == null) {
+            return List.of();
+        }
+        checkSize(field, values.size(), max);
+        for (int i = 0; i < values.size(); i++) {
+            String value = values.get(i);
+            if (value == null || value.isBlank()) {
+                throw new InvalidRequestException(field + "[" + i + "]: no puede estar vacío");
+            }
+            if (value.strip().length() > maxLength) {
+                throw new InvalidRequestException(
+                        field + "[" + i + "]: supera el máximo de " + maxLength + " caracteres");
+            }
+            if (value.chars().anyMatch(Character::isISOControl)) {
+                throw new InvalidRequestException(field + "[" + i + "]: no puede tener caracteres de control");
+            }
+        }
+        return values;
+    }
+
     static void checkSize(String field, int size, int max) {
         if (size > max) {
             throw new InvalidRequestException(field + ": " + size + " elementos, el máximo es " + max);

@@ -302,14 +302,14 @@ Qué debe hacer la institución: [contrato](docs/contrato-institucion.md#segurid
 **Funciona hoy** (todo cubierto por pruebas que corren en `./mvnw verify`):
 
 - Carga completa y cambios incrementales del catálogo por gRPC con mTLS; historial en NATS JetStream y varias instancias de consulta.
-- `POST /combinations` y `POST /alternatives` con token JWT EdDSA, preferencias `avoid`, tope de créditos y tiempo máximo de búsqueda.
-- Las *k* mejores combinaciones **exactas** con ramificación y poda, con *k* = `SCHED_MAX_COMBINATIONS` (**200 por defecto**; las pruebas de carga usan 5). El único criterio de "mejor" es hoy la penalización de las ventanas `avoid`.
+- `POST /combinations` y `POST /alternatives` con token JWT EdDSA, preferencias `avoid`, **filtros estrictos** (jornada, sede o franjas en que puede asistir), tope de créditos y tiempo máximo de búsqueda.
+- Las *k* mejores combinaciones **exactas** con ramificación y poda, con *k* = `SCHED_MAX_COMBINATIONS` (**5 por defecto**). El único criterio de "mejor" es hoy la penalización de las ventanas `avoid`; los filtros estrictos descartan grupos antes de buscar ([ADR 0013](docs/adr/0013-filtros-estrictos-del-estudiante.md)).
 - Calentamiento de la JVM antes de `/ready`, métricas Prometheus en un puerto aparte, logs en JSON con id de correlación.
 - Cliente web de demostración en `/app/`, simulador (institución simulada, ráfaga de cupos, experimento estadístico), microbenchmarks y prueba de carga.
 
 **Pendiente:**
 
-- **Filtros y criterios del estudiante** del [ADR 0006](docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-de-implementación-2026-11-23): jornada, sede, días libres, horas por día, criterios ordenados (huecos, días, cupo) y poner el valor por defecto en 5. La parte exacta con ramificación y poda ya está hecha.
+- **Filtros y criterios del estudiante que faltan** del [ADR 0006](docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-de-implementación-2026-11-23): días libres, horas por día, mínimo de créditos y criterios ordenados (huecos, días, cupo). La ramificación y poda exacta, la jornada, la sede y las franjas permitidas ya están hechas.
 - **SDK de integración**: el agente con consultas configurables que cada universidad instalaría ([ADR 0007](docs/adr/0007-sdk-de-integracion-propio.md), [diseño](docs/sdk.md)). Hoy lo reemplaza el simulador.
 - **Avisos de cupo en vivo por WebSocket** y, cuando exista, verificar el mismo token al abrirlo.
 - ADR todavía *Propuestos* y sin implementar: [0008](docs/adr/0008-grupos-llenos-en-el-pico-de-matricula.md) (grupos llenos en el pico), [0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md) (detección de cambios en el SDK) y [0011](docs/adr/0011-repartir-la-demanda-entre-grupos.md) (repartir la demanda).

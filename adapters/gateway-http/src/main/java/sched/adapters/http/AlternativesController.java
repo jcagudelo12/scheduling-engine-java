@@ -40,14 +40,28 @@ public class AlternativesController {
      * Contexto del estudiante y selección actual: objeto {@code curso -> grupo}. Es opcional (nulo
      * equivale a sin elecciones) y puede no cubrir todos los cursos pedidos. {@code enrolled}
      * (opcional): grupos de la selección que el estudiante ya tiene inscritos; cuentan como con
-     * cupo aunque la réplica marque 0.
+     * cupo aunque la réplica marque 0 y quedan exentos de los filtros. {@code shifts},
+     * {@code campuses} y {@code allowed}: filtros estrictos, igual que en {@code /combinations}.
      */
     public record AlternativesRequestDto(
             String studentId,
             List<String> eligibleCourses,
             List<SlotDto> avoid,
             Map<String, String> selection,
-            List<String> enrolled) {
+            List<String> enrolled,
+            List<String> shifts,
+            List<String> campuses,
+            List<SlotDto> allowed) {
+
+        /** Sin filtros estrictos. */
+        public AlternativesRequestDto(
+                String studentId,
+                List<String> eligibleCourses,
+                List<SlotDto> avoid,
+                Map<String, String> selection,
+                List<String> enrolled) {
+            this(studentId, eligibleCourses, avoid, selection, enrolled, null, null, null);
+        }
     }
 
     public record AlternativesResponse(
@@ -58,7 +72,8 @@ public class AlternativesController {
             boolean selectionValid,
             ConflictsDto conflicts,
             List<AlternativeDto> alternatives,
-            boolean complete) {
+            boolean complete,
+            List<String> coursesWithoutOptions) {
     }
 
     public record ChoiceDto(String course, String section) {
@@ -108,7 +123,8 @@ public class AlternativesController {
                 new StudentId(RequestIdentity.studentId(request.studentId(), verified, limits)),
                 RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits)
                         .stream().map(CourseId::new).toList(),
-                new Preferences(CombinationsController.parseAvoid(request.avoid(), limits)));
+                new Preferences(CombinationsController.parseAvoid(request.avoid(), limits)),
+                CombinationsController.parseFilters(request.shifts(), request.campuses(), request.allowed(), limits));
         Alternatives result = suggest.execute(student, parseSelection(request.selection()),
                 parseEnrolled(request.enrolled()));
         return new AlternativesResponse(
@@ -123,7 +139,8 @@ public class AlternativesController {
                                 .map(c -> new ClashDto(toDto(c.first()), toDto(c.second())))
                                 .toList()),
                 result.alternatives().stream().map(AlternativesController::toDto).toList(),
-                result.complete());
+                result.complete(),
+                result.coursesWithoutOptions().stream().map(CourseId::value).toList());
     }
 
     @ExceptionHandler(InvalidRequestException.class)
@@ -178,13 +195,7 @@ public class AlternativesController {
                                 c.reason().name().toLowerCase()))
                         .toList(),
                 alternative.schedule().sections().stream()
-                        .map(s -> new SectionDto(
-                                s.id().value(),
-                                s.course().value(),
-                                s.slots().stream()
-                                        .map(slot -> new SlotDto(
-                                                slot.day().name().toLowerCase(), slot.start(), slot.end()))
-                                        .toList()))
+                        .map(CombinationsController::toDto)
                         .toList());
     }
 }

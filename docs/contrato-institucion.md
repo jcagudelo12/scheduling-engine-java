@@ -90,6 +90,15 @@ Un **grupo** (`Section`) es la unidad del catálogo:
 | `slots` | Franjas semanales: `day` (`WEEKDAY_MONDAY` … `WEEKDAY_SUNDAY`), `start_minute` y `end_minute` en minutos desde la medianoche, con `0 ≤ inicio < fin ≤ 1440` |
 | `capacity` | Cupo total |
 | `available_seats` | Cupo disponible ahora. Con 0 el grupo no se ofrece a los estudiantes |
+| `shift` | **Opcional.** Jornada del grupo, en texto libre y con los nombres que use la institución (por ejemplo `diurna`, `nocturna`, `sabatina`). Sirve para que el estudiante filtre por jornada; un grupo sin jornada no aparece cuando lo hace. Hasta 64 caracteres, sin caracteres de control |
+| `campus` | **Opcional.** Sede del grupo, en texto libre (por ejemplo `Sede Norte`). Igual que la jornada: sirve para filtrar por sede y, sin ella, el grupo queda fuera de esos filtros. Hasta 64 caracteres |
+
+`shift` y `campus` son campos nuevos (números 6 y 7 de `Section`, marcados `optional`), así que
+una carga sin ellos sigue siendo válida y equivale a «sin jornada ni sede»; los mensajes viejos que ya
+están en el historial se leen igual. El motor no calcula la jornada desde las horas ni conoce una lista
+de nombres: usa lo que envíe la institución, sin distinguir mayúsculas ni espacios en los extremos
+([ADR 0013](adr/0013-filtros-estrictos-del-estudiante.md)). Cambiar la jornada o la sede de un grupo se
+envía como un `section_upserted` del grupo.
 
 ### Créditos y reglas del periodo
 

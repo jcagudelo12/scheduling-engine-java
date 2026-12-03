@@ -20,9 +20,10 @@ notas fechadas o lo reemplaza otro. Términos técnicos: [conceptos-base.md](../
 | [0010](0010-deteccion-de-cambios-en-el-sdk.md) | Detectar los cambios de cupo en el SDK sin cargar la base académica | Propuesto |
 | [0011](0011-repartir-la-demanda-entre-grupos.md) | Evitar que el top 5 envíe a todos los estudiantes a los mismos grupos | Propuesto |
 | [0012](0012-laboratorio-de-pruebas.md) | Construir un laboratorio de pruebas como página web local en Python | Aceptado |
+| [0013](0013-filtros-estrictos-del-estudiante.md) | Aplicar filtros estrictos del estudiante (jornada, sede y franjas) antes de buscar, y devolver 5 combinaciones por defecto | Aceptado |
 
 Los ADR 0008 a 0011 salen del [análisis de calidad](../calidad/README.md) (escenarios E1 a E5).
 
 **"5 mejores" en los títulos** (0006, 0009 y 0011) es el objetivo de producto. Hoy el motor devuelve las
-`SCHED_MAX_COMBINATIONS` mejores, **200 por defecto** (las pruebas de carga usan 5): ver la
+`SCHED_MAX_COMBINATIONS` mejores, **5 por defecto** desde el [ADR 0013](0013-filtros-estrictos-del-estudiante.md): ver la
 [nota de implementación del ADR 0006](0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-de-implementación-2026-11-23).

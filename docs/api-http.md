@@ -6,10 +6,11 @@ La API que usa el portal de matrícula para pedir combinaciones, más las sondas
 en `SCHED_HTTP_PORT` (por defecto `8080`) en las instancias con rol `query` o `all`. En el
 despliegue con Docker se llega a ella a través de Traefik, en `localhost:8080`.
 
-> **Nota.** Hoy el motor devuelve las `SCHED_MAX_COMBINATIONS` mejores combinaciones (200 por
-> defecto) ordenadas por la penalización de `avoid`; el estudiante solo puede pedir esa preferencia.
-> La forma de la solicitud cambiará cuando se agreguen los demás filtros y criterios del estudiante
-> (jornada, sede, días libres, huecos…) y el valor por defecto pase a 5
+> **Nota.** El motor devuelve las `SCHED_MAX_COMBINATIONS` mejores combinaciones (**5 por
+> defecto**) ordenadas por la penalización de `avoid`. El estudiante puede, además, pedir
+> **filtros estrictos** (jornada, sede o franjas en que puede asistir), que descartan grupos antes de
+> buscar ([ADR 0013](adr/0013-filtros-estrictos-del-estudiante.md)). Los demás criterios (días
+> libres, huecos…) todavía no existen
 > ([ADR 0006](adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-de-implementación-2026-11-23)).
 
 ## Autenticación
@@ -68,7 +69,9 @@ Authorization: Bearer <token>
 Content-Type: application/json
 
 {
-  "avoid": [{ "day": "monday", "start_minute": 360, "end_minute": 480 }]
+  "avoid": [{ "day": "monday", "start_minute": 360, "end_minute": 480 }],
+  "shifts": ["diurna"],
+  "campuses": ["Sede Norte"]
 }
 ```
 
@@ -80,9 +83,13 @@ Content-Type: application/json
 | `student_id` | string | solo con `SCHED_AUTH=none` | Identificador del estudiante en la institución. Con token sale de `sub` |
 | `eligible_courses` | string[] | solo con `SCHED_AUTH=none` | Cursos que puede matricular. Los repetidos se ignoran. Con token salen de `courses` |
 | `avoid` | objeto[] | no | Ventanas que el estudiante prefiere evitar. Mismo formato que `slots` de la respuesta: `day` (`monday` … `sunday`, sin distinguir mayúsculas), `start_minute` y `end_minute` (`[inicio, fin)`, con `0 <= start_minute < end_minute <= 1440`). Ausente o vacío = sin preferencias |
+| `shifts` | string[] | no | **Filtro estricto.** Jornadas que el estudiante acepta, por ejemplo `["diurna", "nocturna"]`. Son los textos que la institución puso en cada grupo (campo `shift`); se comparan sin distinguir mayúsculas ni espacios en los extremos. Un grupo sin jornada queda fuera. Ausente o vacío = sin filtro. **No se combina con `allowed`** |
+| `campuses` | string[] | no | **Filtro estricto.** Sedes que acepta, por ejemplo `["Sede Norte"]` (campo `campus` del grupo). Misma comparación que `shifts`; un grupo sin sede queda fuera. Ausente o vacío = sin filtro. Se puede combinar con `shifts` o con `allowed` |
+| `allowed` | objeto[] | no | **Filtro estricto.** Ventanas en que el estudiante **sí puede asistir**, con el mismo formato que `avoid`. Un grupo solo se acepta si **todas** sus clases caen por completo dentro de estas ventanas. Ausente o vacío = sin filtro. **No se combina con `shifts`** |
 
 `avoid` es una **restricción suave**: nunca descarta combinaciones, solo las ordena (ver
-[Orden y penalización](#orden-y-penalización)).
+[Orden y penalización](#orden-y-penalización)). En cambio `shifts`, `campuses` y `allowed` son
+**filtros estrictos**: descartan grupos antes de buscar (ver [Filtros del estudiante](#filtros-del-estudiante)).
 
 ### Respuesta `200`
 
@@ -93,6 +100,7 @@ Content-Type: application/json
   "total_credits": 7,
   "max_credits": 18,
   "complete": true,
+  "courses_without_options": [],
   "schedules": [
     {
       "penalty": 0,
@@ -103,12 +111,16 @@ Content-Type: application/json
           "slots": [
             { "day": "monday", "start_minute": 360, "end_minute": 480 },
             { "day": "wednesday", "start_minute": 360, "end_minute": 480 }
-          ]
+          ],
+          "shift": "diurna",
+          "campus": "Sede Norte"
         },
         {
           "section_id": "FIS101-02",
           "course_id": "FIS101",
-          "slots": [{ "day": "friday", "start_minute": 480, "end_minute": 600 }]
+          "slots": [{ "day": "friday", "start_minute": 480, "end_minute": 600 }],
+          "shift": "diurna",
+          "campus": "Sede Norte"
         }
       ]
     }
@@ -123,10 +135,12 @@ Content-Type: application/json
 | `total_credits` | Suma de créditos de los cursos pedidos (sin contar repetidos). Un curso sin créditos informados por la institución cuenta 0 |
 | `max_credits` | Tope de créditos del periodo. `0` significa que no hay tope |
 | `complete` | `true` si la búsqueda terminó y el resultado es exacto. `false` si venció el [tiempo máximo de búsqueda](#tiempo-máximo-de-búsqueda). Ver abajo |
-| `schedules` | Combinaciones compatibles; como máximo `SCHED_MAX_COMBINATIONS` (por defecto 200) |
+| `courses_without_options` | Cursos pedidos que se quedaron **sin ningún grupo candidato**, ya sea por falta de cupo, porque no existen en el catálogo o porque los filtros los descartaron todos. Lista vacía si todos tienen al menos uno. Mientras no esté vacía, `schedules` llega vacío: sirve para decirle al estudiante cuál filtro lo dejó sin opciones |
+| `schedules` | Combinaciones compatibles; como máximo `SCHED_MAX_COMBINATIONS` (por defecto 5) |
 | `schedules[].penalty` | Penalización de la combinación según `avoid`: número de franjas elegidas que caen en las ventanas a evitar. `0` si no hay `avoid` o no se incumple |
 | `schedules[].sections` | Un grupo por cada curso pedido |
 | `section_id`, `course_id` | Identificadores del grupo y del curso, tal como los envía la institución |
+| `shift`, `campus` | Jornada y sede del grupo, tal como las envió la institución. `null` si no las informó |
 | `slots[].day` | `monday` … `sunday` |
 | `slots[].start_minute`, `end_minute` | Minutos desde la medianoche. La franja es `[inicio, fin)`: 360–480 es de 06:00 a 08:00, y una clase que termina a las 08:00 no se cruza con otra que empieza a las 08:00 |
 
@@ -140,10 +154,34 @@ Reglas del cálculo:
 
 - Solo se consideran grupos con **cupo disponible** (mayor que 0). Si un cambio deja un grupo en
   0, deja de aparecer en la siguiente respuesta.
-- Si algún curso pedido **no tiene grupos con cupo** o no existe en el catálogo, no hay
-  combinación completa posible y `schedules` llega vacío, con código `200`.
+- Si algún curso pedido **no tiene grupos con cupo** o no existe en el catálogo, o los filtros
+  descartaron todos sus grupos, no hay combinación completa posible y `schedules` llega vacío, con
+  código `200`. Esos cursos vienen en `courses_without_options`.
 - Las combinaciones salen **de menor a mayor `penalty`**, con empate por ids de grupo. Ver
   [Orden y penalización](#orden-y-penalización).
+
+### Filtros del estudiante
+
+`shifts`, `campuses` y `allowed` son **filtros estrictos**: a diferencia de `avoid`, descartan
+grupos. Se aplican **antes de buscar**, junto con el cupo, y después la búsqueda arma, como
+siempre, solo combinaciones sin cruces con los grupos que quedaron. Por eso una combinación nunca
+trae un grupo que el estudiante filtró.
+
+- **Jornada y sede las define la institución, por grupo, como texto libre** (por ejemplo
+  `diurna`, `nocturna`, `sabatina`, `Sede Norte`). El motor no las calcula desde las horas ni
+  conoce una lista fija: el cliente debe usar los mismos nombres que la institución
+  ([contrato](contrato-institucion.md#datos)). Un grupo al que la institución no le puso
+  jornada queda fuera cuando el estudiante filtra por jornada; con la sede, igual.
+- **Franjas permitidas (`allowed`).** Un grupo se acepta solo si **cada una** de sus clases
+  queda **entera** dentro de las ventanas permitidas. Las ventanas del mismo día que se tocan o se
+  solapan se unen primero: permitir 06:00–07:00 y 07:00–08:00 acepta una clase de 06:00 a 08:00.
+  Una clase de 07:00 a 09:00 con solo 06:00–08:00 permitido **no** se acepta, aunque se solape.
+- **Jornada y franjas son excluyentes ("una a la vez").** Enviar `shifts` y `allowed` no vacíos a
+  la vez es un `400`. La sede (`campuses`) se combina con cualquiera de las dos.
+- Los filtros se combinan con "y": un grupo debe cumplir todos los que se pidieron. `avoid` sigue
+  funcionando igual (ordena) y se puede usar con cualquier filtro.
+- En [`/alternatives`](#post-alternatives) los grupos que el estudiante ya tiene **inscritos**
+  (`enrolled`) quedan exentos de los filtros.
 
 ### Tiempo máximo de búsqueda
 
@@ -181,7 +219,10 @@ los cursos). Los valores por defecto son los de un pregrado y se cambian con var
 | Límite | Por defecto | Variable | Aplica a |
 |---|---|---|---|
 | Cursos por solicitud | 12 | `SCHED_MAX_COURSES` | `eligible_courses`; también `selection` y `enrolled` de `/alternatives` |
-| Ventanas a evitar | 42 | `SCHED_MAX_AVOID` | `avoid` |
+| Ventanas a evitar o permitir | 42 | `SCHED_MAX_AVOID` | `avoid` y `allowed` |
+| Jornadas por solicitud | 10 | `SCHED_MAX_SHIFTS` | `shifts` |
+| Sedes por solicitud | 20 | `SCHED_MAX_CAMPUSES` | `campuses` |
+| Longitud de una jornada o sede | 64 caracteres | `SCHED_MAX_FILTER_TEXT_LENGTH` | Cada elemento de `shifts` y `campuses` (no vacío y sin caracteres de control) |
 | Longitud de un id | 64 | `SCHED_MAX_ID_LENGTH` | `student_id`, cursos y grupos |
 | Tamaño del cuerpo | 65536 bytes (64 KiB) | `SCHED_MAX_BODY_BYTES` | Cuerpo HTTP completo |
 
@@ -204,6 +245,7 @@ problema.
 | `400` | El cuerpo falta, no es JSON válido, o un campo tiene un tipo incorrecto (por ejemplo `eligible_courses` como texto) | `{ "error": "invalid_request", "message": "..." }` |
 | `400` | Falta `student_id` o `eligible_courses`, o son nulos o vacíos (`se requiere al menos una asignatura`); un id con caracteres no permitidos o demasiado largo; se excede un [límite](#límites-de-la-solicitud) | `{ "error": "invalid_request", "message": "falta student_id" }` |
 | `400` | Una ventana de `avoid` es inválida (día desconocido o ausente, `end_minute` no mayor que `start_minute`, fuera de `0..1440`) | `{ "error": "invalid_request", "message": "avoid[0]: ..." }` |
+| `400` | Un filtro es inválido: ventana de `allowed` mal formada (`allowed[0]: ...`), jornada o sede vacía, demasiado larga o con caracteres de control, demasiados elementos, o `shifts` y `allowed` enviados a la vez | `{ "error": "invalid_request", "message": "shifts y allowed no se pueden usar a la vez: filtre por jornada o por franjas permitidas, no por las dos" }` |
 | `413` | El cuerpo supera `SCHED_MAX_BODY_BYTES`. Se corta sin procesarlo | `{ "error": "payload_too_large", "message": "..." }` |
 | `422` | Los créditos de los cursos pedidos superan el tope del periodo. No se buscó | `{ "error": "credit_limit_exceeded", "total_credits": 21, "max_credits": 18 }` |
 | `503` | El motor aún no recibió ninguna carga completa del catálogo | `el catálogo aún no se ha cargado` (texto) |
@@ -240,6 +282,15 @@ portal debería avisar al estudiante que los cupos podrían no estar actualizado
 # TOKEN: ver docs/inicio-rapido.md (la institución lo firma; en desarrollo lo genera el simulador)
 curl -X POST localhost:8080/combinations -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{}'
+
+# Solo grupos diurnos de la Sede Norte
+curl -X POST localhost:8080/combinations -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"shifts":["diurna"],"campuses":["Sede Norte"]}'
+
+# Solo puedo asistir los lunes de 6:00 a 8:00 y de 18:00 a 20:00
+curl -X POST localhost:8080/combinations -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"allowed":[{"day":"monday","start_minute":360,"end_minute":480},{"day":"monday","start_minute":1080,"end_minute":1200}]}'
 ```
 
 ## `POST /alternatives`
@@ -257,6 +308,7 @@ Content-Type: application/json
 
 {
   "avoid": [{ "day": "monday", "start_minute": 360, "end_minute": 480 }],
+  "allowed": [{ "day": "tuesday", "start_minute": 480, "end_minute": 720 }],
   "selection": { "MAT101": "MAT101-01", "FIS101": "FIS101-02" },
   "enrolled": ["MAT101-01"]
 }
@@ -268,7 +320,8 @@ salen del token; con `SCHED_AUTH=none` el cuerpo trae también `student_id` y `e
 | Campo | Tipo | Obligatorio | Descripción |
 |---|---|---|---|
 | `selection` | objeto | no | Selección actual: `{ "<curso>": "<grupo>" }`. Puede no cubrir todos los cursos. Ausente = sin elecciones |
-| `enrolled` | lista de grupos | no | Grupos de la `selection` que el estudiante **ya tiene inscritos**. Cuentan como con cupo aunque la réplica marque 0 (quizá el último cupo lo tomó él), no generan `no_seats` y pueden conservarse con `distance` 0. Cada uno debe estar en `selection`, o es un `400`. Ausente = ninguno |
+| `shifts`, `campuses`, `allowed` | | no | Los mismos [filtros estrictos](#filtros-del-estudiante) de `/combinations` (`shifts` y `allowed` no se combinan). Solo los grupos que los cumplen son candidatos |
+| `enrolled` | lista de grupos | no | Grupos de la `selection` que el estudiante **ya tiene inscritos**. Cuentan como con cupo aunque la réplica marque 0 (quizá el último cupo lo tomó él), no generan `no_seats`, **quedan exentos de los filtros** (ya están inscritos, aunque no cumplan la jornada, la sede o las franjas) y pueden conservarse con `distance` 0. Cada uno debe estar en `selection`, o es un `400`. Ausente = ninguno |
 
 Un curso **sin elección** se elige libremente: aporta distancia 0 con cualquier grupo y aparece
 en `changes` con razón `not_selected`. Una elección para un curso que no está en
@@ -285,6 +338,7 @@ existe en el catálogo cuenta como sin cupo.
   "max_credits": 18,
   "selection_valid": false,
   "complete": true,
+  "courses_without_options": [],
   "conflicts": {
     "without_seats": [{ "course": "MAT101", "section": "MAT101-01" }],
     "clashes": []
@@ -300,12 +354,16 @@ existe en el catálogo cuenta como sin cupo.
         {
           "section_id": "MAT101-02",
           "course_id": "MAT101",
-          "slots": [{ "day": "tuesday", "start_minute": 480, "end_minute": 600 }]
+          "slots": [{ "day": "tuesday", "start_minute": 480, "end_minute": 600 }],
+          "shift": "diurna",
+          "campus": "Sede Norte"
         },
         {
           "section_id": "FIS101-02",
           "course_id": "FIS101",
-          "slots": [{ "day": "friday", "start_minute": 480, "end_minute": 600 }]
+          "slots": [{ "day": "friday", "start_minute": 480, "end_minute": 600 }],
+          "shift": "diurna",
+          "campus": "Sede Norte"
         }
       ]
     }
@@ -317,7 +375,8 @@ existe en el catálogo cuenta como sin cupo.
 |---|---|
 | `catalog_seq`, `stale`, `total_credits`, `max_credits` | Igual que en `/combinations` |
 | `complete` | `true` si la búsqueda terminó y las alternativas son exactas; `false` si venció el [tiempo máximo de búsqueda](#tiempo-máximo-de-búsqueda): las alternativas son válidas pero pueden no ser las mejores |
-| `selection_valid` | `true` si la selección cubre todos los cursos, todos sus grupos tienen cupo y no se cruzan. Entonces la primera alternativa es la propia selección (`distance` 0) |
+| `courses_without_options` | Igual que en `/combinations`: cursos pedidos sin ningún grupo candidato (cupo o filtros). El grupo inscrito de un curso cuenta como candidato aunque no pase los filtros |
+| `selection_valid` | `true` si la selección cubre todos los cursos, todos sus grupos tienen cupo, cumplen los filtros (salvo los inscritos) y no se cruzan. Entonces la primera alternativa es la propia selección (`distance` 0) |
 | `conflicts.without_seats` | Grupos de la selección sin cupo o inexistentes |
 | `conflicts.clashes` | Pares `{first, second}` de grupos de la selección con cupo que se cruzan entre sí |
 | `alternatives` | Como máximo `SCHED_MAX_ALTERNATIVES` (por defecto 5), en el orden descrito abajo. Vacío si no hay ninguna combinación completa posible |
@@ -333,6 +392,7 @@ Razones (`reason`):
 | `no_seats` | El grupo elegido no tiene cupo o no existe |
 | `clash` | El grupo elegido tiene cupo pero se cruza con otro grupo con cupo de la selección |
 | `not_selected` | El curso no tenía elección (no suma a `distance`) |
+| `filtered` | El grupo elegido tiene cupo pero no cumple los filtros del estudiante (jornada, sede o franjas permitidas) y no está inscrito |
 | `rearranged` | El grupo elegido era válido; cambia para acomodar los cambios de otros cursos |
 
 ### Orden
@@ -346,7 +406,7 @@ penalización 0. La búsqueda es exacta: son las mejores de todas las posibles.
 ### Errores
 
 Los de [`/combinations`](#errores): `400` (cuerpo inválido, campos ausentes, límites excedidos,
-`avoid` inválido, `selection` con un curso no pedido, un grupo de otro curso o un grupo vacío;
+`avoid` o filtros inválidos, `selection` con un curso no pedido, un grupo de otro curso o un grupo vacío;
 cuerpo `{ "error": "invalid_request", "message": "..." }`), `401`, `413`, `422` por créditos, `503` y
 `500`. Los límites de `selection` y `enrolled` son los de [cursos](#límites-de-la-solicitud).
 

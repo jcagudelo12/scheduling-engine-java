@@ -54,8 +54,37 @@
       </div>
     </section>
 
+    <section aria-labelledby="t-filtros">
+      <h2 id="t-filtros">3. Filtros</h2>
+      <p class="muted">Los filtros son estrictos: descartan los grupos que no los cumplen, y solo se muestran combinaciones armadas con los grupos que quedan. Elige uno de estos dos y, si quieres, también la sede.</p>
+      <fieldset class="filters">
+        <legend>Filtrar horario por</legend>
+        <label class="check"><input type="radio" name="modo-filtro" value="none" checked> Sin filtro</label>
+        <label class="check"><input type="radio" name="modo-filtro" value="shift"> Jornada</label>
+        <label class="check"><input type="radio" name="modo-filtro" value="allowed"> Franjas en que puedo asistir</label>
+      </fieldset>
+      <div id="filtro-jornada" class="field" hidden>
+        <label for="jornadas">Jornadas que aceptas</label>
+        <input id="jornadas" type="text" placeholder="diurna, nocturna" autocomplete="off" spellcheck="false" aria-describedby="ayuda-jornadas">
+        <p id="ayuda-jornadas" class="muted">Escríbelas separadas por coma, tal como las nombra la institución. No importan las mayúsculas. Los grupos sin jornada informada quedan fuera.</p>
+      </div>
+      <div id="filtro-permitidas" hidden>
+        <p class="muted" id="ayuda-permitidas">Marca las horas en que sí puedes asistir (de lunes a sábado, de 6:00 a 22:00). Solo se aceptan grupos cuyas clases caen por completo dentro de lo marcado. Mismos controles que la grilla de franjas a evitar.</p>
+        <div class="avoid-wrap"><div id="grilla-permitidas" class="avoid-grid allowed-grid" role="grid" aria-label="Franjas en que puedo asistir" aria-describedby="ayuda-permitidas" aria-multiselectable="true"></div></div>
+        <div class="actions">
+          <button type="button" id="limpiar-permitidas" class="secondary">Quitar todas las franjas</button>
+          <span id="resumen-permitidas" class="muted" role="status"></span>
+        </div>
+      </div>
+      <div class="field">
+        <label for="sedes">Sedes que aceptas (opcional)</label>
+        <input id="sedes" type="text" placeholder="Sede Norte, Sede Centro" autocomplete="off" spellcheck="false" aria-describedby="ayuda-sedes">
+        <p id="ayuda-sedes" class="muted">Separadas por coma, tal como las nombra la institución. Se puede combinar con cualquiera de las opciones de arriba. Los grupos sin sede informada quedan fuera.</p>
+      </div>
+    </section>
+
     <section aria-labelledby="t-evitar">
-      <h2 id="t-evitar">3. Franjas a evitar</h2>
+      <h2 id="t-evitar">4. Franjas a evitar</h2>
       <p class="muted" id="ayuda-grilla">Marca las horas que prefieres no tener clase (de lunes a sábado, de 6:00 a 22:00). Clic o arrastre con el mouse; con teclado, flechas para moverte y espacio o Intro para marcar. Son preferencias: ordenan las opciones, no las descartan.</p>
       <div class="avoid-wrap"><div id="grilla-evitar" class="avoid-grid" role="grid" aria-label="Franjas a evitar" aria-describedby="ayuda-grilla" aria-multiselectable="true"></div></div>
       <div class="actions">
@@ -65,13 +94,13 @@
     </section>
 
     <section aria-labelledby="t-combinaciones">
-      <h2 id="t-combinaciones">4. Combinaciones</h2>
+      <h2 id="t-combinaciones">5. Combinaciones</h2>
       <div class="actions"><button type="button" id="ver-combinaciones">Ver combinaciones</button></div>
       <div id="resultado-combinaciones" aria-live="polite" tabindex="-1"></div>
     </section>
 
     <section id="seccion-seleccion" aria-labelledby="t-seleccion" hidden>
-      <h2 id="t-seleccion" tabindex="-1">5. Mi selección</h2>
+      <h2 id="t-seleccion" tabindex="-1">6. Mi selección</h2>
       <p class="muted">Marca los grupos en los que ya estás inscrito. Si te avisan que un grupo se quedó sin cupo, indícalo para ver alternativas que conserven lo que ya elegiste.</p>
       <ul id="lista-seleccion" class="selection"></ul>
       <div class="actions"><button type="button" id="pedir-alternativas">Pedir alternativas</button></div>
