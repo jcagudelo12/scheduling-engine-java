@@ -31,11 +31,12 @@ el código.
 11. [Prometheus, Micrometer y métricas](#prometheus-micrometer-y-métricas) · [Grafana](#grafana) · [cAdvisor](#cadvisor) · [Logs y ECS](#logs-y-formato-ecs)
 12. [Pruebas](#pruebas-automáticas): [JUnit 5](#junit-5) · [jqwik](#pruebas-basadas-en-propiedades-jqwik) · [Testcontainers](#testcontainers) · [ArchUnit](#archunit) · [JaCoCo](#jacoco-y-la-cobertura)
 13. [Medición de rendimiento](#medición-de-rendimiento): [JMH](#jmh) · [k6](#k6) · [Panel web de k6](#panel-web-de-k6) · [async-profiler y JFR](#async-profiler-y-jfr) · [Python y matplotlib](#python-y-matplotlib)
-14. [GitHub Actions](#github-actions-integración-continua)
-15. [El problema del horario y el solver](#el-problema-del-horario-y-el-solver): [CSP](#csp-problema-de-satisfacción-de-restricciones) · [Backtracking](#backtracking) · [Forward checking](#forward-checking) · [MRV](#mrv) · [Ramificación y poda](#ramificación-y-poda)
-16. [Estadística del simulador, a nivel intuitivo](#estadística-del-simulador-a-nivel-intuitivo)
-17. [Convenciones](#convenciones-del-repositorio): [Mermaid](#mermaid) · [Conventional Commits](#conventional-commits) · [ADR](#adr-decisiones-de-arquitectura)
-18. [Piezas del SDK propuesto](#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc)
+14. [Streamlit y el laboratorio de pruebas](#streamlit-y-el-laboratorio-de-pruebas) · [Socket de Docker](#socket-de-docker)
+15. [GitHub Actions](#github-actions-integración-continua)
+16. [El problema del horario y el solver](#el-problema-del-horario-y-el-solver): [CSP](#csp-problema-de-satisfacción-de-restricciones) · [Backtracking](#backtracking) · [Forward checking](#forward-checking) · [MRV](#mrv) · [Ramificación y poda](#ramificación-y-poda)
+17. [Estadística del simulador, a nivel intuitivo](#estadística-del-simulador-a-nivel-intuitivo)
+18. [Convenciones](#convenciones-del-repositorio): [Mermaid](#mermaid) · [Conventional Commits](#conventional-commits) · [ADR](#adr-decisiones-de-arquitectura)
+19. [Piezas del SDK propuesto](#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc)
 
 ---
 
@@ -931,6 +932,46 @@ firmar tokens de carga. No es parte del motor: es solo para `bench/`.
 **Cómo verlo.** `python3 -m venv bench/.venv && bench/.venv/bin/pip install -r bench/requirements.txt`.
 
 **Para aprender más.** [matplotlib.org](https://matplotlib.org/stable/users/index.html).
+
+---
+
+## Streamlit y el laboratorio de pruebas
+
+**Qué es.** **Streamlit** es una librería de Python para hacer páginas web **escribiendo solo Python**: una línea
+como `st.slider("Semestres", 1, 14)` dibuja un deslizador en el navegador, y cada vez que el usuario toca algo,
+Streamlit **vuelve a ejecutar el script de arriba abajo** con los valores nuevos. No hay HTML, CSS ni JavaScript que
+escribir. Es el equivalente a una hoja de cálculo con botones: ideal para herramientas internas, pero no para una
+aplicación pública.
+
+**Para qué lo usamos.** Para el **laboratorio de pruebas** (`lab/`): una página local donde se configura un
+escenario (por ejemplo, estudiantes por semestre), se lanza la prueba de carga y se ve en vivo. Elegimos Streamlit
+frente a escribir la página a mano (FastAPI + HTML) porque entrega formularios, tablas editables y gráficas en pocas
+líneas de Python que cualquier compañero puede leer; el razonamiento completo está en el
+[ADR 0012](adr/0012-laboratorio-de-pruebas.md).
+
+**Dónde aparece.** `lab/app.py` (la página), `lab/runner.py` (lanza y detiene `bench/run-pico.sh`), versión fijada en
+`lab/requirements.txt`. Corre dentro de un contenedor (`lab/Dockerfile`), así que solo hace falta Docker.
+
+**Cómo verlo.** `lab/start.sh` y abrir <http://127.0.0.1:8090>. Guía paso a paso en [lab/README.md](../lab/README.md).
+
+**Para aprender más.** [docs.streamlit.io](https://docs.streamlit.io/).
+
+### Socket de Docker
+
+**Qué es.** Cuando usted escribe `docker run ...`, el programa `docker` (el *cliente*) no ejecuta nada: le manda la
+orden por un **archivo especial**, `/var/run/docker.sock` (el **socket**), a un programa que corre siempre en segundo
+plano, el *demonio* de Docker, que es quien de verdad crea los contenedores. Quien puede escribir en ese archivo puede
+dar órdenes al demonio, y el demonio corre como `root`.
+
+**Por qué importa para la seguridad.** Darle el socket a un contenedor es darle **control total de la máquina**: desde
+dentro puede pedir "crea un contenedor que monte todo mi disco" y leer o cambiar cualquier archivo. Por eso el
+laboratorio **solo escucha en `127.0.0.1`**, es **solo para desarrollo** y **nunca se despliega** en un servidor.
+
+**Para qué lo usamos.** El laboratorio es un contenedor que **lanza otros contenedores** (el motor, NATS, Grafana, k6):
+no puede hacerlo sin hablar con el demonio de su máquina, así que se le monta el socket
+(`lab/docker-compose.yml`). Detalle de la decisión: [ADR 0012, Seguridad](adr/0012-laboratorio-de-pruebas.md#seguridad).
+
+**Para aprender más.** [Docker: protect the daemon socket](https://docs.docker.com/engine/security/protect-access/).
 
 ---
 
