@@ -52,7 +52,7 @@ docker compose -f deploy/docker-compose.yml run --rm simulator seats 2 MAT101-01
 | `simulate` | Carga el escenario en un historial en memoria y calcula las combinaciones de cada estudiante. **Usa siempre `BacktrackingSolver`** (la línea base), no el `forward-checking` que usa el motor por defecto ([`Simulation.java`](../simulation/src/main/java/sched/simulation/Simulation.java)): sirve para ver el resultado, no para medir el rendimiento del motor real. Sin tiempo máximo ni `avoid` | Tabla con combinaciones y tiempo por estudiante |
 | `load` | Envía los grupos del escenario con `LoadCatalog`. Si no se indica `seq`, usa `catalog_seq` del escenario | `catálogo cargado: seq=1 grupos=7` |
 | `seats` | Envía un `seats_changed` con `SyncChanges` y cierra la conexión | `respuesta del motor: ack seq=2` (o `resync_required` / `rejected`) |
-| `demo-catalog` | `--out <escenario.json> [--seed n]`: exporta una oferta sintética estilo ITM (la del [experimento](#oferta-sintética-estilo-itm)) en el formato de escenario, con créditos y `max_credits`, para cargarla con `load` y probar el [cliente web](inicio-rapido.md#cliente-de-demostración) | Resumen y un estudiante de ejemplo con sus asignaturas |
+| `demo-catalog` | `--out <escenario.json> [--seed n]`: exporta una oferta sintética estilo ITM (la del [experimento](#oferta-sintética-estilo-itm)) en el formato de escenario, con créditos y `max_credits`. Cada grupo lleva una jornada ("mañana" si empieza antes de las 12:00, "tarde" antes de las 18:00, "noche" después) y una sede ("Sede Norte" o "Sede Centro", repartida por el id del grupo); **son datos inventados** solo para probar los filtros. Se carga con `load` para probar el [cliente web](inicio-rapido.md#cliente-de-demostración) | Resumen y un estudiante de ejemplo con sus asignaturas |
 | `seat-storm` | Abre una conexión de cambios y vacía (`available = 0`) los grupos del archivo `--sections` (uno por línea), a `--rate` grupos por segundo durante `--duration` segundos; el evento `i` sale en `inicio + i / rate` y los `seq` empiezan en `--seq` (2 por defecto). `--start-at` fija el inicio en milisegundos desde 1970 para alinearlo con otro proceso (k6). Acepta las opciones de [TLS](#tls-con-autenticación-mutua) | `seat-storm: enviados=… acks=… sin_ack=… retraso_max_ms=… ack_p50_ms=… ack_p99_ms=…` (el retraso de confirmación del motor) |
 | `analyze` | `--results <csv>` es el `results.csv` de `experiment`; `--out` (por defecto, la carpeta del CSV); `--alpha` (0,05) es el nivel de significancia; `--mu0` (0,20) es la reducción del tiempo que se quiere superar; `--seed` fija el bootstrap. Termina con código 3 si Rtraslape en B no es 0 en todos los perfiles | Resumen en consola y `analysis.md` + `analysis.json` |
 | `keygen` | Genera un par de llaves Ed25519 para firmar tokens de prueba | `<kid>.key` (privada) y `<kid>.pem` (pública) |
@@ -155,6 +155,8 @@ de aparecer y, tras el hueco, las respuestas llegan con `stale: true`.
       "course": "MAT101",
       "capacity": 35,
       "available": 10,
+      "shift": "diurna",
+      "campus": "Sede Norte",
       "slots": [
         { "day": "monday", "start": "06:00", "end": "08:00" },
         { "day": "wednesday", "start": "06:00", "end": "08:00" }
@@ -166,7 +168,7 @@ de aparecer y, tras el hueco, las respuestas llegan con `stale: true`.
 
 | Campo | Obligatorio | Por defecto | Descripción |
 |---|---|---|---|
-| `max_results` | no | `200` | Máximo de combinaciones por estudiante (solo `simulate`) |
+| `max_results` | no | `200` | Máximo de combinaciones por estudiante (solo `simulate`). Es un ajuste del simulador, distinto de `SCHED_MAX_COMBINATIONS` del motor (5 por defecto) |
 | `catalog_seq` | no | `0` | `seq` de la carga completa (lo usa `load` si no se pasa otro) |
 | `max_credits` | no | `0` (sin tope) | Tope de créditos del periodo. Si los cursos de un estudiante lo superan, `simulate` termina con error (el motor real responde `422`) |
 | `courses[].id`, `courses[].credits` | no | sin cursos: 0 créditos | Créditos de cada curso. Un curso sin entrada cuenta 0 |
@@ -176,6 +178,7 @@ de aparecer y, tras el hueco, las respuestas llegan con `stale: true`.
 | `sections[].course` | sí | | Curso del grupo |
 | `sections[].capacity` | sí | | Cupo total |
 | `sections[].available` | no | igual a `capacity` | Cupo disponible. Con `0` el grupo no se ofrece |
+| `sections[].shift`, `sections[].campus` | no | sin jornada ni sede | Jornada y sede del grupo, en texto libre. Los usan los filtros del estudiante (`shifts`, `campuses`) |
 | `sections[].slots[].day` | sí | | `monday` … `sunday`, en minúsculas |
 | `sections[].slots[].start`, `end` | sí | | Hora `HH:MM` en formato 24 h; `start` debe ser menor que `end` |
 

@@ -1081,7 +1081,9 @@ resto 0. Costos: MAT-A = 1, FIS-A = 1, los demás 0. La combinación (B, B, C) c
 cuatro cuestan 1. Si ya se encontró (B, B, C) con costo 0 y solo se pide la mejor, al probar MAT-A (que
 ya cuesta 1) la cota es 1 + 0 + 0 = 1, que no mejora el 0 que ya se tiene: **se poda toda esa rama**.
 
-**Para qué lo usamos.** Es lo que usa el motor cuando el estudiante envía preferencias (`avoid`): devuelve
+**Para qué lo usamos.** Es lo que usa el motor cuando el estudiante envía preferencias (`avoid`; ojo: los
+filtros estrictos como la jornada, la sede o las franjas permitidas **no** son preferencias, descartan
+grupos antes de buscar, ver el [ADR 0013](adr/0013-filtros-estrictos-del-estudiante.md)): devuelve
 las `SCHED_MAX_COMBINATIONS` combinaciones de menor **penalización** (franjas elegidas que caen en lo que
 quería evitar). En las **alternativas**, el costo es primero cuántos grupos cambian y luego la
 penalización. Si la búsqueda tarda más que `SCHED_SEARCH_TIMEOUT_MS`, se corta y se responde con lo

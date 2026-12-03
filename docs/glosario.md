@@ -28,8 +28,13 @@ el contrato cuando es distinto. Las tecnologías se explican desde cero, con eje
 | **Cruce** (`overlaps`) | Dos franjas del mismo día que se superponen. Una combinación válida no tiene cruces |
 | **Combinación** (`Schedule`) | Un grupo por cada curso pedido, sin cruces entre ellos y con cupo. Es lo que devuelve `POST /combinations` |
 | **Selección** (`selection`) | En `POST /alternatives`: lo que el estudiante tiene elegido hoy, `{ "<curso>": "<grupo>" }`. Puede no cubrir todos los cursos. Es el punto de partida para buscar alternativas que cambien lo mínimo |
-| **Inscritos** (`enrolled`) | En `POST /alternatives`: los grupos de la `selection` que el estudiante **ya matriculó**. Cuentan como con cupo aunque la réplica marque 0 (quizá el último cupo lo tomó él mismo), no generan `no_seats` y pueden conservarse sin costo |
-| **Restricción suave** (`Preferences`, `avoid`) | Preferencia del estudiante que no descarta combinaciones, solo las ordena. Hoy: ventanas de horario a evitar |
+| **Inscritos** (`enrolled`) | En `POST /alternatives`: los grupos de la `selection` que el estudiante **ya matriculó**. Cuentan como con cupo aunque la réplica marque 0 (quizá el último cupo lo tomó él mismo), quedan exentos de los filtros estrictos, no generan `no_seats` y pueden conservarse sin costo |
+| **Restricción suave** (`Preferences`, `avoid`) | Preferencia del estudiante que no descarta combinaciones, solo las ordena. Hoy: ventanas de horario a evitar. Los filtros estrictos son lo opuesto |
+| **Filtro estricto** (`StudentFilters`) | Condición del estudiante que **sí descarta** grupos antes de buscar: jornada, sede o franjas permitidas. No ordena: un grupo que no la cumple no aparece en ninguna combinación. Lo contrario de una restricción suave ([ADR 0013](adr/0013-filtros-estrictos-del-estudiante.md)) |
+| **Jornada** (`shift`) | Turno de un grupo (diurna, nocturna, sabatina…). Lo informa la institución por grupo, como texto libre; el motor no la calcula desde las horas. El estudiante filtra con `shifts`. Un grupo sin jornada queda fuera de ese filtro |
+| **Sede** (`campus`) | Lugar donde se dicta un grupo (por ejemplo "Sede Norte"). Opcional, texto libre que informa la institución. El estudiante filtra con `campuses`; se puede combinar con la jornada o con las franjas |
+| **Franja permitida** (`allowed`) | Ventana de tiempo en que el estudiante **sí puede asistir**. Un grupo solo se acepta si todas sus clases caben por completo en las ventanas permitidas (las ventanas contiguas se unen). No se combina con la jornada: una a la vez |
+| **Cursos sin opciones** (`courses_without_options`) | Campo de la respuesta con los cursos pedidos que se quedaron sin ningún grupo candidato (por cupo o porque los filtros los descartaron todos) |
 | **Evitar** (`avoid`) | Campo de la solicitud con las ventanas de tiempo (día, minuto de inicio y fin) que el estudiante prefiere no tener ocupadas. Una combinación que cae en ellas no se descarta: solo cuesta más |
 | **Penalización** (`penalty`) | Costo de una combinación según las preferencias: número de franjas elegidas que se solapan con alguna ventana de `avoid`. Se devuelve primero la de menor penalización |
 | **Distancia** (`distance`) | De una alternativa `a` a la selección original `s`: d(a, s) = \|{ i : aᵢ ≠ sᵢ }\|, el número de cursos con elección cuyo grupo cambió. Un curso sin elección no suma |
@@ -50,7 +55,7 @@ el contrato cuando es distinto. Las tecnologías se explican desde cero, con eje
 | **Ramificación y poda** | Buscar las *k* mejores combinaciones por costo descartando ramas cuya cota ya no puede mejorar a la k-ésima ([conceptos](conceptos-base.md#ramificación-y-poda), [ADR 0006](adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md)) |
 | **Costo** (`SectionCost`) | Número no negativo que el solver suma por cada grupo elegido; permite ordenar. La penalización de `avoid` y la distancia de las alternativas se codifican como costo |
 | **Tiempo máximo de búsqueda** (`SCHED_SEARCH_TIMEOUT_MS`) | Plazo de cada búsqueda (150 ms por defecto). Al vencer se responde con lo encontrado y `complete: false` |
-| **Combinaciones máximas** (`SCHED_MAX_COMBINATIONS`) | Cuántas combinaciones devuelve como máximo `POST /combinations`: 200 por defecto. Las pruebas de carga lo fijan en 5 (lo que vería un estudiante) |
+| **Combinaciones máximas** (`SCHED_MAX_COMBINATIONS`) | Cuántas combinaciones devuelve como máximo `POST /combinations`: 5 por defecto (lo que vería un estudiante) |
 | **Alternativas máximas** (`SCHED_MAX_ALTERNATIVES`) | Cuántas alternativas devuelve `POST /alternatives`: 5 por defecto |
 
 ## Operación

@@ -128,7 +128,7 @@ interface EstadoLocal {
 | Está en `actual` y no en `anterior` | `section_upserted` |
 | Está en `anterior` y no en `actual` | `section_removed` |
 | Solo cambió el cupo disponible | `seats_changed` |
-| Cambió el horario, el curso o el cupo total | `section_upserted` |
+| Cambió el horario, el curso, el cupo total, la jornada o la sede | `section_upserted` |
 | Igual | nada |
 
 Es lógica pura y sin dependencias: la parte más fácil de probar y la más importante de tener
@@ -192,12 +192,14 @@ fuente:
   usuario: lector_motor             # usuario de solo lectura
   clave: ${SDK_DB_PASSWORD}
   intervalo: 3s
-  # La consulta debe devolver una fila por franja con estas columnas exactas.
+  # La consulta debe devolver una fila por franja con estas columnas exactas (`shift` y `campus` son opcionales).
   grupos: |
     SELECT g.codigo        AS section_id,
            g.curso         AS course_id,
            g.cupo_total    AS capacity,
            g.cupo_libre    AS available_seats,
+           g.jornada       AS shift,          -- opcional: "diurna", "nocturna"…
+           g.sede          AS campus,         -- opcional: "Sede Norte"…
            h.dia           AS day,            -- 1 = lunes … 7 = domingo
            h.hora_inicio   AS start_time,     -- HH:MM
            h.hora_fin      AS end_time
