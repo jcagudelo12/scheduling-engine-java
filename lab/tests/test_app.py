@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import json
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -40,6 +42,33 @@ def test_generate_button_creates_a_scenario(sandbox):
     assert not app.exception
     assert any("generado" in s.value for s in app.success)
     assert len(list((paths.SCENARIOS).iterdir())) == 1
+
+
+def test_real_plans_checkbox_generates_with_real_courses(sandbox):
+    app = AppTest.from_file(APP, default_timeout=120).run()
+    checkbox = app.checkbox(key="real_plans")
+    assert "materias y créditos reales del ITM" in checkbox.label and not checkbox.value
+    app.number_input[0].set_value(2)      # programas
+    app.number_input[1].set_value(2)      # semestres
+    checkbox.check()
+    app = app.run()
+    assert not app.exception
+    next(b for b in app.button if b.label == "Generar escenario").click()
+    app = app.run()
+    assert not app.exception
+    assert any("generado" in s.value for s in app.success)
+    folder = next(paths.SCENARIOS.iterdir())
+    assert json.loads((folder / "lab.json").read_text())["config"]["real_plans"] is True
+    assert any("Materias y créditos reales del ITM" in i.value for i in app.info)
+
+
+def test_real_plans_too_many_programs_shows_an_error(sandbox):
+    app = AppTest.from_file(APP, default_timeout=120).run()
+    app.checkbox(key="real_plans").check()
+    app.number_input[0].set_value(60)
+    app = app.run()
+    assert any("programas distintos" in e.value for e in app.error)
+    assert next(b for b in app.button if b.label == "Generar escenario").disabled
 
 
 # --------------------------------------------------------------------------------------------- pestaña Experimento

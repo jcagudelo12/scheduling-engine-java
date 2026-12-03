@@ -34,6 +34,8 @@ x-engine: &engine
     JAVA_TOOL_OPTIONS: ${ENGINE_JAVA_OPTS:-}
   labels: &engine-labels
     traefik.enable: "true"
+    # Etiqueta propia de esta pila: el Traefik de aquí solo mira los contenedores que la llevan (ver lb).
+    sched.stack: bench-pico
     traefik.http.routers.engine.rule: PathPrefix(`/`)
     traefik.http.routers.engine.entrypoints: web
     traefik.http.services.engine.loadbalancer.server.port: "8080"
@@ -81,6 +83,9 @@ services:
     command:
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
+      # Solo los motores de ESTA pila. Traefik ve todos los contenedores del equipo; sin este filtro, si la demo
+      # (deploy/) está encendida, las dos pilas declaran el router "engine", Traefik lo descarta por duplicado y responde 404.
+      - "--providers.docker.constraints=Label(`sched.stack`,`bench-pico`)"
       - --entrypoints.web.address=:80
       - --api=false
       - --global.sendanonymoususage=false

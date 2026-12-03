@@ -137,3 +137,180 @@ def test_cli_rejects_inconsistent_total(tmp_path):
          "--semesters", "2", "--semester-students", "1:50,2:50", "1000", "999"],
         capture_output=True, text=True)
     assert result.returncode == 2 and "no coincide" in result.stderr
+
+
+# ---------------------------------------------------------------------------------------------
+# Materias reales del ITM (`--plans`)
+# ---------------------------------------------------------------------------------------------
+
+import re  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+REAL_PLANS = Path(gen.__file__).parent / "itm" / "planes.json"
+
+
+def subject(name, credits):
+    return {"nombre": name, "nombre_normalizado": name.lower(), "creditos": credits,
+            "horas_presenciales": 3, "horas_independientes": 6}
+
+
+def program(slug, levels, valid=True, shares=None):
+    p = {"slug": slug, "nombre": slug, "validado": valid,
+         "niveles": [{"nivel": i + 1, "materias": ms} for i, ms in enumerate(levels)]}
+    if shares:
+        p["comparte_malla_con"] = shares
+    return p
+
+
+def fixture(tmp_path):
+    """3 programas utiles (a, b, ing), 1 duplicado de malla (tec), 1 no validado (bad)."""
+    math, phys = subject("Matematicas Basicas p", 3), subject("Fisica", 4)
+    plans = {"generado": "2026-01-01", "programas": [
+        program("a", [[math, subject("Electiva I", 2), subject("Sin creditos", 0)],
+                      [subject("Calculo", 3), subject("Ingles II", 2)]]),
+        program("b", [[subject("Matematicas Basicas", 3), phys], [subject("Calculo", 4), subject("Electiva I", 2)]]),
+        program("bad", [[math]], valid=False),
+        program("ing", [[phys, subject("Algebra", 3)], [subject("Ingles II", 2)]], shares=["tec"]),
+        program("tec", [[phys, subject("Algebra", 3)], [subject("Ingles II", 2)]], shares=["ing"]),
+    ]}
+    path = tmp_path / "planes.json"
+    path.write_text(json.dumps(plans))
+    return path
+
+
+def plans_run(tmp_path, plans, name="out", students_n=300, **extra):
+    out = tmp_path / name
+    summary = gen.itm(students_n, **{**SMALL, "programs": None, "semesters": None, **extra}, out=out, plans=plans)
+    return out, summary
+
+
+def load_scenario(out):
+    return json.loads((out / "scenario.json").read_text())
+
+
+def test_plans_catalog_dedups_and_shares(tmp_path):
+    cat = gen.real_catalog(fixture(tmp_path), None, None)
+    assert cat["program_slugs"] == ["a", "b", "ing"]                  # sin «bad» (no validado) ni «tec» (misma malla que ing)
+    assert cat["semesters"] == 2 and cat["programs"] == 3
+    ids = {}
+    for (p, level), course_ids in cat["plan"].items():
+        for cid in course_ids:
+            ids.setdefault(cid, set()).add(p)
+    assert all(re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", c) for c in cat["courses"])
+    # «Matematicas Basicas p» (a) y «Matematicas Basicas» (b) son la misma asignatura; Fisica la comparten b e ing
+    assert len(cat["plan"][(0, 1)]) == 2 and cat["plan"][(0, 1)][0] == cat["plan"][(1, 1)][0]
+    assert cat["plan"][(1, 1)][1] == cat["plan"][(2, 1)][0]
+    # Calculo: 3 créditos en a y 4 en b → asignaturas distintas; las electivas no se comparten; Ingles II sí
+    assert cat["plan"][(0, 2)][0] != cat["plan"][(1, 2)][0]
+    assert cat["credit_conflicts"] == 1
+    assert cat["plan"][(0, 1)][1] != cat["plan"][(1, 2)][1]
+    assert cat["plan"][(0, 2)][1] == cat["plan"][(2, 2)][0]
+    assert cat["max_level_credits"] == 7                              # b nivel 1: 3 + 4
+    assert cat["shared"] + cat["specific"] == len(cat["courses"])
+
+
+def test_plans_output_is_deterministic_valid_and_within_credits(tmp_path):
+    plans = fixture(tmp_path)
+    a, summary = plans_run(tmp_path, plans, "a")
+    b, _ = plans_run(tmp_path, plans, "b")
+    assert [sha(a / n) for n in FILES] == [sha(b / n) for n in FILES]
+    scenario = load_scenario(a)
+    credits = {c["id"]: c["credits"] for c in scenario["courses"] if not c["id"].startswith("W")}
+    assert len(credits) == len({c["id"] for c in scenario["courses"]}) - 7
+    sec_ids = [s["id"] for s in scenario["sections"]]
+    assert len(sec_ids) == len(set(sec_ids)) and all(re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", i) for i in sec_ids)
+    for name in ("students.json", "alternatives.json", "worst.json", "worst-hot.json"):
+        for st in json.loads((a / name).read_text()):
+            courses = st["eligible_courses"]
+            assert courses and len(set(courses)) == len(courses)
+            known = {c["id"]: c["credits"] for c in scenario["courses"]}
+            assert set(courses) <= set(known)
+            assert sum(known[c] for c in courses) <= scenario["max_credits"]
+    assert summary["over_credit_cap"] == 0
+    assert summary["real_plans"]["validated"] == 4 and summary["real_plans"]["total"] == 5
+
+
+def test_plans_max_credits_is_raised_to_what_the_requests_need(tmp_path):
+    plans = fixture(tmp_path)
+    _, summary = plans_run(tmp_path, plans, "a", max_credits=1)
+    assert summary["real_plans"]["max_level_credits"] == 7
+    assert summary["real_plans"]["max_credits"] == 21                 # el peor caso sintético (7 x 3 créditos) lo exige
+    _, summary = plans_run(tmp_path, plans, "b", max_credits=40)
+    assert summary["real_plans"]["max_credits"] == 40                 # uno mayor se respeta
+
+
+def test_plans_shared_demand_scales_groups(tmp_path):
+    plans = fixture(tmp_path)
+    out, _ = plans_run(tmp_path, plans, "a", students_n=6000, semester_counts={1: 6000})
+    scenario = load_scenario(out)
+    per_course = Counter(s["course"] for s in scenario["sections"])
+    students = [c for st in json.loads((out / "students.json").read_text()) if st["student_id"].startswith("est")
+                for c in st["eligible_courses"]]
+    total = Counter(students)
+    biggest = max(total, key=total.get)
+    assert per_course[biggest] >= min(gen.MAX_REAL_GROUPS, round(total[biggest] / 38)) - 2   # crece con la demanda
+    assert max(per_course.values()) > 6
+
+
+def test_plans_programs_and_semesters_options(tmp_path):
+    plans = fixture(tmp_path)
+    cat = gen.real_catalog(plans, 2, 1)
+    assert cat["program_slugs"] == ["a", "b"] and cat["semesters"] == 1
+    assert all(level == 1 for _, level in cat["plan"])
+    out, summary = plans_run(tmp_path, plans, "a", programs=2, semesters=1, semester_counts={1: 50})
+    assert summary["programs"] == 2 and summary["students_per_semester"] == {1: 50}
+
+
+@pytest.mark.parametrize("kwargs", [
+    dict(programs=4),                       # solo hay 3 distintos y validados
+    dict(semesters=3),                      # ningún programa tiene 3 niveles
+    dict(semester_counts={3: 10}),
+])
+def test_plans_invalid_combinations_are_rejected(tmp_path, kwargs):
+    with pytest.raises(ValueError):
+        plans_run(tmp_path, fixture(tmp_path), "a", **kwargs)
+
+
+def test_plans_students_only_in_levels_that_exist(tmp_path):
+    plans = fixture(tmp_path)
+    out, summary = plans_run(tmp_path, plans, "a", semester_counts={1: 40, 2: 40})
+    assert summary["students_per_semester"] == {1: 40, 2: 40}
+
+
+def test_plans_cli(tmp_path):
+    plans = fixture(tmp_path)
+    run = lambda *args: subprocess.run([sys.executable, gen.__file__, "--profile", "itm", "--out-dir", str(tmp_path / "o"),
+                                        *args], capture_output=True, text=True)
+    ok = run("--plans", str(plans), "100")
+    assert ok.returncode == 0 and "3 programas" in ok.stdout
+    bad = run("--plans", str(plans), "--programs", "9", "100")
+    assert bad.returncode == 2 and "solo hay 3" in bad.stderr
+    uniform = subprocess.run([sys.executable, gen.__file__, "--plans", str(plans), "--out-dir", str(tmp_path / "u")],
+                             capture_output=True, text=True)
+    assert uniform.returncode == 2 and "--profile itm" in uniform.stderr
+
+
+def test_plans_default_flags_do_not_change_the_default_output(tmp_path):
+    """Sin --plans el CLI (con los nuevos valores por defecto None) genera lo mismo que antes."""
+    subprocess.run([sys.executable, gen.__file__, "--profile", "itm", "--out-dir", str(tmp_path)], check=True,
+                   capture_output=True)
+    assert {name: sha(tmp_path / name) for name in FILES} == DEFAULT_SHA256
+
+
+def test_real_itm_plans(tmp_path):
+    info = gen.plans_info(REAL_PLANS)
+    assert info["validated"] == 36 and info["total"] == 37 and info["duplicates_skipped"] == 5
+    out, summary = plans_run(tmp_path, REAL_PLANS, "a", students_n=3000)
+    again, _ = plans_run(tmp_path, REAL_PLANS, "b", students_n=3000)
+    assert [sha(out / n) for n in FILES] == [sha(again / n) for n in FILES]
+    assert summary["programs"] == info["programs_available"] == 31
+    assert summary["over_credit_cap"] == 0
+    assert summary["real_plans"]["shared_courses"] > 100 and summary["real_plans"]["credit_conflicts"] > 0
+    scenario = load_scenario(out)
+    assert set(scenario) == {"catalog_seq", "max_credits", "courses", "students", "sections"}
+    ids = [c["id"] for c in scenario["courses"]]
+    assert len(ids) == len(set(ids)) and all(re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", i) for i in ids)
+    known = {c["id"]: c["credits"] for c in scenario["courses"]}
+    for st in json.loads((out / "students.json").read_text()):
+        assert set(st["eligible_courses"]) <= set(known)
+        assert sum(known[c] for c in st["eligible_courses"]) <= scenario["max_credits"]

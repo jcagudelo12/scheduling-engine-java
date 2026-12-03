@@ -1,2 +1,4 @@
 matplotlib>=3.9
 cryptography>=43
+pdfplumber==0.11.11
+requests>=2.32

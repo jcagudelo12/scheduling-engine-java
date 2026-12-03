@@ -30,11 +30,20 @@ byte a byte la de siempre (las cifras publicadas dependen de ella; lo comprueba 
 - `--semester-weights "1:10,2:9,..."`: pesos relativos por semestre; el total sale de `estudiantes`.
 - `--capacities "30,35,40,45"` (cupo posible de cada grupo) y `--full-share 0.10` (fracción de grupos llenos al inicio).
 - `--out-dir DIR`: dónde escribir los archivos (por defecto, la carpeta bench/).
+
+Materias reales (opcional, solo con `--profile itm`): `--plans bench/itm/planes.json` reemplaza las asignaturas
+inventadas por las **materias y créditos reales** de los planes de estudio del ITM (los produce bench/itm/import_planes.py).
+Los grupos, horarios, cupos y estudiantes siguen siendo sintéticos. Con `--plans`, `--programs` elige los primeros N
+programas validados (por defecto, todos) y `--semesters` limita los niveles (por defecto, el mayor que haya). Ver
+bench/README.md. Sin `--plans` la salida es byte a byte la de siempre.
 """
 
 import argparse
+import hashlib
 import json
 import random
+import re
+import unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -187,13 +196,164 @@ def semester_plan(students_n, semesters, counts=None, weights=None):
     return plan
 
 
+# ---------------------------------------------------------------------------------------------
+# Materias reales del ITM (opcional: `--plans`). Nada de esto se usa sin esa opción.
+# ---------------------------------------------------------------------------------------------
+
+DEFAULT_PLANS = Path(__file__).parent / "itm" / "planes.json"
+# Casillas genéricas que cada programa tiene por su cuenta (no se comparten entre programas ni entre niveles).
+PLACEHOLDER = re.compile(r"electiv|optativ|trabajo de grado|practica|seminario de investigacion")
+KEEP_LETTERS = {"i", "v"}           # números romanos; las demás letras sueltas al final son marcas del PDF
+MAX_REAL_GROUPS = 100               # tope de grupos por asignatura compartida (en el perfil sintético es 6, o 8 las más pedidas)
+
+
+def canonical_name(normalized):
+    """Quita las marcas que el PDF pega al nombre (`matematicas basicas p`, `ingles i enx12`, `electiva i codigo creditos`)
+    para que la misma materia de dos programas coincida."""
+    tokens = normalized.split()
+    while tokens and tokens[0].isdigit():
+        tokens.pop(0)
+    while len(tokens) > 1 and (any(ch.isdigit() for ch in tokens[-1]) or tokens[-1] in {"codigo", "creditos", "prerrequisito"}
+                               or (len(tokens[-1]) == 1 and tokens[-1] not in KEEP_LETTERS)):
+        tokens.pop()
+    return " ".join(tokens)
+
+
+def ascii_slug(text, limit):
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:limit].strip("-") or "x"
+
+
+def read_plans(path):
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if "programas" not in data:
+        raise ValueError(f"{path}: no parece un planes.json (falta «programas»)")
+    return data
+
+
+def plan_programs(data):
+    """Programas validados, sin repetir los que comparten malla (se queda la ingeniería; el resto de la familia se omite),
+    en orden alfabético de slug."""
+    valid = {p["slug"]: p for p in data["programas"] if p.get("validado")}
+    skipped, kept = set(), []
+    for slug in sorted(valid):
+        if slug in skipped:
+            continue
+        family = sorted({slug, *[o for o in valid[slug].get("comparte_malla_con", []) if o in valid]},
+                        key=lambda x: (not x.startswith("ingenieria"), x))
+        keeper = family[0]
+        skipped.update(family)
+        kept.append(keeper)
+    return [valid[slug] for slug in sorted(kept)]
+
+
+def plans_info(path=DEFAULT_PLANS):
+    """Datos para validar y mostrar: programas disponibles, mayor número de niveles, fecha y conteo de validados."""
+    data = read_plans(path)
+    programs = plan_programs(data)
+    return {"programs_available": len(programs), "max_levels": max(len(p["niveles"]) for p in programs),
+            "generated": data.get("generado"), "validated": sum(1 for p in data["programas"] if p.get("validado")),
+            "total": len(data["programas"]), "duplicates_skipped": sum(1 for p in data["programas"] if p.get("validado"))
+            - len(programs)}
+
+
+def real_catalog(path, programs, semesters):
+    """Asignaturas reales: `courses` {id: créditos}, `plan` {(programa, nivel): [ids]} y estadísticas.
+
+    Una asignatura es una por nombre normalizado y créditos, compartida entre programas; las casillas genéricas
+    (electivas, optativas, trabajo de grado, práctica, seminario de investigación) son de un solo programa y nivel.
+    Se omiten las casillas sin créditos y las materias propedéuticas."""
+    data = read_plans(path)
+    selected = plan_programs(data)
+    if programs is not None:
+        if programs > len(selected):
+            raise ValueError(f"--programs {programs}: con --plans solo hay {len(selected)} programas validados distintos")
+        selected = selected[:programs]
+    levels = max(len(p["niveles"]) for p in selected)
+    if semesters is None:
+        semesters = levels
+    elif semesters > levels:
+        raise ValueError(f"--semesters {semesters}: los programas elegidos tienen como máximo {levels} niveles")
+    # nombres con créditos distintos entre programas: se separan en asignaturas distintas
+    seen = {}
+    for p in selected:
+        for n in p["niveles"][:semesters]:
+            for m in n["materias"]:
+                name = canonical_name(m["nombre_normalizado"])
+                if m["creditos"] and not PLACEHOLDER.search(name):
+                    seen.setdefault(name, set()).add(m["creditos"])
+    conflicts = {name for name, credits in seen.items() if len(credits) > 1}
+    courses, plan, owners, by_key = {}, {}, {}, {}
+    taken = {}
+
+    def course_id(key, label, credits, program_slug):
+        if key in by_key:
+            return by_key[key]
+        stem = ascii_slug(label, 28) + (f"-{credits}cr" if label in conflicts else "")
+        if program_slug:
+            stem = ascii_slug(program_slug, 14) + "-" + stem
+        digest = hashlib.sha1(key.encode()).hexdigest()
+        for size in range(8, 41, 2):
+            cid = f"{stem}-{digest[:size]}"
+            if cid not in taken:
+                break
+        taken[cid] = key
+        by_key[key] = cid
+        courses[cid] = credits
+        owners[cid] = set()
+        return cid
+
+    for pi, p in enumerate(selected):
+        for n in p["niveles"][:semesters]:
+            ids = []
+            for m in n["materias"]:
+                if not m["creditos"]:
+                    continue
+                name = canonical_name(m["nombre_normalizado"])
+                if PLACEHOLDER.search(name):
+                    cid = course_id(f"{p['slug']}|{n['nivel']}|{name}", name, m["creditos"], p["slug"])
+                else:
+                    cid = course_id(f"{name}|{m['creditos'] if name in conflicts else ''}", name, m["creditos"], None)
+                if cid not in ids:
+                    ids.append(cid)
+                    owners[cid].add(pi)
+            plan[(pi, n["nivel"])] = ids
+    shared = sum(1 for o in owners.values() if len(o) > 1)
+    return {"courses": courses, "plan": plan, "semesters": semesters, "programs": len(selected),
+            "program_slugs": [p["slug"] for p in selected],
+            "levels": {pi: len([k for k in plan if k[0] == pi]) for pi in range(len(selected))},
+            "shared": shared, "specific": len(courses) - shared, "credit_conflicts": len(conflicts),
+            "max_level_credits": max((sum(courses[c] for c in ids) for ids in plan.values()), default=0),
+            "info": {"generated": data.get("generado"), "validated": sum(1 for q in data["programas"] if q.get("validado")),
+                     "total": len(data["programas"])}}
+
+
+def fit_credits(chosen, courses, limit):
+    """Quita (en orden) las asignaturas que harían pasar el tope de créditos; así ningún pedido recibe 422."""
+    kept, total = [], 0
+    for c in chosen:
+        if total + courses[c] <= limit:
+            kept.append(c)
+            total += courses[c]
+    return kept
+
+
 def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, *, programs=PROGRAMS,
         semesters=SEMESTERS, semester_counts=None, semester_weights=None, capacities=None, full_share=0.10,
-        out=OUT):
+        out=OUT, plans=None):
     """Escribe los archivos del perfil itm en `out` y devuelve un resumen (dict). Con los valores por defecto,
-    los archivos y lo que imprime son exactamente los de siempre."""
+    los archivos y lo que imprime son exactamente los de siempre.
+
+    `plans` (ruta de bench/itm/planes.json): usa las materias y créditos reales del ITM; entonces `programs` y
+    `semesters` pueden ser None (todos los programas validados; el mayor número de niveles)."""
     out = Path(out)
     capacities = list(capacities) if capacities else CAPACITY
+    real = None
+    if plans is not None:
+        real = real_catalog(plans, programs, semesters)
+        programs, semesters = real["programs"], real["semesters"]
+        # El tope sube al mayor nivel real y a los 21 créditos del peor caso sintético (7 asignaturas «W» de 3 créditos).
+        max_credits = max(max_credits, real["max_level_credits"], 21)
     if programs < 1 or semesters < 1:
         raise ValueError("debe haber al menos 1 programa y 1 semestre")
     for name, share in (("worst_share", worst_share), ("avoid_share", avoid_share),
@@ -220,16 +380,20 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
         courses[cid] = rng.choices([2, 3, 4], [0.30, 0.45, 0.25])[0]
         return cid
 
-    service = {s: [new_course() for _ in range(SERVICE_PER_SEMESTER)]
-               for s in range(1, min(SERVICE_SEMESTERS, semesters) + 1)}
-    for p in range(programs):
-        for s in range(1, semesters + 1):
-            size = rng.choice([5, 5, 6])
-            shared = rng.sample(service[s], 2) if s in service else []
-            plan[(p, s)] = shared + [new_course() for _ in range(size - len(shared))]
+    if real is None:
+        service = {s: [new_course() for _ in range(SERVICE_PER_SEMESTER)]
+                   for s in range(1, min(SERVICE_SEMESTERS, semesters) + 1)}
+        for p in range(programs):
+            for s in range(1, semesters + 1):
+                size = rng.choice([5, 5, 6])
+                shared = rng.sample(service[s], 2) if s in service else []
+                plan[(p, s)] = shared + [new_course() for _ in range(size - len(shared))]
+    else:
+        courses.update(real["courses"])
+        plan = {k: v for k, v in real["plan"].items() if v}   # niveles sin asignaturas con créditos no tienen estudiantes
 
     # Estudiantes: programa y semestre (más estudiantes en los primeros semestres).
-    cohorts = [(p, s) for p in range(programs) for s in range(1, semesters + 1)]
+    cohorts = [(p, s) for p in range(programs) for s in range(1, semesters + 1) if (p, s) in plan]
     program_weight = [rng.uniform(0.5, 1.5) for _ in range(programs)]
     cohort_weight = [program_weight[p] * (1.0 - 0.07 * (s - 1)) for p, s in cohorts]
     # Con una distribución por semestre pedida, el semestre de cada estudiante sale de ella y solo el programa se sortea.
@@ -244,7 +408,11 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
             p, s = rng.choices(cohorts, cohort_weight)[0]
         else:
             s = semester_of[i]
-            p = rng.choices(range(programs), program_weight)[0]
+            if real is None:
+                p = rng.choices(range(programs), program_weight)[0]
+            else:  # solo los programas que tienen ese nivel
+                with_level = [q for q in range(programs) if (q, s) in plan]
+                p = rng.choices(with_level, [program_weight[q] for q in with_level])[0]
         per_semester[s] += 1
         n = weighted(rng, COURSE_COUNT)
         own = plan[(p, s)]
@@ -252,12 +420,14 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
             chosen = rng.sample(own, min(n, len(own)))
             extra = n - len(chosen)
             if extra > 0:  # materias repetidas de semestres anteriores
-                pool = [c for t in range(max(1, s - 2), s) for c in plan[(p, t)]] or \
-                       [c for t in range(s + 1, min(semesters, s + 2) + 1) for c in plan[(p, t)]]
+                pool = [c for t in range(max(1, s - 2), s) for c in plan.get((p, t), [])] or \
+                       [c for t in range(s + 1, min(semesters, s + 2) + 1) for c in plan.get((p, t), [])]
                 chosen += rng.sample(pool, min(extra, len(pool)))
         else:  # irregular: mezcla semestres cercanos de su programa
-            pool = [c for t in range(max(1, s - 2), min(semesters, s + 2) + 1) for c in plan[(p, t)]]
+            pool = [c for t in range(max(1, s - 2), min(semesters, s + 2) + 1) for c in plan.get((p, t), [])]
             chosen = rng.sample(pool, min(n, len(pool)))
+        if real is not None:
+            chosen = fit_credits(list(dict.fromkeys(chosen)), courses, max_credits)
         if len(set(chosen) & set(own)) >= 4:
             shares_4plus += 1
         demand.update(chosen)
@@ -273,10 +443,13 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
             groups = 8
         else:
             groups = max(2, min(6, round(demand[c] / 38)))
+        if real is not None:   # las asignaturas compartidas suman la demanda de varios programas: más grupos
+            groups = max(2, min(MAX_REAL_GROUPS, round(demand[c] / 38)))
+            groups = max(8, groups) if c in hot else groups
         credits = courses[c]
         by_course[c] = []
         for g in range(groups):
-            sessions = 1 if credits == 2 else 2
+            sessions = 1 if credits <= 2 else 2
             start = rng.choices(STARTS, START_WEIGHTS)[0]
             capacity = rng.choice(capacities)
             by_course[c].append({
@@ -301,8 +474,11 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
     worst_n = int(students_n * worst_share)
 
     def worst(i):
-        return {"student_id": f"wc-{i:05d}", "eligible_courses": sorted(rng.sample(hot_list, min(7, len(hot_list)))),
-                "avoid": avoid_for(i)}
+        if real is None:
+            picked = rng.sample(hot_list, min(7, len(hot_list)))
+        else:  # 7 de las más demandadas que quepan en el tope de créditos
+            picked = fit_credits(rng.sample(hot_list, len(hot_list)), courses, max_credits)[:7]
+        return {"student_id": f"wc-{i:05d}", "eligible_courses": sorted(picked), "avoid": avoid_for(i)}
 
     mix = []
     for i, st in enumerate(students):
@@ -403,7 +579,15 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
     print(f"estudiantes sobre el tope de {max_credits} créditos (422): {total_credits_over / students_n:.2%}")
     if plan_by_semester is not None:
         print("estudiantes por semestre: " + ", ".join(f"{s}: {per_semester[s]}" for s in range(1, semesters + 1)))
-    return {
+    if real is not None:
+        print(f"materias reales del ITM ({Path(plans).name}, generado {real['info']['generated']}; "
+              f"{real['info']['validated']} de {real['info']['total']} programas validados): {programs} programas "
+              f"(los que comparten malla cuentan una vez), {real['shared']} asignaturas compartidas entre programas y "
+              f"{real['specific']} propias de un programa, {real['credit_conflicts']} nombres con créditos distintos "
+              f"entre programas (separados)")
+        print(f"tope de créditos: {max_credits} (mayor suma de créditos de un nivel real: {real['max_level_credits']}; el peor caso sintético pide 21); "
+              f"los grupos, horarios, cupos y estudiantes son sintéticos")
+    summary = {
         "programs": programs, "semesters": semesters, "courses": len(courses), "sections": len(sections),
         "students": students_n, "full_sections": sum(1 for s in sections if s["id"] in full),
         "full_share": full_pct, "students_per_semester": {s: per_semester[s] for s in range(1, semesters + 1)},
@@ -412,6 +596,13 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
         "alternatives": len(alternatives), "drain_sections": len(drain),
         "share_4plus": shares_4plus / students_n, "over_credit_cap": total_credits_over / students_n,
     }
+    if real is not None:
+        summary["real_plans"] = {
+            "source": Path(plans).name, "generated": real["info"]["generated"], "validated": real["info"]["validated"],
+            "total": real["info"]["total"], "shared_courses": real["shared"], "specific_courses": real["specific"],
+            "credit_conflicts": real["credit_conflicts"], "max_level_credits": real["max_level_credits"],
+            "max_credits": max_credits}
+    return summary
 
 
 if __name__ == "__main__":
@@ -425,8 +616,12 @@ if __name__ == "__main__":
     parser.add_argument("--avoid-share", type=float, default=0.35, help="itm: fracción de solicitudes con avoid")
     parser.add_argument("--regular-share", type=float, default=0.74,
                         help="itm: fracción de estudiantes que cursan lo de su semestre (S5)")
-    parser.add_argument("--programs", type=int, default=PROGRAMS, help="itm: número de programas (24)")
-    parser.add_argument("--semesters", type=int, default=SEMESTERS, help="itm: número de semestres (9)")
+    parser.add_argument("--programs", type=int, default=None,
+                        help=f"itm: número de programas ({PROGRAMS}; con --plans, los primeros N validados, por defecto todos)")
+    parser.add_argument("--semesters", type=int, default=None,
+                        help=f"itm: número de semestres ({SEMESTERS}; con --plans, el mayor nivel de los programas)")
+    parser.add_argument("--plans", type=Path, default=None, metavar="bench/itm/planes.json",
+                        help="itm: usar las materias y créditos reales del ITM de este planes.json")
     parser.add_argument("--semester-students", default=None, metavar="1:N,2:N,...",
                         help="itm: estudiantes exactos por semestre; el total sale de la suma")
     parser.add_argument("--semester-weights", default=None, metavar="1:P,2:P,...",
@@ -444,13 +639,19 @@ if __name__ == "__main__":
                 raise ValueError(f"estudiantes ({args.students}) no coincide con la suma de --semester-students "
                                  f"({sum(counts.values()):.0f}); omita uno de los dos")
             # Tope alto a propósito: la prueba mide la búsqueda; solo ~1 % de los perfiles lo supera (422).
+            programs, semesters = args.programs, args.semesters
+            if args.plans is None:   # sin --plans, los valores de siempre
+                programs = PROGRAMS if programs is None else programs
+                semesters = SEMESTERS if semesters is None else semesters
             itm(args.students or 29_755, args.max_credits or 28, args.seed if args.seed is not None else 2026,
-                args.worst_share, args.avoid_share, args.regular_share, programs=args.programs,
-                semesters=args.semesters, semester_counts=counts, semester_weights=weights,
-                capacities=capacities, full_share=args.full_share, out=args.out_dir)
+                args.worst_share, args.avoid_share, args.regular_share, programs=programs,
+                semesters=semesters, semester_counts=counts, semester_weights=weights,
+                capacities=capacities, full_share=args.full_share, out=args.out_dir, plans=args.plans)
         except ValueError as error:
             parser.error(str(error))
     else:
+        if args.plans is not None:
+            parser.error("--plans solo se usa con --profile itm")
         # Tope del periodo: 6 cursos de 4 créditos suman 24, así que ningún estudiante generado lo
         # supera y la prueba de carga mide la búsqueda, no el rechazo por créditos.
         uniform(args.courses if args.courses is not None else 1000,

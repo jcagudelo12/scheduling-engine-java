@@ -182,3 +182,11 @@ Detalles en [`lab/README.md`](../../lab/README.md#3-experimento).
   código del motor, hay que reconstruir la imagen a mano.
 - **Orden del arranque.** El catálogo se carga **antes** de esperar a `/app/`: sin catálogo los motores no están listos y
   Traefik responde 404.
+
+## Nota (2026-12-03): materias reales del ITM en el escenario
+
+La pestaña «1. Escenario» tiene una casilla opcional para usar las materias y créditos reales de `bench/itm/planes.json`
+(pasa `--plans` a `bench/generate_scenario.py`). Apagada, el escenario es el de siempre, idéntico byte a byte (lo
+comprueba una prueba con hashes). Encendida, solo lo académico (asignaturas, créditos, niveles) es real; grupos, horarios,
+cupos y estudiantes siguen siendo sintéticos. Reglas en [`bench/README.md`](../../bench/README.md#con-materias-y-créditos-reales-del-itm---plans).
+El simulador de la tesis no cambia.

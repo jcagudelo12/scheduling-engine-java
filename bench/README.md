@@ -237,6 +237,7 @@ forma del escenario; las usa el [laboratorio de pruebas](../lab/README.md) desde
 | `--capacities "30,35,40,45"` | `30,35,40,45` | Cupos posibles de un grupo (se elige uno al azar) |
 | `--full-share 0.10` | 0,10 | Fracción de grupos llenos al inicio |
 | `--avoid-share`, `--regular-share`, `--max-credits`, `--seed` | 0,35 / 0,74 / 28 / 2026 | Ya existían |
+| `--plans bench/itm/planes.json` | (apagado) | Materias y créditos reales del ITM; ver la sección siguiente. Con él, `--programs` y `--semesters` valen por defecto «todos» |
 | `--out-dir DIR` | `bench/` | Carpeta donde escribir los archivos |
 
 ```sh
@@ -244,6 +245,50 @@ python3 bench/generate_scenario.py --profile itm --out-dir bench/lab-runs/mi-esc
   --programs 6 --semesters 4 --semester-students "1:800,2:500,3:300,4:100"
 SCENARIO_DIR=bench/lab-runs/mi-escenario STEPS="1:500" bench/run-pico.sh
 ```
+
+### Con materias y créditos reales del ITM (`--plans`)
+
+Por defecto las asignaturas del escenario son inventadas (nombres `C0001`, créditos 2 a 4). Con
+`--plans bench/itm/planes.json` (el archivo que produce [`bench/itm/import_planes.py`](itm/README.md)) el catálogo usa
+las **materias y créditos reales** de las mallas del ITM. Solo vale con `--profile itm`.
+
+```sh
+python3 bench/generate_scenario.py --profile itm --plans bench/itm/planes.json --out-dir bench/lab-runs/itm-real
+SCENARIO_DIR=bench/lab-runs/itm-real STEPS="1:500" bench/run-pico.sh
+```
+
+| Qué | Real o sintético |
+|---|---|
+| Programas, asignaturas, créditos y en qué nivel se cursa cada una | **Real** (`planes.json`) |
+| Grupos por asignatura, horarios, cupos, cupos disponibles | Sintético (igual que el perfil `itm`) |
+| Estudiantes: cuántos, en qué semestre, qué piden | Sintético (misma distribución por semestre y mismas reglas de «regular» e «irregular») |
+
+Reglas que se aplican:
+
+- **Programas**: solo los `validado: true` (36 de 37). Los que comparten malla (`comparte_malla_con`: una ingeniería y su
+  tecnología tienen el mismo PDF) cuentan **una vez**: se queda la ingeniería. Quedan 31 programas distintos, en orden
+  alfabético de `slug`. `--programs N` toma los primeros N (por defecto, todos; más de 31 es un error).
+- **Niveles**: `--semesters N` usa solo los primeros N niveles (por defecto el mayor, 10; más de 10 es un error). Un
+  estudiante de semestre `s` solo se sortea entre programas que tienen ese nivel. Los niveles sin materias con créditos
+  no tienen estudiantes.
+- **Asignaturas**: una por nombre de materia, **compartida entre programas** (p. ej. «Matemáticas Básicas» es una sola
+  asignatura con grupos que sirven a muchos programas). Antes de comparar se quitan las marcas que el PDF pega al
+  nombre (`p`, `x`, `ingles i enx12`...). Las casillas genéricas (electivas, optativas, trabajo de grado, práctica,
+  seminario de investigación) son **propias de cada programa y nivel**. Inglés I a IV sí se comparte. Si el mismo nombre
+  tiene créditos distintos en dos programas, son dos asignaturas distintas (el id lleva `-<n>cr`). Se omiten las casillas
+  sin créditos y las materias propedéuticas.
+- **Ids**: `nombre-recortado-hash` (por ejemplo `matematicas-basicas-3cr-e931ef7c`), solo `[A-Za-z0-9._-]`, estables entre
+  corridas. Las propias de un programa llevan antes el `slug` del programa.
+- **Grupos**: como en el perfil sintético (2 a 6 por asignatura; 8 las más pedidas), pero como una asignatura compartida
+  suma la demanda de varios programas, el número crece con la demanda (demanda / 38) hasta 100 grupos.
+- **Tope de créditos**: sube a lo necesario: el mayor entre `--max-credits` (28), la mayor suma de créditos de un nivel
+  real (22) y los 21 del peor caso sintético. A cada estudiante se le quitan asignaturas que pasen el tope, así
+  que el motor no responde 422 y la prueba sigue midiendo la búsqueda. Se imprime el tope usado.
+- **Jornada y sede**: el perfil `itm` no tiene noción de jornada ni de sede, así que no se agregan.
+
+Al final se imprime el origen (fecha de `planes.json` y programas validados), cuántas asignaturas son compartidas y
+cuántas propias, y los nombres que tuvieron que separarse por créditos distintos. El formato de los archivos es el mismo
+que sin `--plans`. El simulador de la tesis (`simulation/`) **no** cambia: sigue con su propia calibración.
 
 ### `SCENARIO_DIR`: usar un escenario ya generado
 

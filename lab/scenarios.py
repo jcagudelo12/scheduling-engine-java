@@ -33,6 +33,7 @@ class ScenarioConfig:
     seed: int = 2026
     capacities: str = "30,35,40,45"
     full_share: float = 0.10       # fracción de grupos llenos al inicio
+    real_plans: bool = False       # usar las materias y créditos reales de bench/itm/planes.json
 
 
 @dataclass
@@ -47,6 +48,17 @@ class ScenarioInfo:
     def label(self):
         s = self.summary
         return f"{self.id} — {s['students']:,} estudiantes, {s['sections']:,} grupos".replace(",", ".")
+
+
+PLANS = paths.BENCH / "itm" / "planes.json"
+
+
+def plans_info():
+    """Datos de bench/itm/planes.json para el formulario (None si falta o no se puede leer)."""
+    try:
+        return gen.plans_info(PLANS)
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def default_semester_counts(semesters, total=DEFAULT_STUDENTS):
@@ -78,6 +90,16 @@ def validate(config):
             errors.append(f"El porcentaje de {label} debe estar entre 0 y 100.")
     if config.max_credits < 1:
         errors.append("El tope de créditos debe ser al menos 1.")
+    if config.real_plans:
+        info = plans_info()
+        if info is None:
+            errors.append("No se pudo leer bench/itm/planes.json (materias reales del ITM).")
+        else:
+            if config.programs > info["programs_available"]:
+                errors.append(f"Con materias reales hay {info['programs_available']} programas distintos; "
+                              f"Programas no puede pasar de ese número.")
+            if config.semesters > info["max_levels"]:
+                errors.append(f"Con materias reales los programas tienen como máximo {info['max_levels']} semestres.")
     try:
         gen.parse_capacities(config.capacities)
     except ValueError as error:
@@ -113,7 +135,8 @@ def generate(config, base=None):
             0, config.max_credits, config.seed, 0.005, config.avoid_share, config.regular_share,
             programs=config.programs, semesters=config.semesters,
             semester_counts={int(s): int(n) for s, n in config.students_per_semester.items()},
-            capacities=gen.parse_capacities(config.capacities), full_share=config.full_share, out=folder)
+            capacities=gen.parse_capacities(config.capacities), full_share=config.full_share, out=folder,
+            plans=PLANS if config.real_plans else None)
     (folder / "scenario.txt").write_text(buffer.getvalue())   # lo copia run-pico.sh a los resultados
     created = time.strftime("%Y-%m-%d %H:%M:%S")
     info = ScenarioInfo(scenario_id, folder, asdict(config), summary, created)
