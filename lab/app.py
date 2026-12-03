@@ -1,7 +1,8 @@
-"""Laboratorio de pruebas (fase 1): Escenario + Prueba de carga. Se arranca con lab/start.sh.
+"""Laboratorio de pruebas (fases 1 y 2): Escenario, Prueba de carga y Experimento. Se arranca con lab/start.sh.
 
 La página solo dibuja; la lógica está en scenarios.py (generar datos), runner.py (lanzar y detener la prueba) y
-results.py (tabla de resultados), que se prueban sin la página (lab/tests/).
+results.py (tabla de resultados); la pestaña Experimento está en experiment_tab.py (dibujo) y experiments.py (lógica).
+Todo lo que no es dibujo se prueba sin la página (lab/tests/).
 """
 
 import sys
@@ -12,6 +13,8 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # para importar los módulos hermanos
 
+import experiment_tab  # noqa: E402
+import experiments  # noqa: E402
 import paths  # noqa: E402
 import results  # noqa: E402
 import runner  # noqa: E402
@@ -39,7 +42,7 @@ st.caption(
     "Seguridad: este laboratorio tiene acceso al Docker de su máquina (equivale a control total de ella). Úselo solo "
     "en su equipo de desarrollo, abierto en http://127.0.0.1:8090, y nunca lo despliegue en un servidor.")
 
-tab_scenario, tab_load = st.tabs(["1. Escenario", "2. Prueba de carga"])
+tab_scenario, tab_load, tab_experiment = st.tabs(["1. Escenario", "2. Prueba de carga", "3. Experimento"])
 
 
 # ------------------------------------------------------------------------------------------------ pestaña Escenario
@@ -60,12 +63,12 @@ def show_preview(info):
         st.markdown("**Estudiantes por semestre**")
         frame = pd.DataFrame({"Semestre": [str(k) for k in s["students_per_semester"]],
                               "Estudiantes": list(s["students_per_semester"].values())}).set_index("Semestre")
-        st.bar_chart(frame, height=260)
+        st.bar_chart(frame, height=260, sort=False)
     with right:
         st.markdown("**Materias por estudiante** (cuántos estudiantes piden 1, 2, 3... materias)")
         frame = pd.DataFrame({"Materias": [str(k) for k in s["courses_per_student"]],
                               "Estudiantes": list(s["courses_per_student"].values())}).set_index("Materias")
-        st.bar_chart(frame, height=260)
+        st.bar_chart(frame, height=260, sort=False)
     with st.expander("Configuración usada y resumen del generador"):
         st.json(info.config)
         st.code((info.path / "scenario.txt").read_text(), language="text")
@@ -232,6 +235,9 @@ with tab_load:
     if message := st.session_state.pop("stop_message", None):
         st.success(message)
 
+    if not active and (experiment_running := experiments.active_run()):
+        st.warning(f"Hay un experimento en marcha ({experiment_running['id']}): comparte la CPU con la prueba de carga y "
+                   "la falsearía. Espere a que termine o deténgalo en la pestaña «3. Experimento».")
     if active:
         st.info("Hay una prueba en marcha. Solo puede haber una a la vez.")
         show_live(active)
@@ -310,3 +316,9 @@ with tab_load:
             ids = [r["id"] for r in finished]
             picked = st.selectbox("Resultados de la corrida", ids, help="Las corridas anteriores se conservan en disco.")
             show_results(next(r for r in finished if r["id"] == picked))
+
+
+# ------------------------------------------------------------------------------------------------ pestaña Experimento
+
+with tab_experiment:
+    experiment_tab.render()

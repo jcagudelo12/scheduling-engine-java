@@ -18,3 +18,11 @@ RUN_SCRIPT = BENCH / "run-pico.sh"
 REPORT_SCRIPT = BENCH / "report_pico.py"
 GRAFANA_DASHBOARD_JSON = REPO / "deploy" / "grafana" / "dashboards" / "motor-de-horarios.json"
 DEPLOY_ENV = REPO / "deploy" / ".env"
+
+# Experimento de la tesis (pestaña 3): simulador Java y sus archivos
+EXPERIMENT_RUNS = LAB_RUNS / "experiments"          # una corrida por carpeta: <id>/{config.json, run.json, log.txt, out/}
+EXPERIMENT_CONFIGS = REPO / "simulation" / "experiments"           # configuraciones base (calibrated.json, base.json...)
+EXPERIMENT_OFFICIAL = EXPERIMENT_CONFIGS / "resultados"            # resultados oficiales de la tesis (no se tocan)
+SURVEY = REPO / "simulation" / "src" / "main" / "resources" / "calibration" / "consulta-2026-2.json"   # distribución de la consulta
+SIMULATION_JAR = REPO / "simulation" / "target" / "sched-simulation.jar"
+EXPERIMENT_SCRIPT = REPO / "lab" / "run-experiment.sh"

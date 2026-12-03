@@ -4,6 +4,7 @@
 #   - JDK 25 (para ./mvnw y el simulador de institución)
 #   - cliente de Docker + plugin Compose (hablan con el Docker de tu máquina por el socket; ver el ADR: seguridad)
 #   - curl, openssl, procps (free), util-linux (taskset): los usa run-pico.sh
+#   - git: el simulador anota la versión (git describe) en metadata.json de cada experimento
 # El código de la página NO se copia a la imagen: se lee del repositorio montado, así que cambiar lab/*.py
 # no obliga a reconstruir. Construye con lab/start.sh (pasa tu UID y GID) o con docker compose (ver lab/docker-compose.yml).
 
@@ -16,7 +17,7 @@ COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=dockercli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 python3-venv curl openssl procps util-linux ca-certificates \
+    && apt-get install -y --no-install-recommends python3 python3-venv curl openssl procps util-linux ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt /tmp/requirements.txt

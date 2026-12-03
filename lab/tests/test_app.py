@@ -15,6 +15,7 @@ APP = str(Path(__file__).resolve().parents[1] / "app.py")
 def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "SCENARIOS", tmp_path / "scenarios")
     monkeypatch.setattr(paths, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(paths, "EXPERIMENT_RUNS", tmp_path / "experiments")
     monkeypatch.setattr(runner, "leftover_containers", lambda: [])
 
 
@@ -22,7 +23,7 @@ def test_page_renders_and_warns_about_official_numbers(sandbox):
     app = AppTest.from_file(APP, default_timeout=60).run()
     assert not app.exception
     assert any("NO son las oficiales" in w.value for w in app.warning)
-    assert [t.label for t in app.tabs] == ["1. Escenario", "2. Prueba de carga"]
+    assert [t.label for t in app.tabs] == ["1. Escenario", "2. Prueba de carga", "3. Experimento"]
 
 
 def test_generate_button_creates_a_scenario(sandbox):
@@ -37,3 +38,64 @@ def test_generate_button_creates_a_scenario(sandbox):
     assert not app.exception
     assert any("generado" in s.value for s in app.success)
     assert len(list((paths.SCENARIOS).iterdir())) == 1
+
+
+# --------------------------------------------------------------------------------------------- pestaña Experimento
+
+import json  # noqa: E402
+
+import experiments  # noqa: E402
+
+VARIANT_TEXT = "VARIANTE — no son resultados de la tesis"
+
+
+def fake_finished_run(variant, run_id="20261202-100000"):
+    """Una corrida terminada de mentira, con resultados mínimos, para ver cómo la dibuja la página."""
+    folder = experiments.run_folder(run_id)
+    (folder / "out").mkdir(parents=True)
+    rows = ["profile_id,program,semester,n_courses,window,preference,condition,t_total_s,r_traslape,r_cupo,r_total,"
+            "courses_enrolled,courses_deferred,engine_calls,engine_ms_total,withdrawals,r_cupo_in_clash,near_loss"]
+    for i in range(1, 9):
+        sem = 1 + i % 2
+        rows.append(f"P{i},X,{sem},4,1,noche,A,{100 * i},1,0,1,4,0,0,0,0,0,0")
+        rows.append(f"P{i},X,{sem},4,1,noche,B,{80 * i},0,{i % 2},{i % 2},4,0,3,0.1,0,0,0")
+    (folder / "out" / "results.csv").write_text("\n".join(rows) + "\n")
+    (folder / "config.json").write_text("{}")
+    (folder / "log.txt").write_text("listo")
+    weights = [1, 1, 0, 0, 0, 0, 0, 0, 0, 0] if variant else None
+    config = experiments.asdict(experiments.ExperimentRunConfig(profiles=8, analyze=False, semester_weights=weights))
+    (folder / "run.json").write_text(json.dumps({
+        "id": run_id, "pid": 0, "pgid": 0, "status": "finished", "started_at": "2026-12-02 10:00:00", "config": config,
+        "variant": variant, "folder": str(folder), "stop_requested": False, "exit_code": 0, "design_holds": True}))
+
+
+def test_experiment_tab_form_has_the_variant_off_by_default(sandbox):
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    assert not app.exception
+    assert app.toggle(key="exp_variant").value is False
+    assert any(b.label == "Lanzar el experimento" for b in app.button)
+    assert not any(VARIANT_TEXT in w.value for w in app.warning)
+    assert app.radio[0].value == "zero"          # el laboratorio usa el modo reproducible por defecto
+
+
+def test_experiment_tab_variant_toggle_shows_the_warning(sandbox):
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    app.toggle(key="exp_variant").set_value(True)
+    app = app.run()
+    assert not app.exception
+    assert any(VARIANT_TEXT in w.value for w in app.warning)
+
+
+def test_experiment_tab_shows_results_of_a_finished_run(sandbox):
+    fake_finished_run(variant=False)
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    assert not app.exception
+    assert any("Resumen por condición" in m.value for m in app.markdown)
+    assert not any(VARIANT_TEXT in e.value for e in app.error)
+
+
+def test_experiment_tab_marks_variant_runs(sandbox):
+    fake_finished_run(variant=True)
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    assert not app.exception
+    assert any(VARIANT_TEXT in e.value for e in app.error)
