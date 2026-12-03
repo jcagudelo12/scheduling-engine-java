@@ -1,0 +1,3 @@
+# Versiones fijadas del laboratorio (la imagen las instala con pip).
+streamlit==1.68.0
+pytest==9.2.0

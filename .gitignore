@@ -14,6 +14,10 @@ bench/results*/*.txt
 bench/results*/*_k6_dashboard.html
 bench/.venv/
 __pycache__/
+.pytest_cache/
+
+# Laboratorio de pruebas (lab/): escenarios generados y resultados de cada corrida; se regeneran desde la página
+bench/lab-runs/
 
 # Resultados crudos del experimento (los md y los json de resumen de simulation/experiments/ sí se versionan)
 simulation/experiments/**/results.csv
