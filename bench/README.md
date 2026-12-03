@@ -221,6 +221,39 @@ con núcleos que no uses (ver [Ajustar los núcleos](#ajustar-los-núcleos-a-tu-
 - Una corrida cortada a la mitad puede dejar modificado `bench/results/pico_environment.md` (el script lo reescribe
   al empezar). Si no vas a usar esos resultados, descártalo con `git checkout -- bench/results/pico_environment.md`.
 
+## Generar un escenario propio
+
+`generate_scenario.py --profile itm` produce el escenario ITM de las cifras publicadas (24 programas, 9 semestres,
+29.755 estudiantes). Sin opciones nuevas, la salida es **idéntica byte a byte** a la de siempre
+(`bench/tests/test_generate_scenario.py` comprueba el hash de los cinco archivos). Con opciones se puede cambiar la
+forma del escenario; las usa el [laboratorio de pruebas](../lab/README.md) desde su formulario:
+
+| Opción | Por defecto | Qué cambia |
+|---|---|---|
+| `--programs N` | 24 | Número de programas |
+| `--semesters N` | 9 | Número de semestres |
+| `--semester-students "1:5000,2:4500,..."` | (regla del ITM) | Estudiantes **exactos** por semestre; el total sale de la suma. Un semestre omitido tiene 0 |
+| `--semester-weights "1:10,2:9,..."` | | Pesos **relativos** por semestre; el total sale del argumento `estudiantes` (reparto exacto, por mayor resto). No se combina con la opción anterior |
+| `--capacities "30,35,40,45"` | `30,35,40,45` | Cupos posibles de un grupo (se elige uno al azar) |
+| `--full-share 0.10` | 0,10 | Fracción de grupos llenos al inicio |
+| `--avoid-share`, `--regular-share`, `--max-credits`, `--seed` | 0,35 / 0,74 / 28 / 2026 | Ya existían |
+| `--out-dir DIR` | `bench/` | Carpeta donde escribir los archivos |
+
+```sh
+python3 bench/generate_scenario.py --profile itm --out-dir bench/lab-runs/mi-escenario \
+  --programs 6 --semesters 4 --semester-students "1:800,2:500,3:300,4:100"
+SCENARIO_DIR=bench/lab-runs/mi-escenario STEPS="1:500" bench/run-pico.sh
+```
+
+### `SCENARIO_DIR`: usar un escenario ya generado
+
+Con `SCENARIO_DIR=<carpeta>`, `run-pico.sh` **no regenera los datos**: usa los de esa carpeta (`scenario.json`,
+`students.json`, `alternatives.json`, `worst.json` y `drain.txt`). La carpeta debe estar **dentro de `bench/`**, porque
+k6 solo ve esa carpeta (se monta en su contenedor); el script lo comprueba y falla con un mensaje claro si no es así.
+Sin `SCENARIO_DIR`, todo es como siempre. `OUT` también puede apuntar a cualquier carpeta de `bench/` (el laboratorio
+usa `bench/lab-runs/runs/<id>`, ignorada por git, con el prefijo `lab`); el resumen se hace igual:
+`python3 bench/report_pico.py bench/lab-runs/runs/<id> lab`.
+
 ## En qué condiciones se midió cada cifra
 
 Las cifras de rendimiento que aparecen en este repositorio **no son comparables entre sí** si no se
