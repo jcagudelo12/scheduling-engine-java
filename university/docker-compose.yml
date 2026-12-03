@@ -1,0 +1,51 @@
+# Universidad simulada: base de datos PostgreSQL + API FastAPI. Solo desarrollo.
+# Se arranca con university/start.sh (que prepara university/.env). Ver university/README.md.
+name: universidad
+
+services:
+  db:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_USER: universidad
+      POSTGRES_DB: universidad
+      POSTGRES_PASSWORD: ${UNIVERSIDAD_DB_CLAVE:?falta university/.env, ejecute university/start.sh}
+    volumes:
+      - universidad-datos:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"   # solo desde esta máquina
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U universidad -d universidad"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    image: universidad-api:dev
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      UNIVERSIDAD_DB_HOST: db
+      UNIVERSIDAD_DB_CLAVE: ${UNIVERSIDAD_DB_CLAVE}
+      UNIVERSIDAD_SDK_CLAVE: ${UNIVERSIDAD_SDK_CLAVE:?falta university/.env}
+      UNIVERSIDAD_CLAVE_DEMO: ${UNIVERSIDAD_CLAVE_DEMO:?falta university/.env}
+      UNIVERSIDAD_CLAVE_ADMIN: ${UNIVERSIDAD_CLAVE_ADMIN:?falta university/.env}
+      UNIVERSIDAD_JWT_LLAVE: /run/secrets/jwt.key
+      UNIVERSIDAD_JWT_KID: ${UNIVERSIDAD_JWT_KID:-dev-1}
+      UNIVERSIDAD_JWT_ISS: ${UNIVERSIDAD_JWT_ISS:-institucion-dev}
+      UNIVERSIDAD_JWT_AUD: ${UNIVERSIDAD_JWT_AUD:-sched-engine}
+    volumes:
+      - ../deploy/keys/private/dev-1.key:/run/secrets/jwt.key:ro
+      - ../bench:/bench:ro
+    ports:
+      - "127.0.0.1:8070:8070"   # solo desde esta máquina
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8070/salud', timeout=3).status == 200 else 1)"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+
+volumes:
+  universidad-datos:

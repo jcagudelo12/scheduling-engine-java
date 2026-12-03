@@ -83,3 +83,11 @@ El diseño detallado está en [sdk.md](../sdk.md).
 Este ADR describe una **propuesta**: nada de lo que menciona existe todavía en el código. SQL, JDBC, PostgreSQL y YAML son las piezas con que se **propone** construir el agente. Se explican
 desde cero, con enlaces, en [conceptos-base.md](../conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc);
 el resto del vocabulario, en el [glosario](../glosario.md).
+
+## Nota (2026-12-03): lenguaje decidido, Java
+
+La decisión no se cambia. Se resuelve el punto abierto del lenguaje: el SDK se escribirá en **Java**,
+como recomendaba este ADR, en la carpeta `sdk/`, y leerá PostgreSQL por JDBC. Para tener una base
+académica contra la que construirlo y probarlo, se crea primero una universidad simulada
+(PostgreSQL y FastAPI): ver el [ADR 0014](0014-universidad-simulada-y-sdk.md). El estado de este ADR
+sigue siendo Propuesto hasta que el SDK exista.

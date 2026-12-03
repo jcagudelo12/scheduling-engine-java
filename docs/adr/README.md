@@ -21,6 +21,7 @@ notas fechadas o lo reemplaza otro. Términos técnicos: [conceptos-base.md](../
 | [0011](0011-repartir-la-demanda-entre-grupos.md) | Evitar que el top 5 envíe a todos los estudiantes a los mismos grupos | Propuesto |
 | [0012](0012-laboratorio-de-pruebas.md) | Construir un laboratorio de pruebas como página web local en Python | Aceptado |
 | [0013](0013-filtros-estrictos-del-estudiante.md) | Aplicar filtros estrictos del estudiante (jornada, sede y franjas) antes de buscar, y devolver 5 combinaciones por defecto | Aceptado |
+| [0014](0014-universidad-simulada-y-sdk.md) | Construir una universidad simulada (PostgreSQL y FastAPI) y desarrollar contra ella el SDK en Java | Aceptado |
 
 Los ADR 0008 a 0011 salen del [análisis de calidad](../calidad/README.md) (escenarios E1 a E5).
 
