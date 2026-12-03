@@ -22,6 +22,7 @@ import statistics
 import sys
 import time
 import unicodedata
+from collections import Counter
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -438,6 +439,7 @@ def parsear_palabras(palabras):
         return resultado
     top_pie, fondo_pie = pie_filas
     top_prop = encontrar_inicio_propedeutico(palabras, top_pie)
+    descuadres = []  # (texto del problema, nivel, pie, suma) de los niveles cuya suma no coincide con su pie
 
     for h, col, enteros in zip(enc, por_col, enteros_col):
         col_prop = []
@@ -473,6 +475,7 @@ def parsear_palabras(palabras):
                 hi = sum(m["horas_independientes"] for m in materias)
                 msg += f" (horas semanales: materias {hp}+{hi}, pie {horas_pie[0]}+{horas_pie[1]})"
             problemas.append(msg)
+            descuadres.append((f"Nivel {h['nivel']}: {msg}", h["nivel"], creditos_pie, suma))
         resultado["problemas"] += [f"Nivel {h['nivel']}: {t}" for t in problemas]
         resultado["avisos"] += [f"Nivel {h['nivel']}: {t}" for t in avisos]
         for m in materias:  # chequeo extra: 1 credito = 48 horas en el semestre de 16 semanas
@@ -489,6 +492,15 @@ def parsear_palabras(palabras):
     if not resultado["problemas"] and all(n["creditos_pie"] is not None for n in resultado["niveles"]):
         resultado["validacion"] = "pie_por_nivel"
     total = resultado["creditos_total_programa_pdf"]
+    con_prop = resultado["creditos_totales_materias"] + resultado["creditos_totales_propedeuticas"]
+    if resultado["validacion"] == "ninguna" and descuadres and total is not None and con_prop == total:
+        # Plan B: los pies por nivel no cuadran, pero el total impreso del programa coincide exactamente con las materias.
+        textos = {d[0] for d in descuadres}
+        if all(t in textos for t in resultado["problemas"]):
+            resultado["problemas"] = []
+            resultado["avisos"] += [f"El pie del nivel {n} dice {pie} y las materias suman {suma}; "
+                                    f"se valido con el total del programa ({total})" for _, n, pie, suma in descuadres]
+            resultado["validacion"] = "total_programa"
     if resultado["validacion"] == "pie_por_nivel" and total is not None:
         con_prop = resultado["creditos_totales_materias"] + resultado["creditos_totales_propedeuticas"]
         if con_prop != total:
@@ -626,9 +638,12 @@ def procesar_programa(cliente, slug, url_pagina):
     if r.get("creditos_totales_propedeuticas"):
         salida["creditos_totales_propedeuticas"] = r["creditos_totales_propedeuticas"]
     total = r.get("creditos_total_programa_pdf")
-    if not validado and total is not None and r["niveles"] and r.get("creditos_totales_materias") is not None:
+    if total is not None and r["niveles"] and r.get("creditos_totales_materias") is not None \
+            and (not validado or salida["validacion"] == "total_programa"):
         coincide = r["creditos_totales_materias"] + r.get("creditos_totales_propedeuticas", 0) == total
         salida["suma_materias_coincide_con_total_programa_pdf"] = coincide
+    if not validado and "suma_materias_coincide_con_total_programa_pdf" in salida:
+        coincide = salida["suma_materias_coincide_con_total_programa_pdf"]
         problemas.append(
             f"el PDF no cuadra consigo mismo: su cuadro resumen dice {total} creditos, las materias suman "
             f"{r['creditos_totales_materias']} y los pies de nivel suman {r.get('creditos_totales_pie')}"
@@ -654,7 +669,8 @@ def resumen(programas):
     return {"programas": len(programas),
             "validados": sum(1 for p in programas if p["validado"]),
             "sin_validar": sum(1 for p in programas if not p["validado"] and not p.get("sin_malla")),
-            "sin_malla": sum(1 for p in programas if p.get("sin_malla"))}
+            "sin_malla": sum(1 for p in programas if p.get("sin_malla")),
+            "por_metodo": dict(sorted(Counter(p.get("validacion") for p in programas if p["validado"]).items()))}
 
 
 def main(argv=None):

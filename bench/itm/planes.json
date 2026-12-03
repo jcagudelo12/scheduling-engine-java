@@ -3,9 +3,13 @@
   "generado": "2026-12-03",
   "resumen": {
     "programas": 37,
-    "validados": 35,
-    "sin_validar": 2,
-    "sin_malla": 0
+    "validados": 36,
+    "sin_validar": 1,
+    "sin_malla": 0,
+    "por_metodo": {
+      "pie_por_nivel": 35,
+      "total_programa": 1
+    }
   },
   "programas": [
     {
@@ -5018,17 +5022,15 @@
       "pensum": "1",
       "fecha_pensum": "14 de octubre de 2025",
       "propedeutico": null,
-      "validado": false,
-      "validacion": "ninguna",
-      "problemas": [
-        "Nivel 2: suma de creditos de las materias = 18 y el pie dice 16 (horas semanales: materias 26+28, pie 22+26)",
-        "Nivel 3: suma de creditos de las materias = 17 y el pie dice 15 (horas semanales: materias 24+27, pie 20+25)",
-        "Nivel 4: suma de creditos de las materias = 18 y el pie dice 16 (horas semanales: materias 26+28, pie 22+26)",
-        "Nivel 5: suma de creditos de las materias = 18 y el pie dice 16 (horas semanales: materias 28+26, pie 24+24)",
-        "el PDF no cuadra consigo mismo: su cuadro resumen dice 144 creditos, las materias suman 144 y los pies de nivel suman 136 (el resumen coincide con las materias, pero eso no valida los pies por nivel); no se marca validado porque no se sabe cual cifra es la correcta"
-      ],
+      "validado": true,
+      "validacion": "total_programa",
+      "problemas": [],
       "avisos": [
-        "Nivel 9: 'Trabajo de Grado Código Créditos' tiene 4+10 horas/semana y 4 creditos (no cumple horas = 3 x creditos)"
+        "Nivel 9: 'Trabajo de Grado Código Créditos' tiene 4+10 horas/semana y 4 creditos (no cumple horas = 3 x creditos)",
+        "El pie del nivel 2 dice 16 y las materias suman 18; se valido con el total del programa (144)",
+        "El pie del nivel 3 dice 15 y las materias suman 17; se valido con el total del programa (144)",
+        "El pie del nivel 4 dice 16 y las materias suman 18; se valido con el total del programa (144)",
+        "El pie del nivel 5 dice 16 y las materias suman 18; se valido con el total del programa (144)"
       ],
       "numero_materias": 50,
       "creditos_totales_pie": 136,

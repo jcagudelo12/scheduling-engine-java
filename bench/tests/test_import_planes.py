@@ -267,7 +267,31 @@ def test_mallas_compartidas_por_hash_y_resumen():
     ip.marcar_mallas_compartidas(progs)
     assert progs[0]["comparte_malla_con"] == ["b"] and progs[1]["comparte_malla_con"] == ["a"]
     assert "comparte_malla_con" not in progs[2] and "comparte_malla_con" not in progs[3]
-    assert ip.resumen(progs) == {"programas": 4, "validados": 2, "sin_validar": 1, "sin_malla": 1}
+    progs[0]["validacion"], progs[1]["validacion"] = "pie_por_nivel", "total_programa"
+    assert ip.resumen(progs) == {"programas": 4, "validados": 2, "sin_validar": 1, "sin_malla": 1,
+                                 "por_metodo": {"pie_por_nivel": 1, "total_programa": 1}}
+
+
+def _con_total(total, creditos_pie=(6, 4, 5)):
+    return plano(creditos_pie) + [w("TOTAL", 400, 500), w("2752", 440, 500), w("4096", 470, 500),
+                                  w(str(total), 500, 500), w("100.00%", 520, 500)]
+
+
+def test_pie_falla_pero_total_del_programa_coincide_valida_por_total():
+    r = ip.parsear_palabras(_con_total(14))   # las materias suman 14; el pie del nivel 2 dice 4 (mal)
+    assert r["validacion"] == "total_programa" and r["problemas"] == []
+    assert any("El pie del nivel 2 dice 4 y las materias suman 3" in a and "total del programa (14)" in a
+               for a in r["avisos"])
+
+
+def test_pie_falla_y_total_del_programa_no_coincide_no_valida():
+    r = ip.parsear_palabras(_con_total(13))
+    assert r["validacion"] == "ninguna" and len(r["problemas"]) == 1
+
+
+def test_pie_falla_sin_total_impreso_no_valida():
+    r = ip.parsear_palabras(plano(creditos_pie=(6, 4, 5)))
+    assert r["creditos_total_programa_pdf"] is None and r["validacion"] == "ninguna" and r["problemas"]
 
 
 def test_offline_falla_si_algo_no_esta_en_la_cache(tmp_path):
@@ -325,8 +349,15 @@ def test_pdf_real_financiera_separa_las_propedeuticas():
 
 @pytest.mark.parametrize("pdf,fragmento", [
     ("Malla-Artes-de-la-Grabacion-y-Produccion-Musical.pdf", "Nivel 10"),  # el pie (12) no cuadra con sus propias cajas (16)
-    ("Malla_Fisica-2025.pdf", "Nivel 2"),   # los pies omiten Ingles; el resumen del PDF (144) si suma las materias
 ])
 def test_pdf_real_inconsistente_no_se_valida(pdf, fragmento):
     r = ip.parsear_pdf(_pdf(pdf))
     assert r["validacion"] == "ninguna" and any(fragmento in t for t in r["problemas"])
+
+
+def test_pdf_real_fisica_se_valida_con_el_total_del_programa():
+    # los pies de los niveles 2 a 5 omiten Ingles I-IV, pero el total impreso (144) coincide con las materias
+    r = ip.parsear_pdf(_pdf("Malla_Fisica-2025.pdf"))
+    assert r["validacion"] == "total_programa" and r["problemas"] == []
+    assert r["creditos_totales_materias"] == r["creditos_total_programa_pdf"] == 144
+    assert sum("se valido con el total del programa (144)" in a for a in r["avisos"]) == 4

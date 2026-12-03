@@ -26,24 +26,29 @@ con `--offline` se puede repetir sin tocar la red.
 
 ## Resultados con los 37 programas
 
-Con `--all --yes-all` (una sola descarga; después se repite con `--offline`): **35 de 37 programas validados** por
-el total de créditos del pie de cada nivel, 2 sin validar y 0 sin malla. "Validado" significa que, en **todos** los
-niveles, la suma de créditos de las materias leídas es igual al total del pie del PDF.
+Con `--all --yes-all` (una sola descarga; después se repite con `--offline`): **36 de 37 programas validados**
+(35 por el pie de cada nivel y 1 por el total del programa), 1 sin validar y 0 sin malla. Las dos formas de validar
+están explicadas en la sección [Validación](#validación).
 
 | Grupo | Programas | Qué pasó |
 |---|---|---|
-| Validados (`validacion: "pie_por_nivel"`) | 35 | La suma de cada nivel coincide con su pie. |
-| Sin validar | 2 | El PDF no cuadra consigo mismo (abajo). |
+| Validados por `pie_por_nivel` | 35 | La suma de cada nivel coincide con su pie. |
+| Validados por `total_programa` | 1 (Física) | Los pies de algunos niveles no cuadran, pero el total impreso del programa sí coincide con la suma de todas las materias. |
+| Sin validar | 1 (Artes de la Grabación) | Ningún chequeo cuadra (abajo). |
 | Sin malla (`sin_malla`) | 0 | Los 37 programas tienen PDF con texto. |
 
-Los 2 que **no** se validan (se verificaron a ojo con `pdftotext -layout`; el importador no corrige estos números):
+**Física** se valida por `total_programa` (50 materias, 144 créditos). Los pies de los niveles 2 a 5 **no incluyen
+"Inglés I-IV"** (2 créditos cada una), así que cada uno queda 2 créditos por debajo de la suma de sus materias (los
+pies suman 136), pero el cuadro resumen del PDF dice 144 y es exactamente lo que suman las materias. Cada nivel que no
+cuadra queda anotado en `avisos`, no en `problemas`.
+
+El que **no** se valida (se verificó a ojo con `pdftotext -layout`; el importador no corrige estos números):
 
 | Programa | Materias | Créditos leídos | Pies | Por qué |
 |---|---|---|---|---|
-| Artes de la Grabación y Producción Musical | 64 | 176 | 170 | Nivel 5: la materia "Electroacústica" trae 3+3 horas semanales pero **4 créditos** (3+3 horas serían 2; con 4 el nivel suma 20 y el pie dice 18, y las horas del pie sí cuadran con las de las cajas). Nivel 10: las cajas suman 16 créditos y 16+32 horas, y el pie dice 12 créditos y 12+24 horas. El resumen del PDF dice 174, que no es ninguna de las dos sumas. |
-| Física | 50 | 144 | 136 | Los pies de los niveles 2 a 5 **no incluyen "Inglés I-IV"** (2 créditos cada una): la diferencia es justo 2 por nivel. El cuadro resumen del PDF dice 144 y sí coincide con la suma de las materias, pero los pies por nivel no; no se marca validado porque no se sabe cuál de las dos cifras es la intencionada. |
+| Artes de la Grabación y Producción Musical | 64 | 176 | 170 | Nivel 5: la materia "Electroacústica" trae 3+3 horas semanales pero **4 créditos** (3+3 horas serían 2; con 4 el nivel suma 20 y el pie dice 18, y las horas del pie sí cuadran con las de las cajas). Nivel 10: las cajas suman 16 créditos y 16+32 horas, y el pie dice 12 créditos y 12+24 horas. El resumen del PDF dice 174, que no es ninguna de las dos sumas (176 de las materias, 170 de los pies), así que tampoco el total del programa sirve. |
 
-Los otros 35 son: administración tecnológica, artes visuales, biología, ciencia y tecnología de alimentos, ciencias
+Los 35 validados por pie son: administración tecnológica, artes visuales, biología, ciencia y tecnología de alimentos, ciencias
 ambientales, cine, contaduría pública, diseño, diseño para la comunicación interactiva, ingeniería biomédica, de la
 calidad, de producción, de sistemas, de telecomunicaciones, electromecánica, electrónica, financiera, mecatrónica,
 interpretación y traducción de lengua de señas colombiana-español, marketing, química industrial y las tecnologías.
@@ -133,16 +138,24 @@ Los PDFs tienen texto (no son imágenes), así que se usa `pdfplumber`, que da c
 
 ## Validación
 
-Para cada nivel se compara la **suma de créditos de las materias leídas** con el **total del pie** del PDF. Si no
-coinciden (o un recuadro no tiene los números esperados y no se puede deducir), el programa queda con
-`"validado": false` y la lista `problemas` explica qué falló. El campo `validacion` dice qué chequeo se usó:
-`"pie_por_nivel"` (el que valida hoy a los 35), `"total_programa"` (reservado para un PDF sin pie por nivel pero con
-total impreso; hoy ningún PDF lo necesita) o `"ninguna"`. Además hay `avisos` (cosas que no invalidan, como un número suelto del PDF que se
+Hay dos formas de dar por bueno un programa, y se prueban en este orden:
+
+1. **Pie por nivel** (`"validacion": "pie_por_nivel"`). Para cada nivel se compara la **suma de créditos de las
+   materias leídas** con el **total del pie** del PDF. Si todos los niveles coinciden, queda validado.
+2. **Total del programa** (`"validacion": "total_programa"`). Si algún pie no coincide pero el PDF imprime un total de
+   créditos del programa y la suma de **todas** las materias es exactamente ese número, también queda validado. Es
+   el caso de Física: los pies de los niveles 2 a 5 olvidaron contar Inglés I-IV, pero el total del programa (144)
+   sí incluye esas materias. Los niveles que no cuadraban se pasan de `problemas` a `avisos`, con un texto como
+   "El pie del nivel 2 dice 16 y las materias suman 18; se valido con el total del programa (144)".
+
+Si ninguna de las dos se cumple (o no hay total impreso, o un recuadro no tiene los números esperados y no se puede
+deducir), el programa queda con `"validado": false`, `"validacion": "ninguna"` y la lista `problemas` explica qué
+falló. Además hay `avisos` (cosas que no invalidan, como un número suelto del PDF que se
 descartó). Como chequeo extra, las horas por semana deben ser `3 x créditos` y los totales `16 x horas semanales`.
 
 ## Qué trae `planes.json`
 
-En la raíz, `resumen` (programas, validados, sin validar, sin malla). Por programa: `slug`, `nombre`, `pdf_url`,
+En la raíz, `resumen` (programas, validados, sin validar, sin malla y `por_metodo`, los validados por cada método). Por programa: `slug`, `nombre`, `pdf_url`,
 `pdf_sha256`, `pagina_url`, `pensum`, `fecha_pensum`, `propedeutico`, `validado`, `validacion`, `problemas`, `avisos`,
 `comparte_malla_con` (si otro programa usa el mismo PDF), `sin_malla` (motivo, si no hay PDF o no tiene texto),
 `creditos_total_programa_pdf` (el total del cuadro resumen del PDF, si se encontró), conteos y `niveles`. Cada nivel tiene `nivel`, `creditos_pie`, `creditos_materias` y `materias`;
