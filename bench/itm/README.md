@@ -181,7 +181,11 @@ materias propedéuticas en `propedeuticas`.
 - Los créditos deducidos de las horas y el pie corregido de Cine quedan como `avisos`: revísalos si vas a depender de
   esos recuadros.
 
-## Siguiente paso (todavía no hecho)
+## Quién usa `planes.json`
 
-Conectar `planes.json` con el generador de escenarios (`bench/generate_scenario.py`) y con el catálogo de
-demostración (`DemoCatalog`) para usar materias y créditos reales. Hoy `planes.json` no se usa en ninguno de los dos.
+- **Generador de escenarios de la prueba de carga** (hecho): `python3 bench/generate_scenario.py --profile itm
+  --plans bench/itm/planes.json` usa las materias y créditos reales; los grupos, horarios, cupos y estudiantes siguen
+  siendo sintéticos. Reglas y ejemplo en [`bench/README.md`](../README.md#con-materias-y-créditos-reales-del-itm---plans);
+  el [laboratorio](../../lab/README.md#1-escenario) lo ofrece con una casilla.
+- **Catálogo de demostración (`DemoCatalog`)** (todavía no hecho): hoy no usa `planes.json`.
+- El simulador de la tesis no lo usa y no cambia.
