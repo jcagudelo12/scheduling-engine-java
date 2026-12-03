@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>sched</groupId>
+        <artifactId>sched-engine</artifactId>
+        <version>0.1.0</version>
+    </parent>
+
+    <artifactId>sched-sdk</artifactId>
+    <description>
+        SDK de integración (ADR 0007): agente que la universidad instala. Lee su base académica, detecta los
+        cambios y los envía al motor por el contrato gRPC. Solo depende de proto/, nunca de los módulos del motor.
+        Ejecutar: java -jar sdk/target/sched-sdk.jar (configuración por variables de entorno, ver sdk/README.md).
+    </description>
+
+    <dependencies>
+        <!--
+          Solo el contrato. Se excluye sched-domain: proto/ lo trae por sus conversiones (Convert), que el SDK
+          no usa. Así el agente no puede depender del dominio del motor ni por descuido.
+        -->
+        <dependency>
+            <groupId>sched</groupId>
+            <artifactId>sched-proto</artifactId>
+            <exclusions>
+                <exclusion><groupId>sched</groupId><artifactId>sched-domain</artifactId></exclusion>
+            </exclusions>
+        </dependency>
+        <dependency><groupId>io.grpc</groupId><artifactId>grpc-netty-shaded</artifactId></dependency>
+        <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></dependency>
+        <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId></dependency>
+        <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-simple</artifactId><scope>runtime</scope></dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency><groupId>io.grpc</groupId><artifactId>grpc-inprocess</artifactId><scope>test</scope></dependency>
+        <!-- PostgreSQL real en un contenedor; las pruebas se saltan si no hay Docker. -->
+        <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-junit-jupiter</artifactId><scope>test</scope></dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <!-- Reemplaza la configuración de shade que trae spring-boot-starter-parent. -->
+                        <configuration combine.self="override">
+                            <finalName>sched-sdk</finalName>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>sched.sdk.Main</mainClass>
+                                    <manifestEntries>
+                                        <!-- Netty (gRPC) carga librerías nativas; Java 22+ lo exige explícito. -->
+                                        <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                                    </manifestEntries>
+                                </transformer>
+                                <!-- gRPC registra sus transportes y resolutores, y JDBC su driver, en META-INF/services. -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>META-INF/MANIFEST.MF</exclude>
+                                        <exclude>META-INF/versions/*/module-info.class</exclude>
+                                        <exclude>module-info.class</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

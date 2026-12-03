@@ -52,7 +52,7 @@
                 <configuration>
                     <systemPropertyVariables>
                         <!-- Clases de todos los módulos, también simulation y benchmarks (que quality no lleva como dependencia). -->
-                        <sched.classes.dirs>${project.basedir}/../domain/target/classes,${project.basedir}/../solver/target/classes,${project.basedir}/../application/target/classes,${project.basedir}/../proto/target/classes,${project.basedir}/../adapters/in-memory/target/classes,${project.basedir}/../adapters/grpc-catalog/target/classes,${project.basedir}/../adapters/grpc-events/target/classes,${project.basedir}/../adapters/nats-bus/target/classes,${project.basedir}/../adapters/gateway-http/target/classes,${project.basedir}/../server/target/classes,${project.basedir}/../simulation/target/classes,${project.basedir}/../benchmarks/target/classes</sched.classes.dirs>
+                        <sched.classes.dirs>${project.basedir}/../domain/target/classes,${project.basedir}/../solver/target/classes,${project.basedir}/../application/target/classes,${project.basedir}/../proto/target/classes,${project.basedir}/../adapters/in-memory/target/classes,${project.basedir}/../adapters/grpc-catalog/target/classes,${project.basedir}/../adapters/grpc-events/target/classes,${project.basedir}/../adapters/nats-bus/target/classes,${project.basedir}/../adapters/gateway-http/target/classes,${project.basedir}/../server/target/classes,${project.basedir}/../simulation/target/classes,${project.basedir}/../benchmarks/target/classes,${project.basedir}/../sdk/target/classes</sched.classes.dirs>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

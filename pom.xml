@@ -32,6 +32,7 @@
         <module>adapters/gateway-http</module>
         <module>server</module>
         <module>simulation</module>
+        <module>sdk</module>
         <module>benchmarks</module>
         <!-- Al final: pruebas de arquitectura y reporte agregado de cobertura (ver quality/pom.xml). -->
         <module>quality</module>

@@ -2,6 +2,8 @@
 #   docker build -t sched-engine-java .
 # Imagen del simulador de institución (herramienta de desarrollo, ver docs/simulador.md):
 #   docker build --target simulator -t sched-simulator-java .
+# Imagen del SDK de integración, el agente que instala la universidad (ver sdk/README.md):
+#   docker build --target sdk -t sched-sdk-java .
 FROM maven:3.9.16-eclipse-temurin-25 AS builder
 WORKDIR /app
 COPY . .
@@ -22,6 +24,23 @@ COPY --from=simulator-builder /app/simulation/target/sched-simulation.jar /app/s
 COPY simulation/fixtures /app/simulation/fixtures
 USER sched
 ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/sched-simulation.jar"]
+
+FROM maven:3.9.16-eclipse-temurin-25 AS sdk-builder
+WORKDIR /app
+COPY . .
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -q -B package -DskipTests -pl sdk -am
+
+FROM eclipse-temurin:25-jre AS sdk
+RUN useradd --system --no-create-home sched \
+    && mkdir -p /var/lib/sched-sdk && chown sched /var/lib/sched-sdk
+COPY --from=sdk-builder /app/sdk/target/sched-sdk.jar /app/sched-sdk.jar
+# El estado (último seq confirmado) va en un volumen. Las claves y direcciones llegan por variables de entorno
+# (SDK_*): nunca se guardan en la imagen.
+ENV SDK_ESTADO=/var/lib/sched-sdk/estado.json
+VOLUME /var/lib/sched-sdk
+USER sched
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/sched-sdk.jar"]
 
 # La imagen del motor va al final: es la que se construye cuando no se indica --target.
 FROM eclipse-temurin:25-jre
