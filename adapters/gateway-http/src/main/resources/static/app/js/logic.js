@@ -47,15 +47,16 @@ export function slotsText(slots) {
     .join(', ');
 }
 
-// Franjas a evitar
+// Franjas a evitar y franjas permitidas (misma grilla y mismo formato de ventana)
 
 export const cellKey = (day, hour) => `${day}:${hour}`;
 
 /**
- * Celdas marcadas (conjunto de "día:hora", una celda = 1 h) a ventanas `avoid`: las horas
- * consecutivas de un mismo día se unen en una sola ventana.
+ * Celdas marcadas (conjunto de "día:hora", una celda = 1 h) a ventanas `{ day, start_minute,
+ * end_minute }`: las horas consecutivas de un mismo día se unen en una sola ventana. Sirve igual
+ * para `avoid` (franjas a evitar) y para `allowed` (franjas en que el estudiante puede asistir).
  */
-export function cellsToAvoid(cells) {
+export function cellsToWindows(cells) {
   const windows = [];
   for (const day of DAYS) {
     let start = null;
@@ -70,6 +71,9 @@ export function cellsToAvoid(cells) {
   }
   return windows;
 }
+
+/** Nombre anterior de {@link cellsToWindows}, para las franjas a evitar. */
+export const cellsToAvoid = cellsToWindows;
 
 /** Cantidad máxima de ventanas que acepta el motor por defecto (SCHED_MAX_AVOID). */
 export const tooManyWindows = (windows) => windows.length > MAX_AVOID;
@@ -88,25 +92,93 @@ export function parseCourses(text) {
   return { courses, invalid };
 }
 
+// Filtros estrictos (jornada, sede, franjas permitidas)
+
+export const FILTER_MODES = { NONE: 'none', SHIFT: 'shift', ALLOWED: 'allowed' };
+const MAX_SHIFTS = 10;
+const MAX_CAMPUSES = 20;
+const MAX_FILTER_TEXT = 64;
+
+/**
+ * "diurna, Nocturna; diurna" -> { values: ['diurna','Nocturna'], invalid: [] }. Separa por coma,
+ * punto y coma o salto de línea; quita espacios y repetidos (sin distinguir mayúsculas). Son
+ * inválidos los textos de más de 64 caracteres o con caracteres de control.
+ */
+export function parseFilterList(text) {
+  const values = [];
+  const invalid = [];
+  const seen = new Set();
+  for (const raw of String(text ?? '').split(/[,;\n]/)) {
+    const value = raw.trim();
+    if (!value) continue;
+    // eslint-disable-next-line no-control-regex
+    if (value.length > MAX_FILTER_TEXT || /[\u0000-\u001f\u007f-\u009f]/.test(value)) {
+      invalid.push(value);
+      continue;
+    }
+    const key = value.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      values.push(value);
+    }
+  }
+  return { values, invalid };
+}
+
+/**
+ * Filtros de la pantalla a los campos de la solicitud. Jornada y franjas permitidas son
+ * excluyentes: solo cuenta la que indica `mode`. La sede se combina con cualquiera. Devuelve
+ * { shifts, campuses, allowed, error }; `error` es un texto para el estudiante o null.
+ */
+export function filtersFrom({ mode, shiftsText, campusesText, allowedCells }) {
+  const result = { shifts: [], campuses: [], allowed: [], error: null };
+  const campuses = parseFilterList(campusesText);
+  if (campuses.invalid.length > 0) result.error = `Sede no válida: ${campuses.invalid.join(', ')}.`;
+  else if (campuses.values.length > MAX_CAMPUSES) result.error = `Indica a lo sumo ${MAX_CAMPUSES} sedes.`;
+  else result.campuses = campuses.values;
+  if (mode === FILTER_MODES.SHIFT) {
+    const shifts = parseFilterList(shiftsText);
+    if (shifts.invalid.length > 0) result.error ??= `Jornada no válida: ${shifts.invalid.join(', ')}.`;
+    else if (shifts.values.length > MAX_SHIFTS) result.error ??= `Indica a lo sumo ${MAX_SHIFTS} jornadas.`;
+    else if (shifts.values.length === 0) result.error ??= 'Escribe al menos una jornada o elige "Sin filtro".';
+    else result.shifts = shifts.values;
+  } else if (mode === FILTER_MODES.ALLOWED) {
+    const allowed = cellsToWindows(allowedCells ?? new Set());
+    if (allowed.length === 0) result.error ??= 'Marca al menos una hora en que puedas asistir o elige "Sin filtro".';
+    else if (tooManyWindows(allowed)) result.error ??= 'Marcaste demasiadas ventanas separadas; agrúpalas o quita algunas.';
+    else result.allowed = allowed;
+  }
+  return result;
+}
+
+/** `true` si la solicitud lleva algún filtro estricto. */
+export const hasFilters = ({ shifts, campuses, allowed }) =>
+  (shifts?.length ?? 0) > 0 || (campuses?.length ?? 0) > 0 || (allowed?.length ?? 0) > 0;
+
 // Solicitudes
 
 /**
  * Cuerpo de /combinations. Con token, el estudiante y los cursos salen del token firmado: no se
  * envían. Sin token (SCHED_AUTH=none) van en el cuerpo.
  */
-export function buildCombinationsRequest({ studentId, courses, avoid, withToken }) {
+export function buildCombinationsRequest({ studentId, courses, avoid, withToken, shifts, campuses, allowed }) {
   const body = {};
   if (!withToken) {
     body.student_id = studentId;
     body.eligible_courses = courses;
   }
   if (avoid && avoid.length > 0) body.avoid = avoid;
+  if (shifts && shifts.length > 0) body.shifts = shifts;
+  if (campuses && campuses.length > 0) body.campuses = campuses;
+  if (allowed && allowed.length > 0) body.allowed = allowed;
   return body;
 }
 
 /** `selection` es { curso: grupo }; `enrolled`, lista de grupos que deben estar en `selection`. */
-export function buildAlternativesRequest({ studentId, courses, avoid, withToken, selection, enrolled }) {
-  const body = buildCombinationsRequest({ studentId, courses, avoid, withToken });
+export function buildAlternativesRequest({
+  studentId, courses, avoid, withToken, selection, enrolled, shifts, campuses, allowed,
+}) {
+  const body = buildCombinationsRequest({ studentId, courses, avoid, withToken, shifts, campuses, allowed });
   body.selection = { ...selection };
   const chosen = new Set(Object.values(selection));
   const kept = (enrolled ?? []).filter((section) => chosen.has(section));
@@ -165,6 +237,8 @@ export function reasonText(change) {
       return `${course}: el grupo ${change.from} se quedó sin cupo; te proponemos el ${change.to}.`;
     case 'clash':
       return `${course}: el grupo ${change.from} se cruza con otro de tu selección; te proponemos el ${change.to}.`;
+    case 'filtered':
+      return `${course}: el grupo ${change.from} no cumple los filtros que elegiste; te proponemos el ${change.to}.`;
     case 'rearranged':
       return `${course}: cambia del ${change.from} al ${change.to} para acomodar los demás cambios (el ${change.from} seguía siendo válido).`;
     case 'not_selected':
@@ -172,6 +246,23 @@ export function reasonText(change) {
     default:
       return `${course}: cambia ${change.from ?? 'sin grupo'} por ${change.to}.`;
   }
+}
+
+/** Jornada y sede de un grupo en una frase corta ("Jornada: noche · Sede: Sede Norte"); vacía si no hay. */
+export function sectionExtraText(section) {
+  const parts = [];
+  if (section.shift) parts.push(`Jornada: ${section.shift}`);
+  if (section.campus) parts.push(`Sede: ${section.campus}`);
+  return parts.join(' · ');
+}
+
+/** Aviso cuando algún curso se quedó sin ningún grupo; null si todos tienen opciones. */
+export function noOptionsText(courses, filtersActive) {
+  if (!courses || courses.length === 0) return null;
+  const list = courses.join(', ');
+  return filtersActive
+    ? `Con los filtros elegidos, estas asignaturas no tienen ningún grupo disponible: ${list}. Prueba con otros filtros o quítalos.`
+    : `Estas asignaturas no tienen ningún grupo con cupo disponible: ${list}.`;
 }
 
 export function creditsText(totalCredits, maxCredits) {
@@ -207,9 +298,9 @@ export function errorMessage({ status, body }) {
     case 401:
       return { title: 'No autorizado', detail: 'El token falta, es inválido o venció. Pega un token nuevo e inténtalo otra vez.' };
     case 400:
-      return { title: 'Solicitud no válida', detail: json?.message ?? 'Revisa las asignaturas y las franjas elegidas.' };
+      return { title: 'Solicitud no válida', detail: json?.message ?? 'Revisa las asignaturas, los filtros y las franjas elegidas.' };
     case 413:
-      return { title: 'Solicitud demasiado grande', detail: 'Reduce las asignaturas o las franjas a evitar.' };
+      return { title: 'Solicitud demasiado grande', detail: 'Reduce las asignaturas, los filtros o las franjas elegidas.' };
     case 422:
       return {
         title: 'Demasiados créditos',

@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  DEFAULT_TIMEOUT_MS, TIMEOUT_MESSAGE,
-  buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToAvoid, conflictsText,
-  courseColors, creditsText, decodeTokenPayload, errorMessage, hhmmToMinutes, minutesToHHMM, parseCourses,
-  reasonText, selectionFrom, slotsText, timeoutFromQuery,
+  DEFAULT_TIMEOUT_MS, FILTER_MODES, TIMEOUT_MESSAGE,
+  buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToAvoid, cellsToWindows, conflictsText,
+  courseColors, creditsText, decodeTokenPayload, errorMessage, filtersFrom, hasFilters, hhmmToMinutes, minutesToHHMM,
+  noOptionsText, parseCourses, parseFilterList, reasonText, sectionExtraText, selectionFrom, slotsText, timeoutFromQuery,
 } from '../../main/resources/static/app/js/logic.js';
 
 const b64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -167,4 +167,63 @@ test('se limpia el temporizador cuando responde a tiempo', async () => {
   await call(fakeFetch((resolve) => resolve(response(200, '{}'))), { timers });
   assert.equal(cleared.length, 1);
   assert.equal(cleared[0].ms, 40);
+});
+
+// Filtros estrictos
+
+test('cellsToWindows es el mismo cálculo que cellsToAvoid', () => {
+  const cells = new Set([cellKey('monday', 6), cellKey('monday', 7), cellKey('monday', 18)]);
+  assert.equal(cellsToAvoid, cellsToWindows);
+  assert.deepEqual(cellsToWindows(cells), [
+    { day: 'monday', start_minute: 360, end_minute: 480 },
+    { day: 'monday', start_minute: 1080, end_minute: 1140 },
+  ]);
+});
+
+test('la lista de jornadas o sedes se separa por coma, sin vacíos ni repetidos', () => {
+  assert.deepEqual(parseFilterList(' diurna, Nocturna ;DIURNA,, '), { values: ['diurna', 'Nocturna'], invalid: [] });
+  assert.deepEqual(parseFilterList('').values, []);
+  const bad = parseFilterList(`${'x'.repeat(65)}, ok, mal\u0007`);
+  assert.deepEqual(bad.values, ['ok']);
+  assert.equal(bad.invalid.length, 2);
+});
+
+test('los filtros de la pantalla respetan el modo: jornada y franjas son excluyentes', () => {
+  const allowedCells = new Set([cellKey('monday', 6), cellKey('monday', 7)]);
+  const none = filtersFrom({ mode: FILTER_MODES.NONE, shiftsText: 'diurna', campusesText: '', allowedCells });
+  assert.deepEqual(none, { shifts: [], campuses: [], allowed: [], error: null });
+  const shift = filtersFrom({ mode: FILTER_MODES.SHIFT, shiftsText: 'diurna, noche', campusesText: 'Sede Norte', allowedCells });
+  assert.deepEqual(shift, { shifts: ['diurna', 'noche'], campuses: ['Sede Norte'], allowed: [], error: null });
+  const allowed = filtersFrom({ mode: FILTER_MODES.ALLOWED, shiftsText: 'diurna', campusesText: '', allowedCells });
+  assert.deepEqual(allowed.allowed, [{ day: 'monday', start_minute: 360, end_minute: 480 }]);
+  assert.deepEqual(allowed.shifts, []);
+});
+
+test('filtros incompletos o inválidos dan un error para el estudiante', () => {
+  assert.match(filtersFrom({ mode: FILTER_MODES.SHIFT, shiftsText: ' ', campusesText: '' }).error, /al menos una jornada/);
+  assert.match(filtersFrom({ mode: FILTER_MODES.ALLOWED, campusesText: '', allowedCells: new Set() }).error, /al menos una hora/);
+  assert.match(filtersFrom({ mode: FILTER_MODES.NONE, campusesText: 'x'.repeat(70) }).error, /Sede no válida/);
+  assert.match(filtersFrom({ mode: FILTER_MODES.SHIFT, shiftsText: Array.from({ length: 11 }, (_, i) => `j${i}`).join(',') }).error, /a lo sumo 10/);
+});
+
+test('la solicitud lleva los filtros solo si no están vacíos', () => {
+  const allowed = [{ day: 'monday', start_minute: 360, end_minute: 480 }];
+  assert.deepEqual(buildCombinationsRequest({ withToken: true, shifts: [], campuses: [], allowed: [] }), {});
+  assert.deepEqual(buildCombinationsRequest({ withToken: true, shifts: ['diurna'], campuses: ['Norte'] }),
+    { shifts: ['diurna'], campuses: ['Norte'] });
+  const alt = buildAlternativesRequest({ withToken: true, selection: { A: 'A-01' }, allowed });
+  assert.deepEqual(alt.allowed, allowed);
+  assert.equal('shifts' in alt, false);
+  assert.equal(hasFilters({ shifts: [], campuses: [], allowed: [] }), false);
+  assert.equal(hasFilters({ campuses: ['Norte'] }), true);
+});
+
+test('jornada y sede del grupo, y el aviso de asignaturas sin grupos', () => {
+  assert.equal(sectionExtraText({ shift: 'noche', campus: 'Sede Norte' }), 'Jornada: noche · Sede: Sede Norte');
+  assert.equal(sectionExtraText({ shift: null, campus: null }), '');
+  assert.equal(noOptionsText([], true), null);
+  assert.match(noOptionsText(['MAT101', 'FIS101'], true),
+    /Con los filtros elegidos, estas asignaturas no tienen ningún grupo disponible: MAT101, FIS101/);
+  assert.match(noOptionsText(['MAT101'], false), /ningún grupo con cupo disponible: MAT101/);
+  assert.match(reasonText({ course: 'MAT', from: 'MAT-01', to: 'MAT-02', reason: 'filtered' }), /no cumple los filtros/);
 });

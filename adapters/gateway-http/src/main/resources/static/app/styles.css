@@ -136,6 +136,11 @@ button:disabled { opacity: .6; cursor: progress; }
 .avoid-grid [role="gridcell"][aria-selected="true"] { background: var(--avoid-bg); color: var(--avoid-fg); border-color: var(--avoid-fg); font-weight: 700; }
 .avoid-grid [role="gridcell"][aria-selected="true"]::after { content: "×"; }
 .avoid-grid .row { display: contents; }
+/* Franjas permitidas: lo marcado es lo que SÍ se acepta, así que va en verde y con ✓ (no con ×). */
+.allowed-grid [role="gridcell"][aria-selected="true"] { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok-fg); }
+.allowed-grid [role="gridcell"][aria-selected="true"]::after { content: "✓"; }
+fieldset.filters { border: 1px solid var(--border, currentColor); border-radius: .4rem; margin: .5rem 0; padding: .5rem .75rem; }
+fieldset.filters label.check { display: inline-flex; gap: .4rem; align-items: center; font-weight: 400; margin: 0 1rem 0 0; min-height: 2.75rem; }
 
 /* Tarjetas de resultados */
 .cards { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); }
