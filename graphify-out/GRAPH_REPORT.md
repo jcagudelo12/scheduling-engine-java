@@ -1,29 +1,30 @@
 # Graph Report - scheduling-engine-java  (2026-12-03)
 
 ## Corpus Check
-- 349 files · ~259,953 words
+- 353 files · ~308,907 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 18 file(s) not represented in the graph (top: (none) 5, .properties 5, .proto 4)
 
 ## Summary
-- 4076 nodes · 12395 edges · 187 communities (120 shown, 67 thin omitted)
-- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 946 edges (avg confidence: 0.85)
+- 4201 nodes · 12669 edges · 188 communities (127 shown, 61 thin omitted)
+- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 949 edges (avg confidence: 0.85)
 - Token cost: 815,147 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c1b49b66`
+- Built from commit: `18163498`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- CourseId
+- .identifiersRejectNullCompareByValueAndPrintTheirValue
 - history.py
 - TimeSlot
 - ExperimentConfig
-- .calibrate
+- ParameterSpace
 - JetStreamIntegrationTest
-- Ingesta gRPC del catálogo
+- CatalogReplica
 - Cliente web /app
+- import_planes.py
 - SeatStream
 - CatalogReplica.java
 - Lab: corrida en vivo
@@ -35,10 +36,10 @@
 - Documentos de calidad y ADR
 - SectionSeats
 - Experimento y flujos A/B
-- arraylist
-- MicrometerEngineMetricsTest
+- re
+- scenarios.py
 - Compose de observación
-- Resúmenes de bench (Python)
+- pathlib
 - Compose del laboratorio
 - Generador de escenarios
 - io.micrometer.core.instrument.MeterRegistry
@@ -46,37 +47,37 @@
 - CI de GitHub Actions
 - Exportador de casos HTTP
 - CombinationsController
-- Configuración web del servidor
+- RequestLimits
 - Razones de rechazo JWT
 - Solver y propiedades
-- .prepare
+- .run
 - streamlit
 - Exportador vectores JWT
-- .execute
+- EngineConfig
 - Prueba de extremo a extremo
 - Herramienta de llaves dev
 - Gráficas de bench
-- Calentamiento JVM
+- ForwardCheckingSolver
 - Convert
 - Compose de bench
 - experiments.py
 - Forward Checking Solver
 - LogConfidentialityTest.java
-- ReactiveStudent
-- Readiness
+- java.util.random.RandomGenerator
+- HealthController
 - TestPki.java
 - run pico
 - Engine Metrics
 - org.springframework.http.ResponseEntity
-- sched.domain.CourseId
+- .execute
 - JwtVerifyBenchmark.java
 - Outcome
-- .execute
+- json
 - Body Size Limit Filter
-- Warmup
+- IngestGrpcMutualTlsTest
 - AssistedStudent
 - .alternatives
-- .execute
+- Results
 - InvalidRequestException
 - MainHypothesis
 - docker compose
@@ -92,25 +93,25 @@
 - Http Layer Test
 - POST /combinations
 - Http Metrics Filter
-- IngestUseCasesTest
+- .combinations
 - Shapiro Wilk
 - Schedule
 - docker compose.pico
 - Log Confidentiality Test
 - Warmup End To End Test
 - StudentFilters
-- Seat Storm
+- main
 - Distance Test
-- EnrollmentRules
+- CourseId
 - Summary
 - JwtAuthFilter
 - benchmarks README
 - docker compose (3)
 - PortException
-- .prepare
+- leer_caja
 - IngestReliabilityTest
-- SensitivityMarkdown
-- CatalogEventsGrpcService.java
+- SensitivityRunner
+- warmup-summary.py
 - Export Solver Cases
 - docker compose (4)
 - Calentamiento de la JVM (SCHED_WARMUP)
@@ -128,12 +129,12 @@
 - Public Keys Test
 - services
 - bench README (load test)
-- io.micrometer.core.instrument.MeterRegistry
+- WarmupMeters
 - 0001 arquitectura hexagonal
 - Role
 - run-demo.sh
-- IngestGrpcServer
-- SectionCost
+- GrpcCredentials
+- Importador de planes de estudio del ITM (prototipo)
 - profile server
 - docker compose (5)
 - docker compose (6)
@@ -148,11 +149,11 @@
 - run
 - Conceptos base
 - Main (comandos del simulador)
-- Shift
+- java.util.SplittableRandom
 - test app
 - StudentFiltersHttpTest
-- .penaltyOf
-- Backtracking Solver Test
+- profile-breakdown.py
+- Search
 - docker compose.pico (3)
 - overflow run
 - Analysis
@@ -167,18 +168,18 @@
 - docker compose.pico (6)
 - docker compose.pico (7)
 - docker compose (9)
-- .experiment
+- .handleCreditLimit
 - LatencyProbe.java
 - docker compose.pico (8)
 - Experimento pareado reactivo (A) vs asistido (B)
 - generate
 - docker compose (10)
 - docker compose (11)
-- WarmupSettings
+- AuthMode
 - conceptos base (2)
 - run-experiment.sh
-- StudentId
-- .write
+- Scenario.java
+- Condition
 - package
 - cpu
 - latency p99
@@ -189,10 +190,9 @@
 - conceptos base (5)
 - pom (2)
 - AppWebConfig
-- GenerateCombinationsTest
 - 0013-filtros-estrictos-del-estudiante.md
-- .exceeds
 - SDK como agente instalado en la universidad (sdk/)
+- StreamObserver<>
 
 ## God Nodes (most connected - your core abstractions)
 1. `CourseId` - 166 edges
@@ -241,59 +241,59 @@
 - **Verificación del token del estudiante** — docs_adr_0004_contexto_del_estudiante_en_token_firmado_jwtauthfilter, docs_adr_0004_contexto_del_estudiante_en_token_firmado_jwtverifier, docs_adr_0004_contexto_del_estudiante_en_token_firmado_studentcontext, docs_adr_0004_contexto_del_estudiante_en_token_firmado_bouncycastle_ed25519 [INFERRED 0.85]
 - **Evidence behind the main conclusion (Ttotal reduction vs 20%)** — simulation_experiments_resultados_analysis_main_hypothesis, simulation_experiments_resultados_sensitivity_variations, simulation_experiments_resultados_sensitivity_browse_breakpoint, simulation_experiments_resultados_sensitivity_replicas [INFERRED 0.85]
 
-## Communities (187 total, 67 thin omitted)
-
-### Community 0 - "CourseId"
-Cohesion: 0.11
-Nodes (4): CourseId, Section, SectionId, ValueObjectsTest
+## Communities (188 total, 61 thin omitted)
 
 ### Community 1 - "history.py"
 Cohesion: 0.05
-Nodes (61): aligned_load_table(), all_runs(), base_folder(), clean_note(), compare_experiments(), config_diff(), delete_run(), describe_experiment() (+53 more)
+Nodes (64): aligned_load_table(), all_runs(), base_folder(), clean_note(), compare_experiments(), config_diff(), delete_run(), describe_experiment() (+56 more)
 
 ### Community 2 - "TimeSlot"
-Cohesion: 0.11
-Nodes (18): AppException, CatalogUnavailable, CatalogLogEntry, Change, ApplyOutcome, APPLIED, DUPLICATE, CatalogChange (+10 more)
+Cohesion: 0.09
+Nodes (15): ApplyOutcome, APPLIED, DUPLICATE, Preferences, StudentContext, StudentId, TimeSlot, Weekday (+7 more)
 
 ### Community 3 - "ExperimentConfig"
-Cohesion: 0.09
-Nodes (15): ExperimentConfig, ArrivalParams, EngineParams, PlatformParams, TimeParams, SensitivityCli, Outcome, SensitivityRunner (+7 more)
+Cohesion: 0.10
+Nodes (13): ExperimentConfig, ArrivalParams, BehaviorParams, Dist, EngineParams, PlatformParams, PopulationParams, TimeParams (+5 more)
 
-### Community 4 - ".calibrate"
-Cohesion: 0.11
-Nodes (10): Calibrator, Sensitivity, Fit, Objective, ParameterSpace, ParamSpec, Search, Point (+2 more)
+### Community 4 - "ParameterSpace"
+Cohesion: 0.16
+Nodes (4): Calibrator, Sensitivity, ParameterSpace, ParamSpec
 
 ### Community 5 - "JetStreamIntegrationTest"
-Cohesion: 0.19
-Nodes (5): JetStreamIntegrationTest, Instance, Recorder, SeatsChanged, SectionUpserted
+Cohesion: 0.15
+Nodes (7): JetStreamIntegrationTest, Recorder, Change, SeatsChanged, SectionUpserted, CatalogEvent, SectionId
 
-### Community 6 - "Ingesta gRPC del catálogo"
-Cohesion: 0.11
-Nodes (12): CatalogGrpcService, InMemoryCatalogLog, ApplyLogEntry, CatalogReplica, IngestCatalog, IngestCatalogEvent, IngestState, CatalogLog (+4 more)
+### Community 6 - "CatalogReplica"
+Cohesion: 0.06
+Nodes (25): HttpExceptionHandler, HealthControllerTest, CatalogGrpcService, InMemoryCatalogLog, CatalogFollower, Instance, AppException, CatalogUnavailable (+17 more)
 
 ### Community 7 - "Cliente web /app"
 Cohesion: 0.07
 Nodes (67): base64UrlToText(), buildAlternativesRequest(), buildCombinationsRequest(), callEngine(), cellKey(), cellsToAvoid, cellsToWindows(), conflictsText() (+59 more)
 
+### Community 8 - "import_planes.py"
+Cohesion: 0.11
+Nodes (39): caja(), encabezados(), _pdf(), pie(), _pie(), plano(), test_agrupar_en_cadena(), test_caja_de_cero_creditos_o_con_pocos_numeros_no_es_problema() (+31 more)
+
 ### Community 9 - "SeatStream"
-Cohesion: 0.09
-Nodes (5): FakeInstitution, StreamObserver<>, StreamObserver<>, SeatStream, StreamObserver<>
+Cohesion: 0.06
+Nodes (10): CatalogEventsGrpcService, StreamObserver<>, EventStream, StreamObserver<>, StreamObserver<>, FakeInstitution, StreamObserver<>, StreamObserver<> (+2 more)
 
 ### Community 10 - "CatalogReplica.java"
-Cohesion: 0.19
-Nodes (5): SequenceGap, Admission, DUPLICATE, NEXT, SequenceGapException
+Cohesion: 0.14
+Nodes (6): SequenceGap, Admission, DUPLICATE, NEXT, SequenceGapException, StreamObserver<>
 
 ### Community 11 - "Lab: corrida en vivo"
-Cohesion: 0.06
-Nodes (48): live_panel(), show_live(), bench/run-pico.sh (usado por el laboratorio), active_run(), build_env(), busy_ports(), cleanup_containers(), cpu_warning() (+40 more)
+Cohesion: 0.05
+Nodes (51): live_panel(), show_live(), bench/run-pico.sh (usado por el laboratorio), active_run(), build_env(), busy_ports(), cleanup_containers(), cpu_warning() (+43 more)
 
 ### Community 12 - "Calibration"
-Cohesion: 0.14
-Nodes (4): Calibration, Category, ProfileGenerator, Seeds
+Cohesion: 0.21
+Nodes (6): Fit, Objective, Calibration, Category, CalibrationReport, Comparison
 
 ### Community 13 - "list"
 Cohesion: 0.07
-Nodes (3): AnalysisCli, Bootstrap, CalibrationCli
+Nodes (3): Combinations, AnalysisCli, Bootstrap
 
 ### Community 16 - "Scripts k6"
 Cohesion: 0.05
@@ -305,31 +305,39 @@ Nodes (25): ADR 0008 grupos llenos en el pico de matricula (E1), ADR 0009 tiempo
 
 ### Community 18 - "SectionSeats"
 Cohesion: 0.14
-Nodes (7): Snapshot, Reader, Catalog, Entry, SectionRemoved, SectionSeats, CatalogTest
+Nodes (6): Reader, Catalog, Entry, SectionRemoved, SectionSeats, CatalogTest
 
 ### Community 19 - "Experimento y flujos A/B"
 Cohesion: 0.07
 Nodes (31): docs/simulador.md, Calibración del flujo A con la consulta a estudiantes, base.json, calibrated.json, Flujo A (reactivo), Flujo B (asistido, sin datos empíricos), Piso de ruido (n=135), Parámetros no identificables (+23 more)
 
+### Community 20 - "re"
+Cohesion: 0.08
+Nodes (20): agrupar(), columna_de(), encontrar_encabezados(), encontrar_enlace_malla(), encontrar_inicio_propedeutico(), encontrar_pie(), encontrar_total_programa(), es_entero() (+12 more)
+
+### Community 21 - "scenarios.py"
+Cohesion: 0.13
+Nodes (17): default_semester_counts(), generate(), list_scenarios(), load(), new_id(), ScenarioConfig, ScenarioInfo, slug() (+9 more)
+
 ### Community 22 - "Compose de observación"
 Cohesion: 0.05
 Nodes (36): command, container_name, cpuset, image, volumes, GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, GF_ANALYTICS_CHECK_FOR_UPDATES, GF_ANALYTICS_FEEDBACK_LINKS_ENABLED (+28 more)
 
-### Community 23 - "Resúmenes de bench (Python)"
-Cohesion: 0.04
-Nodes (34): prom(), alloc(), classify(), classify_frame(), cpu(), frame_name(), own_methods(), read() (+26 more)
+### Community 23 - "pathlib"
+Cohesion: 0.07
+Nodes (4): prom(), cpu_in_window(), mem_max(), demo_is_off()
 
 ### Community 24 - "Compose del laboratorio"
 Cohesion: 0.05
 Nodes (36): GID, UID, args, context, LAB_REPO_DIR, STREAMLIT_BROWSER_GATHER_USAGE_STATS, STREAMLIT_SERVER_ADDRESS, STREAMLIT_SERVER_FILE_WATCHER_TYPE (+28 more)
 
 ### Community 25 - "Generador de escenarios"
-Cohesion: 0.06
-Nodes (41): hhmm(), itm(), avoid_for(), worst(), parse_capacities(), parse_pairs(), semester_plan(), uniform() (+33 more)
+Cohesion: 0.09
+Nodes (26): hhmm(), itm(), avoid_for(), worst(), parse_capacities(), parse_pairs(), semester_plan(), uniform() (+18 more)
 
 ### Community 27 - "Pruebas de filtros y arquitectura"
-Cohesion: 0.10
-Nodes (7): AppSecurityHeadersFilterTest, RequestIdFilterTest, Result, TimeSlotTest, ArchitectureTest, HttpMetricsFilterTest, DemoCatalogTest
+Cohesion: 0.09
+Nodes (8): AppSecurityHeadersFilterTest, RequestIdFilterTest, Result, TimeSlotTest, ArchitectureTest, HttpMetricsFilterTest, DemoCatalogTest, SimulationTest
 
 ### Community 28 - "CI de GitHub Actions"
 Cohesion: 0.06
@@ -340,40 +348,40 @@ Cohesion: 0.16
 Nodes (5): ExportRequestCasesTest, Cases, Catalog, Profile, Req
 
 ### Community 30 - "CombinationsController"
-Cohesion: 0.18
-Nodes (8): AlternativesRequestDto, CombinationsController, CombinationsResponse, ScheduleDto, SectionDto, SlotDto, StudentContextDto, CombinationsControllerTest
+Cohesion: 0.28
+Nodes (6): AlternativesRequestDto, CombinationsController, CombinationsResponse, ScheduleDto, SectionDto, SlotDto
 
 ### Community 32 - "Razones de rechazo JWT"
-Cohesion: 0.09
+Cohesion: 0.06
 Nodes (14): InvalidTokenException, Reason, AUDIENCE, BAD_SIGNATURE, EXPIRED, ISSUER, LIFETIME, MALFORMED (+6 more)
 
-### Community 34 - ".prepare"
-Cohesion: 0.12
-Nodes (7): CalibrationReport, Condition, ASSISTED, REACTIVE, ResultRow, ResultsCsv, StudentResult
+### Community 33 - "Solver y propiedades"
+Cohesion: 0.13
+Nodes (4): Problem, SectionCost, ForwardCheckingSolverPropertiesTest, SolverPropertiesTest
+
+### Community 34 - ".run"
+Cohesion: 0.11
+Nodes (5): Result, ExperimentCli, ResultRow, ResultsCsv, StudentResult
 
 ### Community 35 - "streamlit"
-Cohesion: 0.08
-Nodes (30): number(), show_preview(), show_results(), fmt_eta(), glossary(), live_panel(), render(), run_label() (+22 more)
-
-### Community 37 - ".execute"
-Cohesion: 0.23
-Nodes (3): UseCasesTest, CatalogReplicaHolder, Snapshot
+Cohesion: 0.07
+Nodes (33): number(), show_preview(), show_results(), fmt_eta(), form(), glossary(), live_panel(), render() (+25 more)
 
 ### Community 39 - "Herramienta de llaves dev"
-Cohesion: 0.14
-Nodes (4): DevAuth, Main, Cli, DevAuthTest
+Cohesion: 0.08
+Nodes (9): DevAuth, Main, Cli, SeatStorm, Result, Sender, DevAuthTest, SeatStormTest (+1 more)
 
 ### Community 40 - "Gráficas de bench"
-Cohesion: 0.09
-Nodes (19): cpu_chart(), end_label(), es_num(), hbars(), latency_chart(), legend(), line_series(), main() (+11 more)
+Cohesion: 0.19
+Nodes (16): cpu_chart(), end_label(), es_num(), hbars(), latency_chart(), legend(), line_series(), main() (+8 more)
 
-### Community 41 - "Calentamiento JVM"
-Cohesion: 0.24
-Nodes (4): WarmupTest, Solver, Solver, ForwardCheckingSolver
+### Community 41 - "ForwardCheckingSolver"
+Cohesion: 0.06
+Nodes (13): SnapshotBuffer, SyncLost, GenerateCombinationsTest, ReadinessTest, Warmup, Report, WarmupCases, Case (+5 more)
 
 ### Community 42 - "Convert"
-Cohesion: 0.10
-Nodes (5): StreamObserver<>, Convert, ConversionException, ConvertTest, Scenario
+Cohesion: 0.09
+Nodes (5): StreamObserver<>, Section, Convert, ConversionException, ConvertTest
 
 ### Community 43 - "Compose de bench"
 Cohesion: 0.08
@@ -381,71 +389,67 @@ Nodes (23): context, LOGGING_LEVEL_ROOT, LOGGING_LEVEL_SCHED_SERVER, SCHED_AUTH,
 
 ### Community 44 - "experiments.py"
 Cohesion: 0.07
-Nodes (57): test_cli_rejects_inconsistent_total(), form(), active_run(), analysis_summary(), blocking_reason(), build_config(), calibrated_semester_weights(), csv_row_count() (+49 more)
+Nodes (53): active_run(), analysis_summary(), blocking_reason(), build_config(), csv_row_count(), ExperimentRunConfig, group_processes(), _is_alive() (+45 more)
 
 ### Community 45 - "Forward Checking Solver"
-Cohesion: 0.15
+Cohesion: 0.16
 Nodes (3): Budget, Entry, Search
 
 ### Community 46 - "LogConfidentialityTest.java"
+Cohesion: 0.12
+Nodes (3): Scored, SearchResult, Solver
+
+### Community 47 - "java.util.random.RandomGenerator"
 Cohesion: 0.13
-Nodes (6): HttpExceptionHandler, GenerateCombinations, SuggestAlternatives, Scored, SearchResult, Solver
-
-### Community 47 - "ReactiveStudent"
-Cohesion: 0.15
-Nodes (7): Platform, Outcome, ACCEPTED, CLASH, FULL, SeatListener, ReactiveStudent
-
-### Community 48 - "Readiness"
-Cohesion: 0.15
-Nodes (6): HealthController, HealthControllerTest, CatalogFollower, SnapshotBuffer, SyncLost, Readiness
-
-### Community 49 - "TestPki.java"
-Cohesion: 0.10
-Nodes (4): IngestGrpcMutualTlsTest, TestPki, Identity, Pem
+Nodes (3): Popularity, Seeds, StudentTraits
 
 ### Community 50 - "run pico"
 Cohesion: 0.11
 Nodes (16): check_port(), data_file(), ENGINE1_CPUS, ENGINE2_CPUS, ENGINE3_CPUS, GRAFANA_PORT, LB_CPUS, NATS_CPUS (+8 more)
 
 ### Community 51 - "Engine Metrics"
-Cohesion: 0.16
+Cohesion: 0.14
 Nodes (9): IngestOutcome, APPLIED, DUPLICATE, FAILED, GAP, Operation, ALTERNATIVES, COMBINATIONS (+1 more)
 
 ### Community 52 - "org.springframework.http.ResponseEntity"
-Cohesion: 0.13
-Nodes (5): CreditLimitErrorDto, InvalidRequestDto, HttpErrors, CreditLimitExceeded, InvalidSelection
+Cohesion: 0.19
+Nodes (3): InvalidRequestDto, HttpErrors, InvalidSelection
 
-### Community 53 - "sched.domain.CourseId"
-Cohesion: 0.14
-Nodes (15): Alternatives, Alternative, Change, Choice, Clash, Conflicts, Reason, CLASH (+7 more)
+### Community 53 - ".execute"
+Cohesion: 0.05
+Nodes (22): SuggestAlternativesTest, UseCasesTest, CatalogReplicaHolder, Alternatives, Alternative, Change, Choice, Clash (+14 more)
 
 ### Community 54 - "JwtVerifyBenchmark.java"
 Cohesion: 0.14
 Nodes (3): BacktrackingBenchmark, CatalogLookupBenchmark, JwtVerifyBenchmark
 
 ### Community 55 - "Outcome"
-Cohesion: 0.19
-Nodes (3): CalibrationMarkdown, Outcome, CalibratorTest
+Cohesion: 0.13
+Nodes (4): CalibrationCli, CalibrationMarkdown, Outcome, CalibratorTest
+
+### Community 56 - "json"
+Cohesion: 0.18
+Nodes (11): b64(), main(), token(), _cpu_in_window(), report_markdown(), step_results(), _val(), k6_summary() (+3 more)
 
 ### Community 57 - "Body Size Limit Filter"
 Cohesion: 0.12
 Nodes (4): BodySizeLimitFilter, Counting, Limited, BodyTooLargeException
 
-### Community 58 - "Warmup"
-Cohesion: 0.16
-Nodes (4): Warmup, Report, WarmupCases, Case
-
 ### Community 59 - "AssistedStudent"
 Cohesion: 0.08
-Nodes (10): AssistedStudent, EngineBridge, Answer, EventQueue, Event, Dist, Popularity, Profile (+2 more)
+Nodes (12): AssistedStudent, Answer, EventQueue, Event, Platform, Outcome, ACCEPTED, CLASH (+4 more)
 
 ### Community 60 - ".alternatives"
-Cohesion: 0.24
+Cohesion: 0.25
 Nodes (8): AlternativesController, AlternativeDto, AlternativesResponse, ChangeDto, ChoiceDto, ClashDto, ConflictsDto, AlternativesControllerTest
 
+### Community 61 - "Results"
+Cohesion: 0.20
+Nodes (3): median(), mem_mib(), Results
+
 ### Community 62 - "InvalidRequestException"
-Cohesion: 0.22
-Nodes (5): InvalidRequestException, RequestIdentity, RequestLimits, RequestValidation, VerifiedStudent
+Cohesion: 0.19
+Nodes (4): InvalidRequestException, RequestIdentity, RequestValidation, VerifiedStudent
 
 ### Community 63 - "MainHypothesis"
 Cohesion: 0.19
@@ -468,7 +472,7 @@ Cohesion: 0.17
 Nodes (17): environment, SCHED_AUTH, SCHED_GRPC_TLS, SCHED_GRPC_TLS_CERT, SCHED_GRPC_TLS_CLIENT_CA, SCHED_GRPC_TLS_KEY, SCHED_JWT_AUDIENCE, SCHED_JWT_ISSUER (+9 more)
 
 ### Community 70 - "JwtVerifier"
-Cohesion: 0.17
+Cohesion: 0.14
 Nodes (5): JwtVerifier, Claims, Settings, WarmupTokens, WarmupTokensTest
 
 ### Community 76 - "POST /combinations"
@@ -480,24 +484,20 @@ Cohesion: 0.25
 Nodes (3): ShapiroWilk, Result, ShapiroWilkTest
 
 ### Community 80 - "Schedule"
-Cohesion: 0.28
+Cohesion: 0.30
 Nodes (3): ScoredSchedule, SolverComparisonBenchmark, Schedule
 
 ### Community 81 - "docker compose.pico"
 Cohesion: 0.40
 Nodes (15): environment, environment, environment, JAVA_TOOL_OPTIONS, LOGGING_LEVEL_ROOT, LOGGING_LEVEL_SCHED_SERVER, SCHED_AUTH, SCHED_GRPC_TLS (+7 more)
 
-### Community 83 - "Warmup End To End Test"
-Cohesion: 0.16
-Nodes (3): SchedServer, TestJwt, WarmupEndToEndTest
+### Community 85 - "main"
+Cohesion: 0.18
+Nodes (5): Cliente, main(), marcar_mallas_compartidas(), resumen(), urls_de_programas()
 
-### Community 85 - "Seat Storm"
-Cohesion: 0.21
-Nodes (5): SeatStorm, Result, Sender, SeatStormTest, Sent
-
-### Community 87 - "EnrollmentRules"
-Cohesion: 0.13
-Nodes (6): Course, EnrollmentRules, Curriculum, BehaviorParams, Offer, ExperimentTest
+### Community 87 - "CourseId"
+Cohesion: 0.09
+Nodes (10): Snapshot, Course, CourseId, EnrollmentRules, Experiment, Progress, Setup, Offer (+2 more)
 
 ### Community 88 - "Summary"
 Cohesion: 0.20
@@ -512,16 +512,24 @@ Cohesion: 0.14
 Nodes (14): labels, traefik.enable, traefik.http.middlewares.engine-bodylimit.buffering.maxrequestbodybytes, traefik.http.middlewares.engine-bodylimit.buffering.memrequestbodybytes, traefik.http.middlewares.engine-inflight.inflightreq.amount, traefik.http.middlewares.engine-inflight.inflightreq.sourcecriterion.ipstrategy.depth, traefik.http.middlewares.engine-ratelimit.ratelimit.average, traefik.http.middlewares.engine-ratelimit.ratelimit.burst (+6 more)
 
 ### Community 92 - "PortException"
-Cohesion: 0.24
+Cohesion: 0.31
 Nodes (5): PortFailure, PortException, Kind, INVALID_DATA, UNAVAILABLE
 
-### Community 93 - ".prepare"
-Cohesion: 0.14
-Nodes (6): Experiment, Progress, Result, Setup, OfferParams, OfferGenerator
+### Community 93 - "leer_caja"
+Cohesion: 0.15
+Nodes (6): es_coherente(), es_coherente_basico(), leer_caja(), leer_pie(), ordenar_enteros(), ordenar_por_filas()
 
-### Community 96 - "CatalogEventsGrpcService.java"
-Cohesion: 0.10
-Nodes (5): CatalogEventsGrpcService, StreamObserver<>, EventStream, StreamObserver<>, StreamObserver<>
+### Community 95 - "SensitivityRunner"
+Cohesion: 0.20
+Nodes (6): SensitivityCli, Outcome, SensitivityMarkdown, SensitivityRunner, Replicas, Row
+
+### Community 96 - "warmup-summary.py"
+Cohesion: 0.21
+Nodes (7): limites_columnas(), normalizar_escala(), fmt(), load_run(), cum(), jit_between(), main()
+
+### Community 97 - "Export Solver Cases"
+Cohesion: 0.18
+Nodes (4): ExportSolverCases, Case, BacktrackingSolver, BacktrackingSolverTest
 
 ### Community 98 - "docker compose (4)"
 Cohesion: 0.15
@@ -580,12 +588,16 @@ Cohesion: 0.18
 Nodes (10): Módulos adapters/* (HTTP, gRPC, NATS, in-memory), Módulo application (casos de uso y puertos), Módulo domain (sched-domain), Módulo server (Spring Boot), Módulo solver (sched-solver), CatalogReplica, CatalogFollower y ApplyLogEntry, Puerto CatalogLog (JetStream y en memoria) (+2 more)
 
 ### Community 116 - "Role"
-Cohesion: 0.14
-Nodes (8): AuthMode, JWT, NONE, Role, ALL, INGEST, QUERY, AuthModeTest
+Cohesion: 0.15
+Nodes (6): Role, ALL, INGEST, QUERY, WarmupSettings, WarmupSettingsTest
 
 ### Community 117 - "run-demo.sh"
 Cohesion: 0.70
 Nodes (4): fail(), port_busy(), say(), run-demo.sh script
+
+### Community 119 - "Importador de planes de estudio del ITM (prototipo)"
+Cohesion: 0.17
+Nodes (11): Cómo lee el PDF, Cómo se ejecuta, De dónde salen los datos, Importador de planes de estudio del ITM (prototipo), Limitaciones, Por qué hay un certificado extra, Qué cambió para pasar de 21 a 35 validados, Qué trae `planes.json` (+3 more)
 
 ### Community 120 - "profile server"
 Cohesion: 0.33
@@ -635,13 +647,21 @@ Nodes (45): gateway-http README, adapters README, application README, ADR 0001: 
 Cohesion: 0.08
 Nodes (27): Camino A: simulación en memoria, Camino B: sistema completo con Docker, Camino C: desarrollo local, Cliente web de demostración (/app/), Variables de configuración SCHED_*, Guía para Kubernetes (probes, HPA), Observabilidad: Prometheus, Grafana y cAdvisor, Seguridad: JWT EdDSA y mTLS (+19 more)
 
-### Community 135 - "Shift"
-Cohesion: 0.17
-Nodes (6): PopulationParams, ShiftWeights, Shift, MANANA, NOCHE, TARDE
+### Community 135 - "java.util.SplittableRandom"
+Cohesion: 0.10
+Nodes (9): Curriculum, OfferParams, ShiftWeights, OfferGenerator, ProfileGenerator, Shift, MANANA, NOCHE (+1 more)
 
 ### Community 136 - "test app"
-Cohesion: 0.15
+Cohesion: 0.13
 Nodes (6): fake_finished_run(), sandbox(), test_experiment_tab_marks_variant_runs(), test_experiment_tab_shows_results_of_a_finished_run(), test_history_tab_delete_needs_the_confirmation_checkbox(), test_history_tab_lists_runs_and_compares_experiments()
+
+### Community 138 - "profile-breakdown.py"
+Cohesion: 0.35
+Nodes (8): alloc(), classify(), classify_frame(), cpu(), frame_name(), own_methods(), read(), thread_category()
+
+### Community 139 - "Search"
+Cohesion: 0.42
+Nodes (3): Search, Point, Result
 
 ### Community 140 - "docker compose.pico (3)"
 Cohesion: 0.57
@@ -664,8 +684,8 @@ Cohesion: 0.25
 Nodes (8): depends_on, entrypoint, image, ports, profiles, restart, volumes, grafana
 
 ### Community 147 - ".load"
-Cohesion: 0.26
-Nodes (4): SuggestAlternativesPropertiesTest, Eval, Scenario, SimulationTest
+Cohesion: 0.42
+Nodes (3): SuggestAlternativesPropertiesTest, Eval, Scenario
 
 ### Community 149 - "docker compose.pico (4)"
 Cohesion: 0.29
@@ -707,9 +727,17 @@ Nodes (6): command, image, profiles, restart, volumes, cadvisor
 Cohesion: 0.33
 Nodes (6): command, image, ports, restart, volumes, lb
 
+### Community 161 - "AuthMode"
+Cohesion: 0.29
+Nodes (4): AuthMode, JWT, NONE, AuthModeTest
+
 ### Community 162 - "conceptos base (2)"
 Cohesion: 0.33
 Nodes (5): Docker y Docker Compose, Healthcheck y sondas (/health, /ready), Kubernetes (solo guia), Recolector de basura Serial, Traefik (balanceador con limites)
+
+### Community 166 - "Condition"
+Cohesion: 0.33
+Nodes (3): Condition, ASSISTED, REACTIVE
 
 ### Community 168 - "cpu"
 Cohesion: 1.00
@@ -724,24 +752,24 @@ Cohesion: 0.40
 Nodes (3): Contrato proto/ (institution/v1), Detección de cambios por consulta periódica (v1), Puertos del SDK: FuenteAcademica, Motor, EstadoLocal
 
 ## Knowledge Gaps
-- **178 isolated node(s):** `NO_SEATS`, `CLASH`, `NOT_SELECTED`, `FILTERED`, `REARRANGED` (+173 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 964 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **67 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **178 isolated node(s):** `DUPLICATE`, `NEXT`, `DOCKER_GID`, `HOST_GID`, `HOST_UID` (+173 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1006 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **61 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Módulo domain` connect `Conceptos base` to `ADR 0009 Tiempo maximo de la busqueda`, `Main (comandos del simulador)`, `EngineEndToEndTest.java`?**
-  _High betweenness centrality (0.109) - this node is a cross-community bridge._
+  _High betweenness centrality (0.084) - this node is a cross-community bridge._
 - **Are the 26 inferred relationships involving `CourseId` (e.g. with `.engine()` and `.section()`) actually correct?**
   _`CourseId` has 26 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `NO_SEATS`, `CLASH`, `NOT_SELECTED` to the rest of the system?**
+- **What connects `DUPLICATE`, `NEXT`, `DOCKER_GID` to the rest of the system?**
   _178 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `CourseId` be split into smaller, more focused modules?**
-  _Cohesion score 0.1138763197586727 - nodes in this community are weakly interconnected._
-- **Why does `Section` connect `CourseId` to `TimeSlot`, `JetStreamIntegrationTest`, `Ingesta gRPC del catálogo`, `Shift`, `assertequals`, `.penaltyOf`, `Backtracking Solver Test`, `list`, `EngineEndToEndTest.java`, `SectionSeats`, `.load`, `arraylist`, `MicrometerEngineMetricsTest`, `CombinationsController`, `Solver y propiedades`, `.execute`, `.write`, `Calentamiento JVM`, `Convert`, `Forward Checking Solver`, `LogConfidentialityTest.java`, `ReactiveStudent`, `TestPki.java`, `sched.domain.CourseId`, `JwtVerifyBenchmark.java`, `.execute`, `AssistedStudent`, `.execute`, `ExportRequestCasesTest.java`, `Forward Checking Solver Test`, `Slot Bitmaps Test`, `IngestUseCasesTest`, `Schedule`, `StudentFilters`, `EnrollmentRules`, `Export Solver Cases`, `Time Limit Test`, `SectionCost`?**
-  _High betweenness centrality (0.061) - this node is a cross-community bridge._
+- **Should `history.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.050793650793650794 - nodes in this community are weakly interconnected._
+- **Why does `Section` connect `Convert` to `.identifiersRejectNullCompareByValueAndPrintTheirValue`, `TimeSlot`, `JetStreamIntegrationTest`, `CatalogReplica`, `java.util.SplittableRandom`, `list`, `EngineEndToEndTest.java`, `SectionSeats`, `.load`, `Pruebas de filtros y arquitectura`, `CombinationsController`, `Solver y propiedades`, `Scenario.java`, `ForwardCheckingSolver`, `Forward Checking Solver`, `LogConfidentialityTest.java`, `.execute`, `JwtVerifyBenchmark.java`, `IngestGrpcMutualTlsTest`, `AssistedStudent`, `ProfileGeneratorTest`, `ExportRequestCasesTest.java`, `Forward Checking Solver Test`, `Slot Bitmaps Test`, `.combinations`, `Schedule`, `StudentFilters`, `CourseId`, `IngestReliabilityTest`, `Export Solver Cases`, `Time Limit Test`?**
+  _High betweenness centrality (0.065) - this node is a cross-community bridge._
 - **Are the 30 inferred relationships involving `SectionId` (e.g. with `.engine()` and `.section()`) actually correct?**
   _`SectionId` has 30 INFERRED edges - model-reasoned connections that need verification._
-- **Should `history.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.05417236662106703 - nodes in this community are weakly interconnected._
+- **Should `TimeSlot` be split into smaller, more focused modules?**
+  _Cohesion score 0.09261261261261261 - nodes in this community are weakly interconnected._
