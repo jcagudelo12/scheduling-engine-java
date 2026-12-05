@@ -1,0 +1,19 @@
+total muestras 44366; solver 28.9%; Search.<init> 26.6%; penaltyOf (todo el motor) 5.3%
+dentro de ForwardCheckingSolver.search (% de CPU total):
+  (<init> propio / JDK): 8.1%
+  sched/solver/SlotBitmaps.of: 6.4%
+  sched/solver/SlotBitmaps.clash: 5.2%
+  sched/application/GenerateCombinations$$Lambda.0x000000007a57ba00.of: 2.5%
+  sched/solver/ForwardCheckingSolver$Search.ranks: 2.4%
+  (otro dentro de search): 1.4%
+  sched/application/SuggestAlternatives$$Lambda.0x000000007a607538.of: 1.3%
+  (busqueda: search/filter/run/record): 0.9%
+hojas dentro de Search.<init>:
+  sched/solver/ForwardCheckingSolver$Search.<init>: 6.3%
+  sched/solver/SlotBitmaps.clash: 5.2%
+  java/util/Arrays.binarySearch0: 2.1%
+  sched/solver/SlotBitmaps.of: 1.5%
+  itable stub: 0.8%
+  java/lang/String.compareTo: 0.7%
+  java/util/stream/MatchOps$MatchOp.evaluateSequential: 0.6%
+  unsigned long partition_avx512_unrolled<avx2_vector<int>, 2, int>: 0.6%

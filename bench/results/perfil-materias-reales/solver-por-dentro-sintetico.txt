@@ -1,0 +1,19 @@
+total muestras 36566; solver 10.3%; Search.<init> 8.0%; penaltyOf (todo el motor) 2.6%
+dentro de ForwardCheckingSolver.search (% de CPU total):
+  sched/solver/SlotBitmaps.of: 3.2%
+  (<init> propio / JDK): 2.1%
+  (busqueda: search/filter/run/record): 1.7%
+  sched/application/GenerateCombinations$$Lambda.0x000000004c573270.of: 1.1%
+  sched/solver/ForwardCheckingSolver$Search.ranks: 0.7%
+  (otro dentro de search): 0.6%
+  sched/application/SuggestAlternatives$$Lambda.0x000000004c60efa8.of: 0.5%
+  sched/solver/SlotBitmaps.clash: 0.3%
+hojas dentro de Search.<init>:
+  java/util/Arrays.binarySearch0: 0.8%
+  sched/solver/ForwardCheckingSolver$Search.<init>: 0.8%
+  sched/solver/SlotBitmaps.of: 0.7%
+  itable stub: 0.5%
+  MemAllocator::allocate: 0.3%
+  TypeArrayKlass::multi_allocate: 0.3%
+  sched/solver/SlotBitmaps.clash: 0.3%
+  ObjArrayAllocator::initialize: 0.2%

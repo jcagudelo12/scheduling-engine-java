@@ -1,0 +1,41 @@
+# 40 marcos hoja con más muestras de CPU (% de las muestras)
+15.11%  __syscall_cancel_arch_end
+ 6.28%  sched/solver/ForwardCheckingSolver$Search.<init>
+ 5.20%  sched/solver/SlotBitmaps.clash
+ 2.88%  java/lang/String.compareTo
+ 2.35%  itable stub
+ 2.13%  java/util/HashMap.getNode
+ 2.08%  java/util/Arrays.binarySearch0
+ 1.66%  sched/domain/Catalog.openSectionsOf
+ 1.47%  sched/solver/SlotBitmaps.of
+ 1.35%  epoll_ctl
+ 1.19%  pthread_cond_signal@@GLIBC_2.3.2
+ 0.97%  tools/jackson/core/json/UTF8JsonGenerator._writeStringSegment
+ 0.91%  sched/solver/ForwardCheckingSolver.search
+ 0.89%  java/lang/String.equals
+ 0.78%  jbyte_disjoint_arraycopy
+ 0.75%  java/util/stream/MatchOps$MatchOp.evaluateSequential
+ 0.71%  java/util/ComparableTimSort.countRunAndMakeAscending
+ 0.65%  java/lang/String.hashCode
+ 0.63%  java/lang/StringLatin1.toLowerCase
+ 0.62%  java/util/Spliterator.getExactSizeIfKnown
+ 0.58%  unsigned long partition_avx512_unrolled<avx2_vector<int>, 2, int>
+ 0.57%  tools/jackson/core/json/UTF8JsonGenerator.writeName
+ 0.57%  MemAllocator::allocate
+ 0.53%  java/util/concurrent/ConcurrentHashMap.get
+ 0.49%  java/util/HashMap.putVal
+ 0.49%  ObjArrayAllocator::initialize
+ 0.48%  tools/jackson/databind/ser/BeanPropertyWriter.serializeAsProperty
+ 0.45%  vtable stub
+ 0.42%  java/lang/String.coder
+ 0.39%  [vdso]
+ 0.39%  java/lang/invoke/MethodHandle.invokeBasic
+ 0.39%  java/util/HashMap.hash
+ 0.38%  java/util/concurrent/ConcurrentHashMap.putVal
+ 0.37%  TypeArrayKlass::multi_allocate
+ 0.36%  sched/solver/ForwardCheckingSolver$Search.before
+ 0.34%  java/lang/String.length
+ 0.34%  AccessInternal::PostRuntimeDispatch<G1BarrierSet::AccessBarrier<1335398ul, G1BarrierSet>, (AccessInternal::BarrierType)1, 1335398ul>::oop_access_barrier
+ 0.33%  void sort_n_vec<avx2_vector<int>, 16, long long __vector(4)>
+ 0.32%  MemAllocator::mem_allocate
+ 0.30%  org/springframework/web/servlet/mvc/method/annotation/AbstractMessageConverterMethodProcessor.writeWithMessageConverters

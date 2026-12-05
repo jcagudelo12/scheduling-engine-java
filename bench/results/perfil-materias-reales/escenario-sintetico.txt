@@ -1,0 +1,16 @@
+estudiantes 29607 cursos 1023 grupos 3531
+grupos por curso: min 2 p25 2 p50 3 p75 4 p90 6 p95 6 p99 8 max 8 media 3.5
+  cursos con > 8 grupos: 0  (grupos: 0 de 3531)
+  cursos con > 12 grupos: 0  (grupos: 0 de 3531)
+  cursos con > 20 grupos: 0  (grupos: 0 de 3531)
+  cursos con > 30 grupos: 0  (grupos: 0 de 3531)
+  cursos con > 50 grupos: 0  (grupos: 0 de 3531)
+  cursos con > 100 grupos: 0  (grupos: 0 de 3531)
+demanda por curso: min 0 p50 115 p90 217 p99 789 max 1584
+capacidad por grupo:  [30, 35, 40, 45] media 37.5
+estudiantes por grupo (demanda/grupos): p50 37.2 p90 44.0 max 198.0
+cupo total / demanda por curso: p50 1.00
+top cursos: [('C0000', 8, 972), ('C0001', 8, 490), ('C0002', 8, 682), ('C0004', 8, 706), ('C0005', 8, 653), ('C0007', 8, 760), ('C0008', 8, 477), ('C0009', 8, 787), ('C0010', 8, 422), ('C0012', 8, 870), ('C0014', 8, 512), ('C0015', 8, 994)]
+
+cursos >=65 grupos: 0 distintas/grupos: []
+estudiantes totales 29607 inscripciones 145036
