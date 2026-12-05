@@ -88,3 +88,12 @@ de `proto/`, lee las tres vistas con `sdk_lector` y sigue el ciclo descrito arri
 completa** (no reenviar el mismo `seq`: sería rechazado de nuevo). `lab/run-demo.sh` acepta `SIN_CATALOGO_DEMO=1` para que
 el catálogo del motor lo ponga el SDK. Se probó de extremo a extremo con inscripciones, cambios de cupo, altas y bajas de
 grupos y cambios de créditos.
+
+## Nota (2026-12-05): la universidad simulada ahora sirve para medir
+
+Para probar la lectura incremental del SDK ([ADR 0010](0010-deteccion-de-cambios-en-el-sdk.md), opción B) la universidad
+simulada ganó, sin tocar sus tablas: la migración `004_lectura_incremental.sql` (dos vistas, `sdk_grupos_cambios` y
+`sdk_huellas`, y un índice sobre `grupos(actualizado_en)`), la extensión `pg_stat_statements` precargada en su PostgreSQL y las
+herramientas `university/tools/` (generador de tráfico de matrícula, sonda de retraso y verificador contra el motor). Una
+prueba comprueba que **cada** camino de escritura de la API actualiza `actualizado_en`: la lectura incremental es tan
+confiable como esa marca, y una universidad real tendría que ofrecer la misma garantía.

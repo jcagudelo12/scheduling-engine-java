@@ -313,7 +313,7 @@ Qué debe hacer la institución: [contrato](docs/contrato-institucion.md#segurid
 **Pendiente:**
 
 - **Filtros y criterios del estudiante que faltan** del [ADR 0006](docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-de-implementación-2026-11-23): días libres, horas por día, mínimo de créditos y criterios ordenados (huecos, días, cupo). La ramificación y poda exacta, la jornada, la sede y las franjas permitidas ya están hechas.
-- **SDK de integración, lo que falta**: métricas, detección de cambios de menor latencia (CDC, [ADR 0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md)) y la guía de instalación para universidades reales. La versión base ya existe ([`sdk/`](sdk/README.md), [ADR 0007](docs/adr/0007-sdk-de-integracion-propio.md)).
+- **SDK de integración, lo que falta**: métricas, detección de cambios de menor latencia (CDC; la lectura incremental ya está, [ADR 0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md)) y la guía de instalación para universidades reales. La versión base ya existe ([`sdk/`](sdk/README.md), [ADR 0007](docs/adr/0007-sdk-de-integracion-propio.md)).
 - **Avisos de cupo en vivo por WebSocket** y, cuando exista, verificar el mismo token al abrirlo.
 - ADR todavía *Propuestos* y sin implementar: [0008](docs/adr/0008-grupos-llenos-en-el-pico-de-matricula.md) (grupos llenos en el pico), [0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md) (detección de cambios en el SDK) y [0011](docs/adr/0011-repartir-la-demanda-entre-grupos.md) (repartir la demanda).
 - Rotación automática de certificados y un proxy de solo lectura para el socket de Docker de Traefik (ver [arquitectura](docs/arquitectura.md#seguridad)).
