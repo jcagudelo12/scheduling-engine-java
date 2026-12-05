@@ -23,6 +23,10 @@ services:
       SDK_TLS_KEY: /certs/client.key
       SDK_TLS_CA: /certs/ca.crt
       SDK_INTERVALO_MS: ${SDK_INTERVALO_MS:-2000}
+      # Detección de cambios (ADR 0010): incremental (por defecto) o completa. Ver sdk/README.md.
+      SDK_DETECCION: ${SDK_DETECCION:-incremental}
+      SDK_SOLAPE_MS: ${SDK_SOLAPE_MS:-10000}
+      SDK_LECTURA_COMPLETA_CADA_MS: ${SDK_LECTURA_COMPLETA_CADA_MS:-60000}
     volumes:
       - ../deploy/certs/client:/certs:ro
       - sdk-estado:/var/lib/sched-sdk

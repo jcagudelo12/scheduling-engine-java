@@ -54,6 +54,7 @@ public final class Sincronizador {
     private CanalDeCambios canal;
     private final Retroceso retrocesoCanal;
     private Instant ultimoLatido;
+    private FuenteAcademica.InfoLectura infoLectura;
 
     // Contadores del ciclo en curso.
     private int enviados;
@@ -116,6 +117,7 @@ public final class Sincronizador {
         FotoCatalogo actual;
         try {
             actual = fuente.leer();
+            infoLectura = fuente.infoUltimaLectura();
         } catch (FuenteNoDisponible e) {
             log.warn("No se pudo leer la base de la universidad (se reintenta en el próximo ciclo): {}", e.getMessage());
             return resumen();
@@ -131,6 +133,7 @@ public final class Sincronizador {
     public void cerrar() {
         descartarCanal();
         motor.close();
+        fuente.cerrar();
         if (ultimoSeq > 0) {
             estado.guardar(ultimoSeq);
         }
@@ -217,13 +220,14 @@ public final class Sincronizador {
         Retroceso retroceso = new Retroceso(parametros.topeRetroceso());
         while (!detenido.getAsBoolean()) {
             try {
-                FotoCatalogo foto = fuente.leer();
+                FotoCatalogo foto = fuente.leerCompleto();
                 long seq = ultimoSeq + 1;
                 motor.cargar(seq, foto);
                 ultimoSeq = seq;
                 anterior = foto;
                 estado.guardar(seq);
                 recargas++;
+                infoLectura = fuente.infoUltimaLectura();
                 log.info("Carga completa ({}): seq {}, {} grupos, {} asignaturas, máximo de créditos {}",
                         motivo, seq, foto.grupos().size(), foto.creditos().size(), foto.maxCreditos());
                 return true;
@@ -278,16 +282,24 @@ public final class Sincronizador {
         return new Resumen(enviados, cupos, actualizados, borrados, recargas, ultimoSeq);
     }
 
+    private static String describir(FuenteAcademica.InfoLectura info) {
+        if (info == null) {
+            return "lectura sin datos";
+        }
+        return "lectura " + info.modo() + (info.motivo() == null ? "" : " (" + info.motivo() + ")") + ": "
+                + info.filas() + " filas en " + info.milisegundos() + " ms";
+    }
+
     private void registrar(Resumen r) {
         if (r.huboActividad()) {
-            log.info("Ciclo: {} cambios enviados (cupos {}, actualizados {}, borrados {}), {} cargas completas, seq {}",
-                    r.enviados(), r.cupos(), r.actualizados(), r.borrados(), r.recargas(), r.ultimoSeq());
+            log.info("Ciclo: {} cambios enviados (cupos {}, actualizados {}, borrados {}), {} cargas completas, seq {}; {}",
+                    r.enviados(), r.cupos(), r.actualizados(), r.borrados(), r.recargas(), r.ultimoSeq(), describir(infoLectura));
             ultimoLatido = reloj.ahora();
         } else if (Duration.between(ultimoLatido, reloj.ahora()).compareTo(LATIDO) >= 0) {
             log.info("Sin cambios en el último minuto; seq {}", r.ultimoSeq());
             ultimoLatido = reloj.ahora();
         } else {
-            log.debug("Ciclo sin cambios; seq {}", r.ultimoSeq());
+            log.debug("Ciclo sin cambios; seq {}; {}", r.ultimoSeq(), describir(infoLectura));
         }
     }
 }

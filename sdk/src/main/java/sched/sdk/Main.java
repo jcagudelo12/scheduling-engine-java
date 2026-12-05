@@ -7,6 +7,8 @@ import org.slf4j.LoggerFactory;
 import sched.sdk.adaptadores.archivo.EstadoArchivo;
 import sched.sdk.adaptadores.grpc.MotorGrpc;
 import sched.sdk.adaptadores.postgres.FuentePostgres;
+import sched.sdk.aplicacion.FuenteAcademica;
+import sched.sdk.aplicacion.LectorIncremental;
 import sched.sdk.aplicacion.RelojReal;
 import sched.sdk.aplicacion.Sincronizador;
 
@@ -43,12 +45,24 @@ public final class Main {
             System.exit(2);
             return;
         }
+        RelojReal reloj = new RelojReal(parada);
+        FuentePostgres postgres = new FuentePostgres(config.dbUrl(), config.dbUsuario(), config.dbClave(),
+                config.sqlGrupos(), config.sqlAsignaturas(), config.sqlReglas(), config.sqlCambios(), config.sqlHuellas(),
+                config.tiempoConsultaMs());
+        FuenteAcademica fuente = postgres;
+        if (config.deteccion() == Configuracion.Deteccion.INCREMENTAL) {
+            if (config.incrementalPosible()) {
+                fuente = new LectorIncremental(postgres, reloj, config.solape(), config.lecturaCompletaCada());
+            } else {
+                log.warn("SDK_DETECCION=incremental, pero hay consultas propias (SDK_SQL_GRUPOS, SDK_SQL_ASIGNATURAS o "
+                        + "SDK_SQL_REGLAS) sin SDK_SQL_CAMBIOS y SDK_SQL_HUELLAS: se usa la lectura completa");
+            }
+        }
         Sincronizador sincronizador = new Sincronizador(
-                new FuentePostgres(config.dbUrl(), config.dbUsuario(), config.dbClave(),
-                        config.sqlGrupos(), config.sqlAsignaturas(), config.sqlReglas()),
+                fuente,
                 motor,
                 new EstadoArchivo(config.estado()),
-                new RelojReal(parada),
+                reloj,
                 new Sincronizador.Parametros(config.intervalo(), config.esperaRespuesta(), java.time.Duration.ofSeconds(30)),
                 () -> parada.getCount() == 0);
 

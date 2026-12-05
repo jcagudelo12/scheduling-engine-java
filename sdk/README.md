@@ -10,12 +10,12 @@ y el SDK es quien lo hace por ella ([ADR 0007](../docs/adr/0007-sdk-de-integraci
   Base de datos académica            SDK (este módulo)                  Motor de horarios
   (PostgreSQL)                       agente en Java                     (puerto de ingesta :50051)
  +-----------------------+   SQL    +-----------------------+   gRPC   +-----------------------+
- | vistas sdk_grupos,    | <------- | cada 2 s lee y compara| -------> | LoadCatalog (carga    |
- | sdk_asignaturas,      |  (solo   | con la foto anterior  |  con     |   completa)           |
- | sdk_reglas            |  lectura)|                       |  mTLS    | SyncChanges (cambios, |
- +-----------------------+          | guarda el último seq  |          |   un stream abierto)  |
-                                    +-----------+-----------+          +-----------------------+
-                                                |
+ | vistas sdk_grupos,    | <------- | cada 2 s lee lo que   | -------> | LoadCatalog (carga    |
+ | sdk_asignaturas,      |  (solo   | cambió y compara con  |  con     |   completa)           |
+ | sdk_reglas,           |  lectura)| la foto anterior      |  mTLS    | SyncChanges (cambios, |
+ | sdk_grupos_cambios,   |          | guarda el último seq  |          |   un stream abierto)  |
+ | sdk_huellas           |          +-----------+-----------+          +-----------------------+
+ +-----------------------+                      |
                                        estado.json (último seq)
 ```
 
@@ -27,25 +27,30 @@ motor (`domain`, `application`, adaptadores, `server`). Una regla de arquitectur
 - **Para ejecutarlo en Docker** (lo recomendado para probar): Docker con Compose v2, y el motor y la universidad simulada
   ya encendidos (ver abajo).
 - **Para ejecutarlo en su máquina:** Java 25 y haber compilado el repositorio.
-- **Una base de datos PostgreSQL** con las tres vistas de abajo (o consultas propias con esas mismas columnas) y un
+- **Una base de datos PostgreSQL** con las vistas de abajo (o consultas propias con esas mismas columnas) y un
   usuario de **solo lectura**.
 - **Certificados mTLS** del motor (certificado y llave del cliente, y la CA): `deploy/certs/client/` en desarrollo.
 
 ## Qué lee
 
-El SDK no lee las tablas internas: lee tres **vistas** que son el contrato entre la universidad y el SDK
-([university/db/002_vistas_sdk.sql](../university/db/002_vistas_sdk.sql)), con un rol que solo puede hacer `SELECT`
-sobre ellas. Las tres lecturas ocurren en **una sola transacción** de solo lectura para que la "foto" sea consistente.
+El SDK no lee las tablas internas: lee **vistas** que son el contrato entre la universidad y el SDK
+([002](../university/db/002_vistas_sdk.sql) y [004](../university/db/004_lectura_incremental.sql)), con un rol que solo
+puede hacer `SELECT` sobre ellas. Las lecturas de un ciclo ocurren en **una sola transacción** de solo lectura para que la
+"foto" sea consistente.
 
 | Vista | Columnas | Una fila por |
 |---|---|---|
 | `sdk_grupos` | `section_id`, `course_id`, `capacity`, `available_seats`, `shift`, `campus`, `day` (1 lunes a 7 domingo), `start_minute`, `end_minute` | franja horaria de cada grupo |
 | `sdk_asignaturas` | `course_id`, `credits` | asignatura con grupos |
 | `sdk_reglas` | `max_credits` (0 = sin tope) | periodo activo |
+| `sdk_grupos_cambios` | las de `sdk_grupos` más `updated_at` (la última modificación del grupo) | franja horaria de cada grupo (solo para el modo incremental) |
+| `sdk_huellas` | `group_count`, `group_id_hash`, `credits_hash`, `max_credits` | una sola fila (solo para el modo incremental) |
 
 Una universidad real puede apuntar a **sus propias tablas** sin tocar el código: basta darle al SDK sus tres consultas
 (`SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS`) con **las mismas columnas** (se leen por nombre; `shift` y
-`campus` pueden ser `NULL`).
+`campus` pueden ser `NULL`). Para el modo incremental, además `SDK_SQL_CAMBIOS` (igual que grupos, más `updated_at`, con
+`WHERE updated_at > ?`) y `SDK_SQL_HUELLAS` (`group_count, group_id_hash, credits_hash, max_credits` y `db_now`, la hora
+de la base: `now()`). Si cambia las tres primeras y no estas dos, el SDK lee todo cada vez (modo `completa`) y lo avisa.
 
 Antes de enviar, el SDK **valida** cada grupo con las mismas reglas del motor (identificadores `[A-Za-z0-9._-]{1,64}`,
 día de 1 a 7, `0 <= inicio < fin <= 1440`, jornada y sede de hasta 64 caracteres sin caracteres de control, cupos no
@@ -70,7 +75,12 @@ Todo por variables de entorno (en Docker, en `sdk/docker-compose.yml`).
 | `SDK_ESTADO` | no | `sdk-estado.json` | Archivo donde se guarda el último `seq` confirmado (en Docker, `/var/lib/sched-sdk/estado.json`, en un volumen) |
 | `SDK_TIMEOUT_RESPUESTA_MS` | no | `10000` | Cuánto espera la respuesta del motor a cada cambio antes de dar el stream por caído |
 | `SDK_TIMEOUT_CARGA_MS` | no | `60000` | Cuánto espera a que termine una carga completa |
+| `SDK_DETECCION` | no | `incremental` | `incremental` = lee solo los grupos modificados (con solape, huellas y lectura completa periódica, ver abajo); `completa` = lee **todo** en cada ciclo, como la v1 |
+| `SDK_SOLAPE_MS` | no | `10000` | Solo `incremental`: cuánto hacia atrás de la última marca se vuelve a pedir. Debe ser mayor que la transacción de escritura más larga de la universidad |
+| `SDK_LECTURA_COMPLETA_CADA_MS` | no | `60000` | Solo `incremental`: cada cuánto se hace una lectura completa de respaldo (solo compara). `0` = nunca |
+| `SDK_DB_TIMEOUT_CONSULTA_MS` | no | `5000` | Tiempo máximo de cada consulta; pasado ese tiempo la base la cancela y el SDK lo reintenta en el siguiente ciclo |
 | `SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS` | no | las tres vistas | Consultas propias (mismas columnas) |
+| `SDK_SQL_CAMBIOS`, `SDK_SQL_HUELLAS` | no | `sdk_grupos_cambios` y `sdk_huellas` | Consultas propias para el modo incremental (ver "Qué lee") |
 
 La contraseña **nunca se imprime** en el registro ni se guarda en la imagen de Docker.
 
@@ -126,7 +136,7 @@ El certificado del motor es válido para `localhost`, `127.0.0.1` e `ingest`, as
    Siempre se hace carga completa al arrancar: es simple y segura, porque el motor acepta cualquier `seq` en una carga.
    Si la base o el motor aún no responden, reintenta con espera creciente (1, 2, 4... hasta 30 s).
 2. Abre **un solo stream** `SyncChanges` y **lo mantiene** durante toda la vida del agente.
-3. **Cada intervalo** (2 s) lee la base y compara con lo último que el motor confirmó. Cada diferencia es un evento:
+3. **Cada intervalo** (2 s) lee la base (ver "Detección de cambios") y compara con lo último que el motor confirmó. Cada diferencia es un evento:
 
    | Qué pasó con el grupo | Evento |
    |---|---|
@@ -140,8 +150,67 @@ El certificado del motor es válido para `localhost`, `127.0.0.1` e `ingest`, as
    siguiente.
 4. **Si cambian los créditos de una asignatura o el tope de créditos**, no hay evento que lo exprese: hace una
    **carga completa**.
-5. **Un registro por ciclo con actividad**: cuántos cambios envió (cupos, actualizados, borrados), cuántas cargas
-   completas y el `seq`. Los ciclos sin cambios solo aparecen en nivel `DEBUG` y cada minuto como un latido.
+5. **Un registro por ciclo con actividad** (`INFO`): cuántos cambios envió (cupos, actualizados, borrados), cuántas cargas
+   completas, el `seq` y cómo fue la lectura: el modo (`incremental` o `completa` y por qué), cuántas filas leyó y cuántos
+   milisegundos tardó la base. Los ciclos sin cambios solo aparecen en nivel `DEBUG` (con los mismos datos de la lectura) y
+   cada minuto como un latido.
+
+## Detección de cambios: modo `incremental` y modo `completa`
+
+Es lo único que el SDK hace **todo el tiempo**, así que es lo que más importa que sea barato
+([ADR 0010](../docs/adr/0010-deteccion-de-cambios-en-el-sdk.md)).
+
+| | `completa` (v1, opción A) | `incremental` (v2, opción B; el predeterminado) |
+|---|---|---|
+| Cada ciclo lee | todos los grupos (con sus franjas), todas las asignaturas, las reglas | una fila de "huellas" y solo los grupos modificados en los últimos `solape` segundos |
+| Qué necesita de la base | las tres vistas de siempre | además `sdk_grupos_cambios`, `sdk_huellas` y un índice en `grupos(actualizado_en)`, y que la aplicación académica actualice esa marca en **cada** cambio de un grupo |
+| Costo | crece con el tamaño del catálogo | crece con la cantidad de cambios recientes |
+
+**Cómo funciona el incremental** (detalle en [docs/sdk.md](../docs/sdk.md#cómo-detecta-los-cambios-lectura-incremental-adr-0010-opción-b)):
+
+1. Guarda la última foto leída y la **marca** (la hora de la base, `now()`, de la última lectura).
+2. Cada ciclo, en una transacción: lee las **huellas** y los grupos con `updated_at > marca - solape`; reemplaza esos grupos en
+   la foto. El resultado es la foto completa, así que el resto del ciclo (comparar, enviar eventos) es idéntico al modo completo.
+3. **Por qué el solape:** `updated_at` es la hora en que *empezó* la transacción que cambió el grupo, no la de su
+   confirmación. Una matrícula que se demora (esperando el candado de un grupo muy pedido) puede confirmarse después de que
+   el SDK tomó su marca, con una hora anterior a ella. Sin solape, ese cambio no se vería **nunca**. Releer 10 s hacia
+   atrás cuesta unas pocas filas más y es inofensivo: un grupo sin cambios respecto de lo que el motor confirmó no genera evento.
+4. **Por qué las huellas:** un grupo borrado no deja ninguna fila con marca nueva, y los créditos y el tope de créditos no
+   tienen marca. `sdk_huellas` da, con un solo recorrido barato, el número de grupos, una huella de sus identificadores
+   (un XOR de hashes de 64 bits, que no depende del orden), una huella de los créditos y el tope. Si el conjunto de grupos cambió, o
+   los créditos o el tope, el SDK hace una **lectura completa** (y, si son créditos o tope, una carga completa al motor, como siempre).
+5. **Lectura completa periódica** (`SDK_LECTURA_COMPLETA_CADA_MS`, 60 s): por si algo cambió sin tocar la marca (un script que
+   escribe directo en la tabla, un reloj atrasado). Solo compara con lo que el motor confirmó; no fuerza ninguna carga.
+6. El SDK **nunca** pide más de lo que su rol de solo lectura permite: las vistas nuevas tienen el mismo permiso `SELECT`.
+   No instala disparadores ni tablas ([ADR 0010](../docs/adr/0010-deteccion-de-cambios-en-el-sdk.md), opción D, descartada).
+
+**Una sola conexión:** el SDK abre una conexión de solo lectura y la **reutiliza** entre ciclos (en la v1 abría una nueva
+cada 2 s). Cada lectura es una transacción corta; la conexión no queda "en transacción" entre ciclos. Se identifica como
+`ApplicationName=sched-sdk` en `pg_stat_activity` (para que el DBA la reconozca) y cada consulta tiene un tiempo máximo
+(`SDK_DB_TIMEOUT_CONSULTA_MS`). Si la conexión se cae (la base se reinició, un cortafuegos la cortó), la reabre y reintenta
+en el acto; otros fallos se avisan (`WARN`) y se reintentan en el siguiente ciclo, como antes.
+
+### Medidas (2026-12-05, universidad simulada)
+
+Tres minutos por corrida, en reposo y con 5 matrículas por segundo; consultas del SDK según `pg_stat_statements`
+(tiempo de ejecución dentro de la base). Detalle, método y cómo repetirlo en [medidas/](medidas/README.md).
+
+| Catálogo | Escenario | Modo | Consultas del SDK (ms/min) | % de 1 CPU | Filas leídas/min | Retraso a la 1.ª réplica (mediana / máx) | Pérdidas |
+|---|---|---|---|---|---|---|---|
+| 1 871 grupos | reposo | completa | 563 | 0,94 % | 113 652 | 1,08 s / 2,15 s | ninguna |
+| 1 871 grupos | reposo | **incremental** | **117** | **0,20 %** | **3 915** | 1,00 s / 2,00 s | ninguna |
+| 1 871 grupos | 5 matrículas/s | completa | 570 | 0,95 % | 112 368 | 1,00 s / 2,14 s | ninguna |
+| 1 871 grupos | 5 matrículas/s | **incremental** | **156** | **0,26 %** | **6 043** | 1,30 s / 2,14 s | ninguna |
+| ~4 440 grupos | reposo | completa | 1 212 | 2,02 % | 227 781 | 1,30 s / 2,14 s | ninguna |
+| ~4 440 grupos | reposo | **incremental** | **241** | **0,40 %** | **7 912** | 1,07 s / 2,14 s | ninguna |
+| ~4 440 grupos | 5 matrículas/s | completa | 1 266 | 2,11 % | 225 192 | 1,15 s / 2,14 s | ninguna |
+| ~4 440 grupos | 5 matrículas/s | **incremental** | **281** | **0,47 %** | **10 081** | 1,22 s / 2,14 s | ninguna |
+
+El incremental lee de 19 a 29 veces menos filas y gasta de 3,7 a 5 veces menos tiempo de base; el retraso no cambia (lo domina
+el intervalo de 2 s). "Pérdidas ninguna" = al terminar, el motor y la base coinciden en cada asignatura revisada (unas 250 a 290).
+Con una base pequeña como esta los dos modos están muy por debajo del tope de TI del ADR 0010 (5 % de CPU); lo que decide en
+producción es el tamaño real de la base y que exista una marca de modificación confiable. Lo que queda del costo incremental
+es casi todo la consulta de huellas (que recorre las tablas de grupos y horarios).
 
 ### Qué pasa cuando algo falla
 
@@ -162,10 +231,16 @@ el catálogo por un corte breve, y si el motor no está de acuerdo (hueco), cae 
 ## Limitaciones
 
 - **Retraso por consulta periódica:** un cambio en la base llega al motor en hasta **~2 s** (el intervalo) más el tiempo
-  del motor para propagarlo a sus réplicas. Medido en la demo local: entre 0,2 y 2,3 s hasta que la primera réplica lo
-  refleja y ~3,5 s hasta que todas lo hacen. Es la opción A del [ADR 0010](../docs/adr/0010-deteccion-de-cambios-en-el-sdk.md);
-  esa decisión sigue **abierta** para producción (leer todo cada 2 s es barato con miles de grupos, pero con una base
-  grande habría que pasar a lectura incremental o a CDC).
+  del motor para propagarlo a sus réplicas (medidas abajo). La v2 implementa la opción B del
+  [ADR 0010](../docs/adr/0010-deteccion-de-cambios-en-el-sdk.md) y la mide en la universidad simulada; esa decisión sigue
+  **abierta** para producción: depende de que TI confirme el supuesto S3 y de que la base real tenga (o pueda tener) la marca
+  de modificación con índice y la actualice en toda escritura.
+- **El modo incremental depende de la marca de la universidad.** Si alguna parte del sistema académico cambia un grupo sin
+  actualizar `updated_at`, el cambio llega hasta la siguiente lectura completa (hasta 60 s). Las escrituras que duran más que
+  el solape (10 s) tienen el mismo riesgo. Los **borrados** y los cambios de **créditos** no tienen ese riesgo: los ve la huella.
+- **Un índice más en `grupos`:** `grupos(actualizado_en)`. Cada matrícula ya actualiza esa columna, pero ahora además
+  actualiza el índice (y esa actualización de la fila deja de poder ser "HOT" de PostgreSQL). Es un costo pequeño y
+  proporcional a las matrículas, medido junto con el resto (ver abajo).
 - **Carga completa en cada arranque:** simple y segura, pero reenvía todo el catálogo.
 - **Al apagar el SDK, las réplicas del motor quedan "desactualizadas"** (`stale`) hasta el siguiente cambio aplicado:
   cerrar un `SyncChanges` las marca así. Es una propiedad del contrato; por eso el SDK lo cierra solo al apagarse.
@@ -180,15 +255,18 @@ Arquitectura hexagonal propia (un solo módulo Maven, `sched-sdk`):
 ```
 sdk/src/main/java/sched/sdk/
   dominio/       lógica pura: Grupo, Franja, FotoCatalogo, Cambio, Diferencias (de dos fotos a eventos), ConstructorDeFoto
-  aplicacion/    el ciclo (Sincronizador) y sus puertos: FuenteAcademica, Motor, CanalDeCambios, EstadoLocal, Reloj
+  aplicacion/    el ciclo (Sincronizador), LectorIncremental (la lectura de solo lo que cambió) y sus puertos:
+                 FuenteAcademica, OrigenIncremental, Motor, CanalDeCambios, EstadoLocal, Reloj
   adaptadores/
-    postgres/    FuentePostgres: JDBC con consultas configurables
+    postgres/    FuentePostgres: JDBC con consultas configurables, una conexión reutilizada, lectura completa e incremental
     grpc/        MotorGrpc: LoadCatalog en bloques y un SyncChanges persistente (mTLS o sin TLS)
     archivo/     EstadoArchivo: el último seq en un JSON, escrito de forma atómica (archivo temporal + renombrar)
   Configuracion  variables de entorno      Main  composición y apagado ordenado
 ```
 
 Pruebas (`./mvnw -pl sdk test`): `Diferencias` y la agrupación de filas (puras), el ciclo con puertos falsos
-(arranque, secuencia, resincronización, rechazo, reconexión, ciclo interrumpido), el adaptador gRPC contra un servidor
-falso en el mismo proceso (bloques, un solo stream) y el adaptador PostgreSQL contra una base real en un contenedor
-(Testcontainers; se salta sin Docker, y crea las vistas con los SQL de `university/db/`).
+(arranque, secuencia, resincronización, rechazo, reconexión, ciclo interrumpido), el `LectorIncremental` con una base falsa
+(fundir cambios, solape sin eventos repetidos, huellas, créditos, lectura completa periódica), el adaptador gRPC contra un
+servidor falso en el mismo proceso (bloques, un solo stream) y el adaptador PostgreSQL contra una base real en un
+contenedor (Testcontainers; se salta sin Docker, y crea las vistas con los SQL de `university/db/`): consulta de
+cambios, huellas, permisos del rol de solo lectura, conexión reutilizada y reabierta tras `pg_terminate_backend`.

@@ -87,6 +87,11 @@ public final class ConstructorDeFoto {
         return new FotoCatalogo(grupos, creditos, maxCreditos);
     }
 
+    /** Identificadores de todos los grupos que llegaron (válidos o no): la lectura incremental los necesita para reemplazarlos. */
+    public java.util.Set<String> idsLeidos() {
+        return java.util.Set.copyOf(porGrupo.keySet());
+    }
+
     /** Motivos de lo que se dejó fuera (grupos, asignaturas o reglas inválidas), en el orden en que se detectaron. */
     public List<String> descartados() {
         return List.copyOf(descartados);

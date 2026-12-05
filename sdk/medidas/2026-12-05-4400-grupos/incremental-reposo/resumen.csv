@@ -1,0 +1,2 @@
+tamano,modo,escenario,duracion_s,cpu_db_media_pct,cpu_db_max_pct,cpu_sdk_media_pct,sdk_consultas_ms_por_min,sdk_cpu_db_equiv_pct,sdk_filas_por_min,sdk_llamadas_por_min,lecturas_completas,lecturas_incrementales,db_total_ms_por_min,operaciones_api,eventos_enviados,cargas_completas_motor,ciclos_con_actividad,retraso_primero_n_min_med_p95_max_ms,retraso_todas_n_min_med_p95_max_ms,retraso_sin_ver,verificacion
+4400-grupos,incremental,reposo,181,2.06,9.64,1.58,240.7,0.401,7912,91,3,87,254.1,0,22,0,22,20/155/1071.5/2134/2142,20/461/1376.5/2439/2447,0,todo coincide

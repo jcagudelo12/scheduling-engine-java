@@ -5,8 +5,29 @@ import sched.sdk.dominio.FotoCatalogo;
 /** Puerto de salida: lo que la universidad tiene ahora. */
 public interface FuenteAcademica {
 
-    /** Lee el catálogo completo en este momento. */
+    /** Lee el catálogo en este momento. Puede ser una lectura incremental, pero el resultado es siempre la foto completa. */
     FotoCatalogo leer() throws FuenteNoDisponible;
+
+    /** Fuerza una lectura completa de la base (se usa para las cargas completas al motor). Por defecto, igual que {@link #leer()}. */
+    default FotoCatalogo leerCompleto() throws FuenteNoDisponible {
+        return leer();
+    }
+
+    /** Cómo fue la última lectura (para el registro), o {@code null} si la fuente no lo informa. */
+    default InfoLectura infoUltimaLectura() {
+        return null;
+    }
+
+    /** Libera lo que la fuente tenga abierto (por ejemplo, la conexión a la base). */
+    default void cerrar() {
+    }
+
+    /**
+     * Cómo fue una lectura: el modo usado ("incremental" o "completa"), cuántas filas leyó de la base, cuánto tardó
+     * la lectura de la base y, si fue completa a pesar de estar en modo incremental, por qué.
+     */
+    record InfoLectura(String modo, int filas, long milisegundos, String motivo) {
+    }
 
     /** La base de la universidad no responde o la consulta falló. */
     class FuenteNoDisponible extends Exception {

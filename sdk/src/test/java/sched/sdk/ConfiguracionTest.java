@@ -63,4 +63,38 @@ class ConfiguracionTest {
         sinMotor.remove("SDK_MOTOR");
         assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(sinMotor));
     }
+
+    @Test
+    void deteccionIncrementalPorDefectoConSolapeYLecturaCompletaPeriodica() {
+        Configuracion c = Configuracion.desde(minimo());
+        assertEquals(Configuracion.Deteccion.INCREMENTAL, c.deteccion());
+        assertEquals(Duration.ofSeconds(10), c.solape());
+        assertEquals(Duration.ofSeconds(60), c.lecturaCompletaCada());
+        assertEquals(5000, c.tiempoConsultaMs());
+        assertTrue(c.incrementalPosible());
+    }
+
+    @Test
+    void deteccionCompletaYLecturaCompletaPeriodicaEnCeroSeAceptan() {
+        Map<String, String> env = minimo();
+        env.put("SDK_DETECCION", "COMPLETA");
+        env.put("SDK_LECTURA_COMPLETA_CADA_MS", "0");
+        env.put("SDK_SOLAPE_MS", "3000");
+        Configuracion c = Configuracion.desde(env);
+        assertEquals(Configuracion.Deteccion.COMPLETA, c.deteccion());
+        assertTrue(c.lecturaCompletaCada().isZero());
+        assertEquals(Duration.ofSeconds(3), c.solape());
+        env.put("SDK_DETECCION", "magia");
+        assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env));
+    }
+
+    @Test
+    void conConsultasPropiasSinConsultasDeCambiosLoIncrementalNoEsPosible() {
+        Map<String, String> env = minimo();
+        env.put("SDK_SQL_GRUPOS", "SELECT 1");
+        assertFalse(Configuracion.desde(env).incrementalPosible());
+        env.put("SDK_SQL_CAMBIOS", "SELECT 2 WHERE ? IS NULL");
+        env.put("SDK_SQL_HUELLAS", "SELECT 3");
+        assertTrue(Configuracion.desde(env).incrementalPosible());
+    }
 }

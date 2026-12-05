@@ -1,0 +1,6 @@
+tamano,modo,escenario,duracion_s,cpu_db_media_pct,cpu_db_max_pct,cpu_sdk_media_pct,sdk_consultas_ms_por_min,sdk_cpu_db_equiv_pct,sdk_filas_por_min,sdk_llamadas_por_min,lecturas_completas,lecturas_incrementales,db_total_ms_por_min,operaciones_api,eventos_enviados,cargas_completas_motor,ciclos_con_actividad,retraso_primero_n_min_med_p95_max_ms,retraso_todas_n_min_med_p95_max_ms,retraso_sin_ver,verificacion
+4400-grupos,ninguno,reposo,61,1.2,5.92,,0.0,0.0,0,0,0,0,0.5,0,0,0,0,,,,
+4400-grupos,completa,reposo,181,3.74,13.11,3.2,1212.0,2.02,227781,115,87,0,1228.1,0,22,0,22,20/155/1298.5/2136/2141,20/460/1603.5/2441/2446,0,todo coincide
+4400-grupos,incremental,reposo,181,2.06,9.64,1.58,240.7,0.401,7912,91,3,87,254.1,0,22,0,22,20/155/1071.5/2134/2142,20/461/1376.5/2439/2447,0,todo coincide
+4400-grupos,completa,trafico,181,7.32,41.57,4.27,1265.5,2.109,225192,114,86,0,1679.1,843,783,0,82,20/156/1148.5/1991/2144,20/461/1453/2296/2449,0,todo coincide
+4400-grupos,incremental,trafico,181,5.6,34.75,4.01,281.0,0.468,10081,90,3,85,702.2,843,779,0,84,20/155/1221.5/2135/2139,20/460/1526.5/2441/2443,0,todo coincide
