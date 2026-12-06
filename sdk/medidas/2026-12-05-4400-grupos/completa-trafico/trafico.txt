@@ -1,0 +1,6 @@
+Preparando 300 estudiantes (inicio de sesión y catálogo)...
+Tráfico: 5 operaciones/s durante 170 s con 300 estudiantes
+Listo: 843 operaciones en 169.8 s (4.96/s)
+  cancelar  HTTP 200: 149
+  inscribir HTTP 201: 617
+  inscribir HTTP 409: 77

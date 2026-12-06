@@ -1,0 +1,63 @@
+CPU del proceso: 47470 ms en 186776 solicitudes = 254.2 us/solicitud; 36566 muestras
+
+| Categoría | % de la CPU | us/solicitud |
+|---|---:|---:|
+| Parseo JSON de entrada (cuerpo) | 4.5 % | 11.3 |
+| Serialización JSON de salida | 9.7 % | 24.6 |
+| Validación (RequestValidation) | 0.4 % | 0.9 |
+| Solver (ForwardCheckingSolver, costo) | 11.1 % | 28.1 |
+| Catálogo / réplica (CatalogReplica, Catalog) | 2.9 % | 7.3 |
+| Casos de uso y dominio (GenerateCombinations, SuggestAlternatives) | 4.8 % | 12.2 |
+| Controladores: mapeo DTO <-> dominio | 5.7 % | 14.6 |
+| Filtro RequestIdFilter | 0.6 % | 1.5 |
+| Filtro BodySizeLimitFilter | 0.0 % | 0.1 |
+| Filtro HttpMetricsFilter (propio) | 0.3 % | 0.8 |
+| Filtro AppSecurityHeadersFilter | 0.0 % | 0.1 |
+| Filtros estándar de Spring (observación, encoding, form, contexto) | 1.1 % | 2.9 |
+| Métricas Micrometer | 4.7 % | 11.9 |
+| Logging (logback, MDC) | 0.5 % | 1.3 |
+| Spring MVC (despacho, argumentos, reflexión) | 12.3 % | 31.3 |
+| Tomcat / E/S de red (parseo HTTP, sockets, epoll) | 35.0 % | 88.9 |
+| Hilos virtuales (planificador ForkJoin, park/unpark) | 3.9 % | 9.8 |
+| GC | 0.7 % | 1.9 |
+| JIT (C1/C2) | 1.4 % | 3.6 |
+| Seguidor de NATS (CatalogFollower) | 0.1 % | 0.2 |
+| Otros hilos de JVM / Tomcat de fondo | 0.0 % | 0.1 |
+| Otros | 0.3 % | 0.8 |
+| **Total** | 100 % | 254.2 |
+
+### Marcos hoja más frecuentes de las categorías grandes (% de la CPU total)
+
+**Parseo JSON de entrada (cuerpo)**: `HashMap.getNode` 0.4 %; `UTF8StreamJsonParser.nextToken` 0.2 %; `ByteQuadsCanonicalizer.findName` 0.1 %; `UTF8StreamJsonParser._finishAndReturnString` 0.1 %; `Objects.equals` 0.1 %; `ConcurrentHashMap.get` 0.1 %; `UTF8StreamJsonParser._parseName` 0.1 %; `StringCollectionDeserializer.deserialize` 0.1 %
+
+**Serialización JSON de salida**: `UTF8JsonGenerator.writeName` 0.8 %; `BeanPropertyWriter.serializeAsProperty` 0.7 %; `MethodHandle.invokeBasic` 0.5 %; `UTF8JsonGenerator._writeStringSegment` 0.5 %; `SerializedString.appendQuotedUTF8` 0.5 %; `UTF8JsonGenerator._verifyValueWrite` 0.4 %; `UnreflectHandleSupplier.get` 0.4 %; `jbyte_disjoint_arraycopy` 0.4 %
+
+**Solver (ForwardCheckingSolver, costo)**: `Arrays.binarySearch0` 0.8 %; `ForwardCheckingSolver$Search.<init>` 0.8 %; `SlotBitmaps.of` 0.7 %; `String.compareTo` 0.6 %; `itable stub` 0.5 %; `ForwardCheckingSolver$Search.search` 0.5 %; `ForwardCheckingSolver.search` 0.4 %; `MemAllocator::allocate` 0.3 %
+
+**Casos de uso y dominio (GenerateCombinations, SuggestAlternatives)**: `itable stub` 0.4 %; `DirectMethodHandle$Holder.invokeSpecial` 0.3 %; `String.equals` 0.2 %; `String.hashCode` 0.2 %; `HashMap.putVal` 0.2 %; `ReferencePipeline.forEachWithCancel` 0.2 %; `HashMap.getNode` 0.1 %; `HashMap.hash` 0.1 %
+
+**Controladores: mapeo DTO <-> dominio**: `itable stub` 1.4 %; `StringLatin1.toLowerCase` 0.8 %; `Spliterator.getExactSizeIfKnown` 0.3 %; `CharacterDataLatin1.toLowerCase` 0.2 %; `AbstractList$RandomAccessSpliterator.forEachRemaining` 0.2 %; `Nodes$FixedNodeBuilder.accept` 0.2 %; `ReferencePipeline$3$1.accept` 0.2 %; `AbstractPipeline.wrapSink` 0.1 %
+
+**Métricas Micrometer**: `ComparableTimSort.binarySort` 0.3 %; `ConcurrentHashMap.putVal` 0.2 %; `[vdso]` 0.2 %; `ComparableTimSort.countRunAndMakeAscending` 0.2 %; `AtomicLongFieldUpdater$CASUpdater.getAndAdd` 0.1 %; `ConcurrentHashMap$Traverser.advance` 0.1 %; `itable stub` 0.1 %; `String.equals` 0.1 %
+
+**Spring MVC (despacho, argumentos, reflexión)**: `AbstractMessageConverterMethodProcessor.writeWithMessageConverters` 0.4 %; `HashMap.getNode` 0.4 %; `itable stub` 0.3 %; `DefaultPathContainer.createFromUrlPath` 0.3 %; `String.equals` 0.3 %; `StringLatin1.toLowerCase` 0.3 %; `ConcurrentHashMap.get` 0.3 %; `AbstractMessageConverterMethodArgumentResolver.readWithMessageConverters` 0.3 %
+
+**Tomcat / E/S de red (parseo HTTP, sockets, epoll)**: `__syscall_cancel_arch_end` 17.8 %; `epoll_ctl` 1.9 %; `pthread_cond_signal@@GLIBC_2.3.2` 1.0 %; `HashMap.getNode` 0.4 %; `jbyte_disjoint_arraycopy` 0.4 %; `ConcurrentHashMap.putVal` 0.3 %; `String.hashCode` 0.3 %; `ConcurrentHashMap.get` 0.2 %
+
+
+### Top 12 métodos propios (`sched/*`), % del total de muestras
+
+| Método | Inclusive | Propio (hoja) |
+|---|---:|---:|
+| `sched.adapters.http.RequestIdFilter.doFilterInternal` | 62.8 % | 0.0 % |
+| `sched.server.HttpMetricsFilter.doFilterInternal` | 56.7 % | 0.1 % |
+| `sched.adapters.http.BodySizeLimitFilter.doFilterInternal` | 54.9 % | 0.0 % |
+| `sched.adapters.http.CombinationsController.combinations` | 18.3 % | 0.0 % |
+| `sched.application.GenerateCombinations.execute` | 13.0 % | 0.1 % |
+| `sched.solver.ForwardCheckingSolver.search` | 10.3 % | 0.4 % |
+| `sched.solver.ForwardCheckingSolver$Search.<init>` | 8.4 % | 0.8 % |
+| `sched.adapters.http.AlternativesController.alternatives` | 6.7 % | 0.0 % |
+| `sched.application.SuggestAlternatives.execute` | 5.2 % | 0.1 % |
+| `sched.adapters.http.CombinationsController.toDto` | 4.2 % | 0.0 % |
+| `sched.application.CatalogReplica.read` | 3.8 % | 0.0 % |
+| `sched.adapters.http.CombinationsController$$Lambda.0x000000004c602e80.apply` | 3.6 % | 0.0 % |

@@ -1,0 +1,16 @@
+estudiantes 29607 cursos 916 grupos 4012
+grupos por curso: min 2 p25 2 p50 2 p75 3 p90 6 p95 9 p99 59 max 100 media 4.4
+  cursos con > 8 grupos: 48  (grupos: 1557 de 4012)
+  cursos con > 12 grupos: 32  (grupos: 1396 de 4012)
+  cursos con > 20 grupos: 21  (grupos: 1222 de 4012)
+  cursos con > 30 grupos: 16  (grupos: 1097 de 4012)
+  cursos con > 50 grupos: 12  (grupos: 925 de 4012)
+  cursos con > 100 grupos: 0  (grupos: 0 de 4012)
+demanda por curso: min 0 p50 89 p90 213 p99 2245 max 3762
+capacidad por grupo:  [30, 35, 40, 45] media 37.5
+estudiantes por grupo (demanda/grupos): p50 36.5 p90 43.5 max 47.5
+cupo total / demanda por curso: p50 1.03
+top cursos: [('introduccion-a-la-informatic-9ec17989', 100, 3762), ('habilidades-comunicativas-ce8d4edc', 99, 3717), ('introduccion-a-la-formacion-482c25c8', 85, 3204), ('matematicas-basicas-3cr-e931ef7c', 82, 3092), ('ingles-i-080e9bb5', 81, 3071), ('fundamentacion-ambiental-b5bfa2bb', 79, 2982), ('ingles-ii-5039cb98', 77, 2922), ('calculo-diferencial-3cr-2b3cf7d4', 75, 2837), ('calculo-integral-3cr-5db9088a', 72, 2710), ('algebra-lineal-7341eee4', 59, 2245), ('geometria-vectorial-y-analit-111210a2', 58, 2178), ('estadistica-general-3e373141', 58, 2197)]
+cursos >20 grupos: franjas distintas / grupos (media): 41.9 / 58.2
+cursos >=65 grupos: 9 distintas/grupos: [(71, 82), (44, 85), (82, 100), (42, 99), (64, 75), (42, 79), (66, 72), (39, 81), (39, 77)]
+estudiantes totales 29607 inscripciones 143807

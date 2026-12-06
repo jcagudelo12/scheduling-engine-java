@@ -101,9 +101,9 @@ llene ese campo en cada endpoint de la sección *administración*.
 Al cambiar `cupo_total`, `cupo_libre` se mueve lo mismo, así los cupos ocupados no se pierden. Son los tipos de
 cambio que el SDK tendrá que propagar: cupos, altas, bajas y, con créditos o reglas, una carga completa.
 
-## Lo que leerá el SDK
+## Lo que lee el SDK
 
-El SDK **no lee las tablas**: lee tres **vistas** (el contrato estable) con el usuario `sdk_lector`, que solo tiene
+El SDK **no lee las tablas**: lee **vistas** (el contrato estable) con el usuario `sdk_lector`, que solo tiene
 `SELECT` sobre ellas. Así no puede ver estudiantes ni claves, ni escribir nada por error, y si el esquema interno cambia
 solo se reescriben las vistas. Muestran solo el periodo activo.
 
@@ -112,6 +112,20 @@ solo se reescriben las vistas. Muestran solo el periodo activo.
 | `sdk_grupos` | `section_id`, `course_id`, `capacity`, `available_seats`, `shift` (jornada), `campus` (sede), `day` (1 a 7), `start_minute`, `end_minute` (minutos desde la medianoche) | franja horaria de cada grupo (un grupo sin horario no aparece) |
 | `sdk_asignaturas` | `course_id`, `credits` | asignatura con grupos |
 | `sdk_reglas` | `max_credits` (0 = sin tope) | periodo activo |
+| `sdk_grupos_cambios` | las de `sdk_grupos` más `updated_at` (cuándo se modificó el grupo por última vez) | franja horaria de cada grupo |
+| `sdk_huellas` | `group_count`, `group_id_hash`, `credits_hash`, `max_credits` | una sola fila |
+
+Las dos últimas las agrega la migración [db/004_lectura_incremental.sql](db/004_lectura_incremental.sql) para la **lectura
+incremental** del SDK ([ADR 0010](../docs/adr/0010-deteccion-de-cambios-en-el-sdk.md), opción B): solo crea esas dos vistas, un
+índice (`grupos(actualizado_en)`) y sus permisos. **No cambia ninguna tabla ni usa disparadores**: es lo que cualquier universidad
+podría aceptar. Cómo funciona, en [sdk/README.md](../sdk/README.md#detección-de-cambios-modo-incremental-y-modo-completa).
+
+- `updated_at` es `grupos.actualizado_en`, que la API actualiza en **cada** inscripción, cancelación o cambio de administración de
+  un grupo (cupos, jornada, sede y horario). Es la hora en que *empezó* la transacción (`now()`), no la de su confirmación.
+  Una prueba ([tests/test_actualizado_en.py](tests/test_actualizado_en.py)) recorre cada camino de escritura y comprueba que lo hace.
+- `sdk_huellas` cubre lo que `updated_at` no ve: borrar un grupo, cambiar los créditos de una asignatura o el tope de créditos
+  (esas operaciones no tocan `grupos`). Usa `bit_xor(hashtextextended(...))`: un solo recorrido, sin ordenar, resultado de 64 bits
+  que no depende del orden de las filas.
 
 Para mirarlas a mano (se pedirá la contraseña `UNIVERSIDAD_SDK_CLAVE`):
 
@@ -133,6 +147,28 @@ Tamaño por defecto (`--estudiantes 2000`, semilla 42): **31 programas, 909 asig
 periodo `2027-1` con tope de 22 créditos. Para algo parecido a la prueba de carga:
 `university/start.sh seed --estudiantes 30000 --reiniciar` (unos 4 400 grupos; tarda algo más en cargar).
 
+## Generar tráfico de matrícula y medir
+
+[tools/](tools/) tiene tres programas de Python **sin dependencias** (solo hace falta `python3` en su máquina), que leen las
+claves de `university/.env` sin imprimirlas:
+
+| Programa | Para qué |
+|---|---|
+| `tools/trafico.py` | Genera inscripciones y cancelaciones reales por la API, a una tasa fija (`--tasa 5 --duracion 180`). Determinista en lo que decide el cliente (`--semilla`). Escribe un CSV con cada operación (`--salida`) |
+| `tools/sonda_retraso.py` | Mide cuánto tarda un cambio de la base en verse en el motor: cambia el cupo de un grupo y consulta `POST /combinations` cada 150 ms hasta que lo refleja |
+| `tools/verificar_motor.py` | Compara lo que ofrece el motor con el cupo de la base: ningún grupo lleno se ofrece y toda asignatura con cupo tiene opciones (y al revés) |
+
+```sh
+python3 university/tools/trafico.py --tasa 5 --duracion 180 --salida /tmp/trafico.csv   # 5 operaciones por segundo
+python3 university/tools/sonda_retraso.py --muestras 20
+python3 university/tools/verificar_motor.py --muestra 30
+```
+
+Con `--help` cada uno explica sus opciones. Las mediciones del SDK que los usan están en [sdk/medidas/](../sdk/medidas/README.md).
+La base de esta universidad arranca con la extensión `pg_stat_statements` precargada (`command:` en `docker-compose.yml`); para
+leerla hay que crearla una vez: `docker exec universidad-db-1 psql -U universidad -d universidad -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"`
+(lo hace `sdk/medidas/medir.py` solo). Si ya tenía la universidad encendida, `university/start.sh` la recrea con ese cambio y **conserva los datos**.
+
 ## Pruebas
 
 ```sh
@@ -143,5 +179,5 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requi
 
 Las pruebas que usan base de datos lanzan un PostgreSQL desechable con Docker (puerto aleatorio en `127.0.0.1`) y
 **se omiten con un aviso** si Docker no está disponible. Cubren el token, las reglas de inscripción, la
-concurrencia (dos pedidos por el último cupo: gana uno), la administración, el sembrado determinista y las vistas con
-el usuario de solo lectura.
+concurrencia (dos pedidos por el último cupo: gana uno), la administración, el sembrado determinista, las vistas con
+el usuario de solo lectura y que cada escritura de un grupo actualiza `actualizado_en` (la marca de la lectura incremental).

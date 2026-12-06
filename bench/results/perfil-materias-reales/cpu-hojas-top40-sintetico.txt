@@ -1,0 +1,41 @@
+# 40 marcos hoja con más muestras de CPU (% de las muestras)
+19.38%  __syscall_cancel_arch_end
+ 2.86%  itable stub
+ 2.34%  java/util/HashMap.getNode
+ 1.85%  epoll_ctl
+ 1.15%  java/lang/StringLatin1.toLowerCase
+ 1.06%  jbyte_disjoint_arraycopy
+ 1.01%  pthread_cond_signal@@GLIBC_2.3.2
+ 0.88%  sched/domain/Catalog.openSectionsOf
+ 0.81%  tools/jackson/core/json/UTF8JsonGenerator.writeName
+ 0.81%  java/util/Arrays.binarySearch0
+ 0.78%  java/lang/String.equals
+ 0.75%  sched/solver/ForwardCheckingSolver$Search.<init>
+ 0.70%  java/lang/String.compareTo
+ 0.69%  tools/jackson/databind/ser/BeanPropertyWriter.serializeAsProperty
+ 0.68%  java/util/concurrent/ConcurrentHashMap.get
+ 0.67%  vtable stub
+ 0.66%  sched/solver/SlotBitmaps.of
+ 0.64%  java/lang/String.hashCode
+ 0.62%  java/lang/invoke/MethodHandle.invokeBasic
+ 0.58%  [vdso]
+ 0.50%  java/util/concurrent/ConcurrentHashMap.putVal
+ 0.50%  java/util/concurrent/ForkJoinPool.deactivate
+ 0.50%  tools/jackson/core/json/UTF8JsonGenerator._writeStringSegment
+ 0.48%  tools/jackson/core/io/SerializedString.appendQuotedUTF8
+ 0.47%  sched/solver/ForwardCheckingSolver$Search.search
+ 0.45%  tools/jackson/core/json/UTF8JsonGenerator._verifyValueWrite
+ 0.45%  tools/jackson/databind/util/internal/UnreflectHandleSupplier.get
+ 0.41%  java/util/HashMap.putVal
+ 0.41%  java/util/Spliterator.getExactSizeIfKnown
+ 0.41%  org/springframework/web/servlet/mvc/method/annotation/AbstractMessageConverterMethodProcessor.writeWithMessageConverters
+ 0.40%  sched/solver/ForwardCheckingSolver.search
+ 0.39%  java/util/concurrent/ConcurrentHashMap.tabAt
+ 0.37%  java/lang/String.length
+ 0.37%  tools/jackson/databind/ser/UnrolledBeanSerializer.serializeNonFiltered
+ 0.35%  java/util/AbstractList$RandomAccessSpliterator.forEachRemaining
+ 0.35%  MemAllocator::allocate
+ 0.35%  java/lang/invoke/DirectMethodHandle$Holder.invokeSpecial
+ 0.34%  jdk/internal/util/ArraysSupport.hashCodeOfUnsigned
+ 0.34%  java/util/ComparableTimSort.countRunAndMakeAscending
+ 0.33%  java/util/stream/ReferencePipeline.forEachWithCancel

@@ -76,7 +76,7 @@ flowchart TB
 ```
 sdk/src/main/java/sched/sdk/
   dominio/       Grupo, Franja, FotoCatalogo, Cambio, Diferencias, ConstructorDeFoto (puro, solo java.*)
-  aplicacion/    Sincronizador (el ciclo) y los puertos FuenteAcademica, Motor, CanalDeCambios, EstadoLocal, Reloj
+  aplicacion/    Sincronizador (el ciclo), LectorIncremental y los puertos FuenteAcademica, OrigenIncremental, Motor, CanalDeCambios, EstadoLocal, Reloj
   adaptadores/   postgres/, grpc/, archivo/
   Configuracion, Main
 ```
@@ -84,7 +84,15 @@ sdk/src/main/java/sched/sdk/
 ### Puertos
 
 ```java
-interface FuenteAcademica { FotoCatalogo leer() throws FuenteNoDisponible; }   // lo que la universidad tiene ahora
+interface FuenteAcademica {                                                    // lo que la universidad tiene ahora
+    FotoCatalogo leer() throws FuenteNoDisponible;                             // en cada ciclo (puede ser incremental por dentro)
+    default FotoCatalogo leerCompleto() throws FuenteNoDisponible { ... }      // fuerza leer todo (para las cargas completas)
+}
+
+interface OrigenIncremental {                                                  // lo que hace falta de la base para leer solo lo nuevo
+    LecturaCompleta leerCompleta() throws FuenteNoDisponible;                  // foto + marca de la base + huellas
+    LecturaCambios leerCambios(Instant desde) throws FuenteNoDisponible;       // huellas + grupos modificados después de "desde"
+}
 
 interface Motor {                                                              // el motor, visto desde el SDK
     void cargar(long seq, FotoCatalogo foto) throws MotorNoDisponible, CargaRechazada;   // LoadCatalog
@@ -125,12 +133,12 @@ crédito inofensivo.) Es lógica pura y sin dependencias: la parte más fácil d
 ```
 arrancar:
     seq ← (estado.ultimoSeq o 0) + 1
-    motor.cargar(seq, fuente.leer())            # SIEMPRE carga completa al arrancar; reintenta con espera creciente
+    motor.cargar(seq, fuente.leerCompleto())    # SIEMPRE carga completa al arrancar; reintenta con espera creciente
     anterior ← foto; guardar(seq)
     abrir UN stream SyncChanges y mantenerlo
 
 repetir cada intervalo (2 s):
-    actual ← fuente.leer()                      # si falla: avisar y esperar al próximo ciclo
+    actual ← fuente.leer()                      # incremental o completa, ver "Cómo detecta los cambios"; si falla: avisar y esperar
     si Diferencias.entre(anterior, actual) es RecargaCompleta:  carga completa
     si no, para cada cambio, en orden:
         seq ← ultimoSeq + 1
@@ -143,6 +151,48 @@ repetir cada intervalo (2 s):
 apagar (SIGTERM):
     dejar de leer, terminar el cambio en curso, cerrar el stream, guardar el estado
 ```
+
+### Cómo detecta los cambios (lectura incremental, [ADR 0010](adr/0010-deteccion-de-cambios-en-el-sdk.md) opción B)
+
+El SDK es lo único del proyecto que **trabaja siempre** (la lectura se repite cada 2 s aunque nadie matricule), así
+que su costo constante sobre la base de la universidad importa. En el modo `completa` (la v1) cada ciclo lee todos los
+grupos, créditos y reglas. En el modo `incremental` (el predeterminado) `LectorIncremental` conserva la última foto leída y,
+en **una sola transacción de solo lectura**, hace esto:
+
+```
+leer():
+    si es la primera vez, o pasó SDK_LECTURA_COMPLETA_CADA_MS desde la última lectura completa:   → lectura completa
+    en UNA transacción:
+        huellas ← SELECT ... FROM sdk_huellas              # barata; ahí mismo trae now() de la base = la nueva marca
+        cambiados ← SELECT ... FROM sdk_grupos_cambios WHERE updated_at > (marca - SOLAPE)
+    si cambiaron las huellas de créditos o del tope:        → lectura completa (y el ciclo hará carga completa)
+    si cambió el conjunto de grupos (conteo o huella de ids): → lectura completa (un borrado no deja fila que leer)
+    foto ← foto anterior, con los grupos cambiados reemplazados   # los grupos leídos y ya inválidos se quitan
+    marca ← la hora de la base de esta transacción
+```
+
+La foto resultante es la misma que habría dado una lectura completa, así que `Diferencias` y el resto del ciclo no
+cambian ni saben qué modo se usó. Tres detalles que lo hacen seguro:
+
+- **El solape.** `updated_at` es la hora en que *empezó* la transacción que cambió el grupo, no la de su confirmación.
+  Una matrícula lenta (por ejemplo, esperando el candado de un grupo muy pedido) puede confirmarse **después** de que el
+  SDK tomó su marca, con una hora anterior a ella: pedir solo `updated_at > marca` la perdería para siempre. Por eso se
+  piden los cambios desde `marca - 10 s` (`SDK_SOLAPE_MS`): un grupo se relee unas cuantas veces seguidas, pero
+  como `Diferencias` compara contra lo que el motor ya confirmó, un grupo sin cambios **no produce evento**.
+  El solape debe ser mayor que la transacción de escritura más larga que se espere.
+- **La marca sale de la base** (`now()`, la hora de inicio de la transacción de lectura), no del reloj del SDK: así
+  no importa si los relojes de las dos máquinas no coinciden. Es siempre igual o anterior al instante de la foto leída.
+- **Dos redes de seguridad.** (1) Las **huellas** (`sdk_huellas`): detectan lo que la marca no ve: borrados, y créditos
+  y reglas, que no tienen marca. Cualquier diferencia → lectura completa. (2) Una **lectura completa periódica** (60 s):
+  si algo cambió sin actualizar la marca (un script que toca la tabla directamente, un reloj atrasado...), se encuentra
+  en el minuto siguiente. Esa lectura solo compara; el motor solo recibe lo que de verdad cambió.
+
+Qué cuesta: la base necesita la vista `sdk_grupos_cambios`, la vista `sdk_huellas` y un índice sobre `grupos(actualizado_en)`
+([university/db/004_lectura_incremental.sql](../university/db/004_lectura_incremental.sql)), y que **toda escritura
+de la aplicación académica actualice esa marca**. No hay disparadores ni tablas nuevas.
+
+El SDK mantiene **una sola conexión** a la base entre ciclos (solo lectura, con tiempo máximo por consulta y
+`ApplicationName=sched-sdk` para que el DBA la identifique); si se cae, la reabre y reintenta en el acto.
 
 Decisiones, y por qué:
 
@@ -179,7 +229,10 @@ SELECT max_credits FROM sdk_reglas;
 ```
 
 Una universidad real reemplaza estas tres consultas (`SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS`)
-por las suyas, manteniendo los **nombres de las columnas**; el día es 1 (lunes) a 7 (domingo) y las horas son minutos desde
+por las suyas, manteniendo los **nombres de las columnas**; para la lectura incremental, además `SDK_SQL_CAMBIOS`
+(las mismas columnas de grupos más `updated_at`, filtrando `updated_at > ?`) y `SDK_SQL_HUELLAS`
+(`group_count, group_id_hash, credits_hash, max_credits, db_now`). Con consultas propias de grupos y sin las dos nuevas, el SDK
+usa la lectura completa y lo avisa; el día es 1 (lunes) a 7 (domingo) y las horas son minutos desde
 la medianoche (no `HH:MM`).
 
 ## Cómo se prueba
@@ -189,7 +242,8 @@ la medianoche (no `HH:MM`).
 | Dominio | `Diferencias` (cada fila de la tabla, créditos y reglas, orden) y agrupación de filas | Pruebas unitarias puras |
 | Aplicación | Arranque, `seq` consecutivos, `Ack`, resincronización, rechazo, reconexión con el mismo `seq`, ciclo interrumpido | `Sincronizador` con puertos falsos en memoria |
 | `grpc` | Bloques (mismo `seq`, reglas solo en el primero, 200 por bloque), un solo stream a lo largo de varios ciclos | Servidor gRPC falso en el mismo proceso |
-| `postgres` | Lectura y mapeo de columnas, rol de solo lectura | PostgreSQL real con Testcontainers (crea las vistas con los SQL de `university/db/`) |
+| Aplicación (lectura incremental) | Fundir los cambios en la foto, solape sin eventos duplicados, huellas distintas → lectura completa, créditos/tope → carga completa, lectura completa periódica | `LectorIncremental` con una base falsa en memoria |
+| `postgres` | Lectura y mapeo de columnas, rol de solo lectura, consulta de cambios, huellas, conexión reutilizada y reabierta tras `pg_terminate_backend`, tiempo máximo por consulta | PostgreSQL real con Testcontainers (crea las vistas con los SQL de `university/db/`) |
 | `archivo` | Ida y vuelta del estado y escritura atómica | Carpeta temporal |
 | Extremo a extremo | SDK real contra el motor real y la universidad simulada | `lab/run-demo.sh` (con `SIN_CATALOGO_DEMO=1`), `university/start.sh`, `sdk/start.sh` y `POST /combinations` con el token de la universidad |
 
@@ -197,7 +251,8 @@ la medianoche (no `HH:MM`).
 
 1. **Métricas** (último `seq` confirmado, retraso, errores), además del registro.
 2. **Más bases de datos** y un archivo de configuración propio si hace falta.
-3. **Detección de menor latencia** (CDC, triggers o eventos de la universidad) como otros adaptadores de
-   `FuenteAcademica`: es la decisión abierta del [ADR 0010](adr/0010-deteccion-de-cambios-en-el-sdk.md).
+3. **Detección de menor latencia** (CDC o eventos de la universidad) como otros adaptadores de
+   `FuenteAcademica`: sigue abierta para producción en el [ADR 0010](adr/0010-deteccion-de-cambios-en-el-sdk.md)
+   (la lectura incremental ya está implementada y medida en la universidad simulada).
 4. **Distribución para universidades reales:** guía de instalación, secretos de Docker para la clave de la base y la
    rotación de certificados.

@@ -133,3 +133,38 @@ transacción de solo lectura y la compara con la foto anterior: es la opción A.
 grupos) el retraso medido desde el cambio en la base hasta que la primera réplica del motor lo refleja fue de 0,2 a
 2,3 s. La decisión **sigue abierta para producción**: falta confirmar con TI el costo real de la lectura completa
 sobre una base grande, y las opciones B a E se agregarían como otros adaptadores del puerto `FuenteAcademica`.
+
+## Nota (2026-12-05): la v2 del SDK implementa la opción B y se midió en la universidad simulada
+
+El SDK ahora tiene dos modos (`SDK_DETECCION`, [sdk/README.md](../../sdk/README.md#detección-de-cambios-modo-incremental-y-modo-completa)):
+`completa` (la opción A de arriba, sin cambios) e `incremental` (el predeterminado), que es la **opción B con tres redes de seguridad**:
+
+- lee solo los grupos con `updated_at > marca - solape` (solape de 10 s: la marca de la base es la hora en que *empezó* la
+  transacción, no la de su confirmación, y una matrícula lenta se confirma después de que se tomó la marca);
+- una **huella** barata (conteo e identificadores de grupos, créditos, tope) detecta lo que la marca no ve: borrados y cambios de
+  créditos o reglas, y dispara una lectura completa;
+- una **lectura completa periódica** (60 s) atrapa lo que se cambie sin tocar la marca.
+
+Pide a la universidad dos vistas y un índice (`university/db/004_lectura_incremental.sql`), sin disparadores ni cambios de tablas
+(la opción D sigue descartada). Además reutiliza una sola conexión JDBC de solo lectura.
+
+Medido en la universidad simulada (3 minutos por corrida, en reposo y con 5 matrículas por segundo; detalle en
+[sdk/medidas/](../../sdk/medidas/README.md)):
+
+| Catálogo | Escenario | Consultas del SDK, completa → incremental (ms/min) | Filas leídas/min | Retraso máx. a la 1.ª réplica |
+|---|---|---|---|---|
+| 1 871 grupos | reposo | 563 → 117 (0,94 % → 0,20 % de un núcleo) | 113 652 → 3 915 | 2,15 s → 2,00 s |
+| 1 871 grupos | 5 matrículas/s | 570 → 156 | 112 368 → 6 043 | 2,14 s → 2,14 s |
+| ~4 440 grupos | reposo | 1 212 → 241 (2,02 % → 0,40 %) | 227 781 → 7 912 | 2,14 s → 2,14 s |
+| ~4 440 grupos | 5 matrículas/s | 1 266 → 281 | 225 192 → 10 081 | 2,14 s → 2,14 s |
+
+Sin cambios perdidos ni inventados en ninguna de las 8 corridas (el motor y la base coinciden asignatura por asignatura al
+terminar). El retraso lo domina el intervalo de 2 s, igual en ambos modos, y quedó por debajo de los 4 s.
+
+**Estado de la decisión: sigue abierta (el ADR continúa *Propuesto*) para producción.** Lo que cambió: ya hay una
+implementación de A y de B que se pueden comparar, y en la simulada las dos caben holgadamente en el 5 % de CPU de la medida;
+B gasta de 3,7 a 5 veces menos tiempo de base. Lo que **no** se cerró: (1) el supuesto S3 (el costo real sobre la base de una
+universidad real, que TI debe confirmar); (2) que esa base tenga una marca de modificación **confiable y con índice**, que se
+actualice en **toda** escritura (la simulada lo cumple y una prueba lo verifica; una real hay que auditarla); (3) los 30 cambios por
+segundo del escenario E3 (se probó con 5); (4) la opción E (frecuencia adaptativa) no está implementada. Queda además una mejora
+conocida: lo que resta del costo incremental es casi todo la consulta de huellas, que se podría pedir cada varios ciclos.

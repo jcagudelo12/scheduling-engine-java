@@ -5,6 +5,10 @@
 #   bench/profile-server.sh                       # sin token (SCHED_AUTH=none), como bench/run-pico.sh
 #   AUTH=jwt bench/profile-server.sh              # con JWT EdDSA, como producción
 #   AUTH=jwt RATE=3000 WORK=/tmp/perfil bench/profile-server.sh
+#   SCENARIO_DIR=bench/lab-runs/<id>/real-esc RATE=3000 bench/profile-server.sh   # escenario ya generado
+#
+# Escenario ya generado (como bench/run-pico.sh): SCENARIO_DIR=<carpeta dentro de bench/> con scenario.json, students.json,
+# alternatives.json y drain.txt (los escribe generate_scenario.py --out-dir). Sin SCENARIO_DIR se regenera y se usa el de siempre.
 #
 # El motor corre como jar en el host (no en contenedor) para poder adjuntar `asprof` sin permisos
 # especiales: con 2 núcleos fijos (taskset), heap de 768 MB (lo que da MaxRAMPercentage=75 con 1 GB, igual
@@ -41,6 +45,7 @@ ASPROF=$ASPROF_DIR/bin/asprof
 JFRCONV=$ASPROF_DIR/bin/jfrconv
 SIMULATOR=simulation/target/sched-simulation.jar
 ENGINE=server/target/sched-server-exec.jar
+SCENARIO_DIR=${SCENARIO_DIR:-}           # carpeta (dentro de bench/) con un escenario ya generado; vacío: se regenera el de siempre
 ISSUER=perfil-iss; AUDIENCE=sched-engine; KID=perfil-1
 mkdir -p "$WORK" bench/results/profile
 tag=$AUTH
@@ -52,8 +57,25 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "==> Datos con semilla fija (perfil itm) y jars"
-python3 bench/generate_scenario.py --profile itm > "$WORK/scenario.txt"
+# DATA_DIR lo leen el simulador y la ráfaga (desde la raíz); DATA_REL es la misma carpeta vista desde bench/ (lo que k6 monta).
+DATA_DIR=bench; DATA_REL=""
+if [ -n "$SCENARIO_DIR" ]; then
+  [ -d "$SCENARIO_DIR" ] || { echo "error: SCENARIO_DIR=$SCENARIO_DIR no es una carpeta." >&2; exit 1; }
+  abs_scenario=$(cd "$SCENARIO_DIR" && pwd -P); abs_bench=$(cd bench && pwd -P)
+  case "$abs_scenario/" in
+    "$abs_bench"/?*) ;;
+    *) echo "error: SCENARIO_DIR debe estar dentro de bench/ (k6 solo ve esa carpeta); recibido: $SCENARIO_DIR" >&2; exit 1 ;;
+  esac
+  DATA_REL=${abs_scenario#"$abs_bench"/}; DATA_DIR="bench/$DATA_REL"
+  for f in scenario.json students.json alternatives.json drain.txt; do
+    [ -f "$DATA_DIR/$f" ] || { echo "error: falta $DATA_DIR/$f" >&2; exit 1; }
+  done
+  echo "==> Datos ya generados: $DATA_DIR (y jars)"
+  { cat "$DATA_DIR/scenario.txt" 2>/dev/null || echo "escenario de $DATA_DIR"; } > "$WORK/scenario.txt"
+else
+  echo "==> Datos con semilla fija (perfil itm) y jars"
+  python3 bench/generate_scenario.py --profile itm > "$WORK/scenario.txt"
+fi
 ./mvnw -q -pl server,simulation -am package -DskipTests
 
 wait_until() { local what=$1; shift; local deadline=$(( $(date +%s) + 120 ))
@@ -69,7 +91,7 @@ SCHED_ROLE=ingest SCHED_NATS_URL=nats://127.0.0.1:4222 SCHED_AUTH=none SCHED_GRP
 pids+=($!)
 wait_until ingesta bash -c 'exec 3<>/dev/tcp/127.0.0.1/50051'
 for attempt in $(seq 1 50); do
-  SCHED_INGEST_TLS=disabled SCHED_INGEST_URL=localhost:50051 java -jar "$SIMULATOR" load bench/scenario.json >/dev/null 2>&1 && break
+  SCHED_INGEST_TLS=disabled SCHED_INGEST_URL=localhost:50051 java -jar "$SIMULATOR" load "$DATA_DIR/scenario.json" >/dev/null 2>&1 && break
   [ "$attempt" = 50 ] && { echo "no se pudo cargar el catálogo" >&2; exit 1; }
   sleep 0.3
 done
@@ -107,13 +129,13 @@ start_ms=$(( now_ms + BOOT * 1000 ))
 hold_start_ms=$(( start_ms + RAMP * 1000 ))
 SCHED_INGEST_TLS=disabled SCHED_INGEST_URL=localhost:50051 taskset -c "$STORM_CPUS" \
   java -jar "$SIMULATOR" seat-storm --plaintext --rate "$STORM_RATE" --duration "$HOLD" \
-  --sections bench/drain.txt --seq 2 --start-at "$hold_start_ms" > "$WORK/storm.txt" 2>&1 &
+  --sections "$DATA_DIR/drain.txt" --seq 2 --start-at "$hold_start_ms" > "$WORK/storm.txt" 2>&1 &
 pids+=($!)
 docker rm -f perfil-k6 >/dev/null 2>&1 || true
 docker run --rm --name perfil-k6 --network host --cpuset-cpus "$K6_CPUS" -u "$(id -u):$(id -g)" \
   -v "$PWD/bench:/bench" -v "$WORK:/out" -w /bench "${k6_env[@]}" \
   -e TARGET=http://localhost:8080 -e START_MS="$start_ms" -e RATE="$RATE" -e RAMP="$RAMP" -e HOLD="$HOLD" -e DOWN=5 \
-  -e ALT_SHARE=0.2 -e COMBOS_FILE=students.json -e STORM_AT_MS="$hold_start_ms" -e STORM_RATE="$STORM_RATE" \
+  -e ALT_SHARE=0.2 -e COMBOS_FILE="${DATA_REL:+$DATA_REL/}students.json" -e ALTS_FILE="${DATA_REL:+$DATA_REL/}alternatives.json" -e DRAIN_FILE="${DATA_REL:+$DATA_REL/}drain.txt" -e STORM_AT_MS="$hold_start_ms" -e STORM_RATE="$STORM_RATE" \
   -e E1_SAMPLE=3 -e OUT="/out/${tag}_k6.json" \
   grafana/k6 run --quiet load-pico.js > "$WORK/${tag}_k6.txt" 2>&1 &
 k6=$!; pids+=($k6)

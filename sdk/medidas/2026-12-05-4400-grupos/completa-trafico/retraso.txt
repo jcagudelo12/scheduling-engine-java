@@ -1,0 +1,23 @@
+Sonda: estudiante E001704, asignatura artes-visuales-las-optativas-para-la-linea-19943a86, grupo artes-visuales-las-optativas-para-la-linea-19943a86-00 (cupo libre 40), el otro grupo artes-visuales-las-optativas-para-la-linea-19943a86-01 queda en 0 (era 3)
+  muestra  1 agotar    primero=1988 ms  todas=2293 ms
+  muestra  2 devolver  primero=767 ms  todas=1072 ms
+  muestra  3 agotar    primero=1836 ms  todas=2141 ms
+  muestra  4 devolver  primero=460 ms  todas=765 ms
+  muestra  5 agotar    primero=156 ms  todas=461 ms
+  muestra  6 devolver  primero=1374 ms  todas=1680 ms
+  muestra  7 agotar    primero=1073 ms  todas=1377 ms
+  muestra  8 devolver  primero=307 ms  todas=613 ms
+  muestra  9 agotar    primero=1530 ms  todas=1836 ms
+  muestra 10 devolver  primero=460 ms  todas=767 ms
+  muestra 11 agotar    primero=1991 ms  todas=2296 ms
+  muestra 12 devolver  primero=308 ms  todas=613 ms
+  muestra 13 agotar    primero=2144 ms  todas=2449 ms
+  muestra 14 devolver  primero=1987 ms  todas=2293 ms
+  muestra 15 agotar    primero=1682 ms  todas=1987 ms
+  muestra 16 devolver  primero=1985 ms  todas=2291 ms
+  muestra 17 agotar    primero=1224 ms  todas=1528 ms
+  muestra 18 devolver  primero=765 ms  todas=1070 ms
+  muestra 19 agotar    primero=764 ms  todas=1069 ms
+  muestra 20 devolver  primero=1071 ms  todas=1378 ms
+primero  n=20 sin_ver=0 min=156 mediana=1148 p95=1991 max=2144 (ms)
+todas    n=20 sin_ver=0 min=461 mediana=1453 p95=2296 max=2449 (ms)

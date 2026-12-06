@@ -1,0 +1,5 @@
+llamadas,tiempo_total_ms,filas,media_ms,consulta,tipo
+86,3537.72,600968,41.136,"SELECT section_id, course_id, capacity, available_seats, shift, campus, day, start_minute,",completa
+86,277.67,78174,3.229,"SELECT course_id, credits FROM sdk_asignaturas",otra
+86,1.01,0,0.012,BEGIN READ ONLY,otra
+86,0.70,86,0.008,SELECT max_credits FROM sdk_reglas,otra

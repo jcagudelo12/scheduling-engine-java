@@ -1,0 +1,3 @@
+base solicitudes=93203 cpu_ms=32070 wall_ms=30073
+cpu solicitudes=186626 cpu_ms=59810 wall_ms=60941
+alloc solicitudes=186034 cpu_ms=58880 wall_ms=60069
