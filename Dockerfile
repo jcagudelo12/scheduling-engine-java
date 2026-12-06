@@ -42,13 +42,38 @@ VOLUME /var/lib/sched-sdk
 USER sched
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/sched-sdk.jar"]
 
+# Llaves desechables SOLO para el entrenamiento de la caché AOT (ver el final): se crean aquí, se montan durante un único
+# RUN del build y no quedan en ninguna capa de la imagen final. No son las de ningún servicio real.
+FROM maven:3.9.16-eclipse-temurin-25 AS aot-keys
+RUN mkdir -p /aot-keys/public \
+    && openssl genpkey -algorithm ED25519 -out /aot-keys/private.pem \
+    && openssl pkey -in /aot-keys/private.pem -pubout -out /aot-keys/public/aot-training.pem
+
 # La imagen del motor va al final: es la que se construye cuando no se indica --target.
 FROM eclipse-temurin:25-jre
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --no-create-home sched
-COPY --from=builder /app/server/target/sched-server-exec.jar /app/sched-server.jar
+WORKDIR /app
+# Caché AOT de la JVM (JDK 25, Project Leyden; ADR 0015). 1) Se extrae el jar de Spring Boot: la caché exige el mismo
+# classpath al entrenar y al ejecutar, y el jar "anidado" no lo da estable. Queda /app/sched-server-exec.jar + /app/lib/*.jar.
+RUN --mount=type=bind,from=builder,source=/app/server/target,target=/build \
+    java -Djarmode=tools -jar /build/sched-server-exec.jar extract --destination /app
+# 2) Entrenamiento (una vez, al construir): la aplicación arranca en modo SCHED_AOT_TRAINING=on (sin NATS, catálogo inventado:
+# AotTraining.java), recorre el calentamiento y las rutas HTTP y sale sola; la JVM escribe /app/app.aot con las clases
+# cargadas y enlazadas y los perfiles de los métodos calientes (JEP 483, 514 y 515). Se hace en ESTA imagen base, no en la
+# del compilador: la caché solo vale para la misma JVM exacta. Las opciones de la JVM deben ser las mismas que las del
+# ENTRYPOINT (recolector y límite de heap). Si el entrenamiento falla, el build falla (no se publica una imagen sin caché
+# sin que se note). -Xmx: sin él, el heap saldría del RAM de la máquina del build y cambiaría la codificación de punteros.
+RUN --mount=type=bind,from=aot-keys,source=/aot-keys,target=/aot-keys \
+    SCHED_AOT_TRAINING=on SCHED_AOT_TRAINING_KEY=/aot-keys/private.pem \
+    SCHED_ROLE=query SCHED_AUTH=jwt SCHED_JWT_PUBLIC_KEYS=/aot-keys/public \
+    SCHED_JWT_ISSUER=aot-training SCHED_JWT_AUDIENCE=aot-training \
+    LOGGING_LEVEL_ROOT=warn LOGGING_LEVEL_SCHED_SERVER=info \
+    java -XX:AOTCacheOutput=/app/app.aot -Xlog:aot=error -XX:+UseSerialGC -Xmx768m --enable-native-access=ALL-UNNAMED \
+        -jar /app/sched-server-exec.jar \
+    && test -s /app/app.aot
 USER sched
 # 8080: HTTP de los estudiantes; 50051: gRPC de ingesta; 8081: administración y métricas
 # (/actuator/health y /actuator/prometheus, sin token): no debe publicarse fuera de la red interna.
@@ -62,6 +87,9 @@ HEALTHCHECK --interval=5s --timeout=2s --retries=3 --start-period=90s CMD curl -
 # recolecciones mixtas): -12 % de CPU por solicitud y p99 en estado estable de ~6 ms contra ~18 ms a 4.000/s
 # (bench/results/profile-server.md, "Por qué se desborda la latencia con token"). Con menos de 2 núcleos o menos de
 # 1.792 MB la JVM ya lo elegiría sola; así no depende de los límites del contenedor. Un recolector distinto (-XX:+UseG1GC...) en
-# JAVA_TOOL_OPTIONS choca con este y la JVM no arranca: para cambiarlo, redefina el ENTRYPOINT.
+# JAVA_TOOL_OPTIONS choca con este y la JVM no arranca: para cambiarlo, redefina el ENTRYPOINT (y vuelva a entrenar la caché).
+# -XX:AOTCache=/app/app.aot: arranque y calentamiento más rápidos. Si el archivo no existe o no corresponde (otra JVM, otro
+# classpath, otras opciones), la JVM lo ignora con una advertencia y arranca normal. Para desactivarla sin reconstruir:
+# JAVA_TOOL_OPTIONS=-XX:AOTMode=off.
 # Netty (gRPC) carga librerías nativas; Java 22+ pide declararlo para no advertir.
-ENTRYPOINT ["java", "-XX:+UseSerialGC", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/sched-server.jar"]
+ENTRYPOINT ["java", "-XX:AOTCache=/app/app.aot", "-XX:+UseSerialGC", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/sched-server-exec.jar"]

@@ -8,8 +8,11 @@ import java.time.Duration;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -52,6 +55,9 @@ class EngineConfig {
 
     private static final String SERVES_QUERIES = "'${sched.role}' == 'query' or '${sched.role}' == 'all'";
     private static final String INGESTS = "'${sched.role}' == 'ingest' or '${sched.role}' == 'all'";
+    /** Entrenamiento de la caché AOT (ADR 0015): sin NATS, con un catálogo inventado en memoria; ver {@link AotTraining}. */
+    private static final String TRAINING = "'${sched.aot-training}' == 'on'";
+    private static final String NOT_TRAINING = "'${sched.aot-training}' != 'on'";
 
     @Bean
     Role role(@Value("${sched.role}") String role) {
@@ -98,6 +104,7 @@ class EngineConfig {
 
     /** Con credenciales (usuario y contraseña, o token) y TLS opcional; nunca se registran. */
     @Bean(destroyMethod = "close")
+    @ConditionalOnExpression(NOT_TRAINING)
     Connection nats(
             @Value("${sched.nats.url}") String url,
             @Value("${sched.nats.user}") String user,
@@ -108,6 +115,7 @@ class EngineConfig {
     }
 
     @Bean
+    @ConditionalOnExpression(NOT_TRAINING)
     JetStreamCatalogLog catalogLog(
             Connection nats,
             @Value("${sched.nats.stream}") String stream,
@@ -132,6 +140,14 @@ class EngineConfig {
             @Value("${sched.warmup.min-s}") long minSeconds,
             @Value("${sched.warmup.max-s}") long maxSeconds,
             @Value("${sched.warmup.threads}") int threads) {
+        if (maxSeconds == 0) {
+            // SCHED_WARMUP_MAX_S sin definir: el tope depende de si la JVM usa la caché AOT (ADR 0015).
+            boolean aot = AotCache.inUse();
+            maxSeconds = WarmupSettings.autoMaxSeconds(minSeconds, aot);
+            if (role.servesQueries()) {
+                log.info("calentamiento: tope automático de {} s (caché AOT {})", maxSeconds, aot ? "activa" : "no usada");
+            }
+        }
         WarmupSettings settings = WarmupSettings.parse(mode, httpMode, minSeconds, maxSeconds, threads);
         return role.servesQueries() ? settings : WarmupSettings.OFF;
     }
@@ -174,6 +190,7 @@ class EngineConfig {
     }
 
     @Bean(initMethod = "start", destroyMethod = "close")
+    @ConditionalOnExpression(NOT_TRAINING)
     CatalogFollower follower(
             Connection nats,
             @Value("${sched.nats.stream}") String stream,
@@ -183,6 +200,34 @@ class EngineConfig {
             JetStreamCatalogLog catalogLog) {
         // catalogLog se inyecta para garantizar que el stream exista antes de leerlo.
         return new CatalogFollower(nats, stream, new ApplyLogEntry(replica), readiness, metrics);
+    }
+
+    /**
+     * Solo con {@code SCHED_AOT_TRAINING=on} (al construir la imagen): carga un catálogo inventado, recorre las rutas
+     * HTTP y sale con código 0 para que la JVM escriba la caché AOT. Ver {@link AotTraining}.
+     */
+    @Bean
+    @ConditionalOnExpression(TRAINING)
+    AotTraining aotTraining(
+            Role role,
+            CatalogReplica replica,
+            Readiness readiness,
+            JsonMapper json,
+            AuthMode authMode,
+            WarmupSettings warmup,
+            Environment environment,
+            ConfigurableApplicationContext context,
+            ObjectProvider<AotTraining.Exit> exit,
+            @Value("${sched.aot-training.key:}") String keyFile,
+            @Value("${sched.jwt.issuer}") String issuer,
+            @Value("${sched.jwt.audience}") String audience) {
+        return new AotTraining(role, replica, readiness, json, authMode == AuthMode.JWT,
+                () -> environment.getProperty("local.server.port", Integer.class,
+                        environment.getProperty("server.port", Integer.class, 8080)),
+                () -> environment.getProperty("local.management.port", Integer.class,
+                        environment.getProperty("management.server.port", Integer.class, 8081)),
+                keyFile, issuer, audience, warmup.max().plusSeconds(60),
+                exit.getIfAvailable(() -> code -> System.exit(SpringApplication.exit(context, () -> code))));
     }
 
     // HTTP: sondas siempre; consultas de estudiantes según el rol.
@@ -305,7 +350,7 @@ class EngineConfig {
     // gRPC de ingesta, según el rol.
 
     @Bean(initMethod = "start", destroyMethod = "stop")
-    @ConditionalOnExpression(INGESTS)
+    @ConditionalOnExpression("(" + INGESTS + ") and (" + NOT_TRAINING + ")")
     IngestGrpcServer ingestGrpcServer(
             @Value("${sched.grpc.port}") int port,
             @Value("${sched.grpc.tls}") String tlsMode,
