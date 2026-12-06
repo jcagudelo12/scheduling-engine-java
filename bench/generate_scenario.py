@@ -36,6 +36,11 @@ inventadas por las **materias y créditos reales** de los planes de estudio del 
 Los grupos, horarios, cupos y estudiantes siguen siendo sintéticos. Con `--plans`, `--programs` elige los primeros N
 programas validados (por defecto, todos) y `--semesters` limita los niveles (por defecto, el mayor que haya). Ver
 bench/README.md. Sin `--plans` la salida es byte a byte la de siempre.
+
+Escenario realista (opcional, solo con `--plans`): `--jornada-sede` da a cada grupo una jornada (mañana, tarde, noche) y una
+sede, con horarios dentro de la jornada, y hace que los estudiantes pidan con `shifts`/`campuses` o `allowed` (ADR 0013), de
+modo que cada uno ve decenas de grupos y no todos los de una materia compartida. Opciones: `--shift-mix`, `--campus-mix`,
+`--shift-filter-share`, `--allowed-filter-share`, `--no-options-share`. Sin `--jornada-sede`, `--plans` no cambia.
 """
 
 import argparse
@@ -338,14 +343,159 @@ def fit_credits(chosen, courses, limit):
     return kept
 
 
+# ---------------------------------------------------------------------------------------------
+# Jornada y sede (opcional, solo con --plans y --jornada-sede)
+# ---------------------------------------------------------------------------------------------
+# Los mismos nombres que usa la universidad simulada (university/app/semilla.py): la jornada sale de la hora de
+# inicio ("mañana" antes de las 12, "tarde" antes de las 18, "noche" después) y las sedes son las del ITM.
+JORNADAS = {"mañana": (6 * 60, 12 * 60), "tarde": (12 * 60, 18 * 60), "noche": (18 * 60, 22 * 60)}   # ventana en minutos
+SEDES = ["Fraternidad", "Robledo", "Castilla", "Prado"]
+SHIFT_MIX = {"mañana": 0.45, "tarde": 0.25, "noche": 0.30}                 # demanda sintética por jornada
+CAMPUS_MIX = {"Fraternidad": 0.55, "Robledo": 0.20, "Castilla": 0.15, "Prado": 0.10}   # casi todos, en Fraternidad
+SHIFT_FILTER_SHARE = 0.70           # solicitudes que envían `shifts` (su jornada) y `campuses` (su sede)
+HOME_BLOCK_SHARE = 0.85             # estudiantes que cursan en la jornada y sede «de casa» de su programa; el resto, en cualquiera
+ALLOWED_FILTER_SHARE = 0.10         # solicitudes que envían `allowed` (ventanas) en lugar de `shifts`; el resto, sin filtro
+WEEKDAYS = DAYS[:5]
+
+
+def parse_mix(text, names, what):
+    """`"mañana:45,tarde:25,noche:30"` → {"mañana": 0.45, ...} normalizado (los nombres deben ser `names`)."""
+    result = {}
+    for part in str(text).split(","):
+        if not part.strip():
+            continue
+        try:
+            key, value = part.rsplit(":", 1)
+            key, value = key.strip(), float(value)
+        except ValueError:
+            raise ValueError(f"{what}: «{part.strip()}» no tiene el formato nombre:peso (por ejemplo mañana:45)") from None
+        if key not in names:
+            raise ValueError(f"{what}: «{key}» no existe; use {', '.join(names)}")
+        if key in result or value < 0:
+            raise ValueError(f"{what}: «{key}» repetido o con peso negativo")
+        result[key] = value
+    total = sum(result.values())
+    if total <= 0:
+        raise ValueError(f"{what}: los pesos deben sumar más que 0")
+    return {k: result.get(k, 0.0) / total for k in names}
+
+
+def hhmm_minutes(text):
+    return int(text[:2]) * 60 + int(text[3:])
+
+
+def section_matches(section, f):
+    """¿Un grupo cumple los filtros estrictos `f` (shifts, campuses, allowed) de un estudiante? Misma regla del motor
+    (ADR 0013), con ventanas que no se solapan: cada clase debe caer entera dentro de una ventana del mismo día."""
+    if f.get("shifts") and section.get("shift") not in f["shifts"]:
+        return False
+    if f.get("campuses") and section.get("campus") not in f["campuses"]:
+        return False
+    for slot in section["slots"] if f.get("allowed") else []:
+        a, b = hhmm_minutes(slot["start"]), hhmm_minutes(slot["end"])
+        if not any(w["day"] == slot["day"] and w["start_minute"] <= a and b <= w["end_minute"] for w in f["allowed"]):
+            return False
+    return True
+
+
+def filters_of(body):
+    return {k: body[k] for k in ("shifts", "campuses", "allowed") if body.get(k)}
+
+
+class FilterIndex:
+    """Grupos de cada asignatura que pasan un filtro (con caché: hay pocos filtros distintos)."""
+
+    def __init__(self, by_course):
+        self.by_course = by_course
+        self.cache = {}
+
+    def _entry(self, course, f):
+        key = (course, json.dumps(f, sort_keys=True))
+        if key not in self.cache:
+            groups = [s for s in self.by_course[course] if section_matches(s, f)]
+            self.cache[key] = (groups, sum(1 for s in groups if s["available"] > 0))
+        return self.cache[key]
+
+    def passing(self, course, f):
+        """Grupos de la asignatura que cumplen el filtro (con o sin cupo)."""
+        return self._entry(course, f)[0]
+
+    def candidates(self, course, f):
+        """Cuántos de ellos tienen cupo: lo que el motor consideraría candidato."""
+        return self._entry(course, f)[1]
+
+    def request_candidates(self, courses, f):
+        return sum(self.candidates(c, f) for c in courses)
+
+    def covers(self, courses, f):
+        return all(self.candidates(c, f) > 0 for c in courses)
+
+
+def split_by_weight(n, names, mix, rng):
+    """Reparte `n` grupos entre los bloques `names` en proporción a `mix`: la parte entera de cada cuota es segura y
+    los grupos que sobran se sortean (más probable en los bloques con más residuo). Una asignatura chica no cubre
+    todos los bloques, como en la realidad."""
+    quotas = [n * mix[b] for b in names]
+    counts = [int(q) for q in quotas]
+    remainder = [q - c for q, c in zip(quotas, counts)]
+    for _ in range(n - sum(counts)):
+        i = rng.choices(range(len(names)), [r + 1e-9 for r in remainder])[0]
+        counts[i] += 1
+        remainder[i] = 0.0
+    return [b for b, c in zip(names, counts) for _ in range(c)]
+
+
+def allowed_windows(shift):
+    """Ventanas `allowed` de una jornada: de lunes a viernes, sin sábado (un estudiante que no puede ir los sábados)."""
+    a, b = JORNADAS[shift]
+    return [{"day": d, "start_minute": a, "end_minute": b} for d in WEEKDAYS]
+
+
+def percentile(values, q):
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(q * len(ordered)))] if ordered else 0
+
+
+def jornada_sede_summary(mix, sections, by_course, index, filter_stats, filters):
+    """Cifras del escenario realista, calculadas sin servidor: grupos por (jornada, sede), candidatos por solicitud
+    una vez aplicados los filtros (lo que el motor consideraría) y cuántas solicitudes llevan cada tipo de filtro."""
+    groups = Counter((sec["shift"], sec["campus"]) for sec in sections if "shift" in sec)
+    with_filter = [filters_of(body) for body in mix]
+    kinds = Counter("allowed" if f.get("allowed") else "shifts" if f.get("shifts") else "none" for f in with_filter)
+    filtered, plain = [], []
+    for body, f in zip(mix, with_filter):
+        filtered.append(index.request_candidates(body["eligible_courses"], f))
+        plain.append(index.request_candidates(body["eligible_courses"], {}))
+    n = len(mix)
+    return {
+        "groups": {f"{j}/{e}": groups[(j, e)] for j in JORNADAS for e in SEDES},
+        "requests": {k: kinds[k] / n for k in ("shifts", "allowed", "none")},
+        "filtered_requests": 1 - kinds["none"] / n,
+        "candidates": {"mean": sum(filtered) / n, "p50": percentile(filtered, 0.50), "p99": percentile(filtered, 0.99),
+                       "mean_unfiltered": sum(plain) / n, "p50_unfiltered": percentile(plain, 0.50),
+                       "p99_unfiltered": percentile(plain, 0.99)},
+        "requests_without_options": sum(1 for body, f in zip(mix, with_filter)
+                                        if f and not index.covers(body["eligible_courses"], f)),
+        "adjusted_students": filter_stats["adjusted"], "dropped_campus": filter_stats["dropped_campus"],
+        "dropped_all": filter_stats["dropped_all"],
+    }
+
+
 def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, *, programs=PROGRAMS,
         semesters=SEMESTERS, semester_counts=None, semester_weights=None, capacities=None, full_share=0.10,
-        out=OUT, plans=None):
+        out=OUT, plans=None, jornada_sede=False, shift_mix=None, campus_mix=None,
+        shift_filter_share=SHIFT_FILTER_SHARE, allowed_filter_share=ALLOWED_FILTER_SHARE, no_options_share=0.0):
     """Escribe los archivos del perfil itm en `out` y devuelve un resumen (dict). Con los valores por defecto,
     los archivos y lo que imprime son exactamente los de siempre.
 
     `plans` (ruta de bench/itm/planes.json): usa las materias y créditos reales del ITM; entonces `programs` y
-    `semesters` pueden ser None (todos los programas validados; el mayor número de niveles)."""
+    `semesters` pueden ser None (todos los programas validados; el mayor número de niveles).
+
+    `jornada_sede` (solo con `plans`): el escenario «realista». Cada grupo lleva `shift` y `campus`, sus horarios caen
+    dentro de la jornada, y los estudiantes tienen jornada y sede y las envían como filtros (`shift_filter_share`
+    con `shifts`+`campuses`, `allowed_filter_share` con `allowed`+`campuses`, el resto sin filtro). Cada estudiante
+    con filtro recibe opciones para todas sus asignaturas, salvo `no_options_share` (fracción que se deja sin
+    cubrir a propósito para ejercitar `courses_without_options`). Sin él, la salida es la de siempre."""
     out = Path(out)
     capacities = list(capacities) if capacities else CAPACITY
     real = None
@@ -354,6 +504,19 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
         programs, semesters = real["programs"], real["semesters"]
         # El tope sube al mayor nivel real y a los 21 créditos del peor caso sintético (7 asignaturas «W» de 3 créditos).
         max_credits = max(max_credits, real["max_level_credits"], 21)
+    if jornada_sede and plans is None:
+        raise ValueError("jornada_sede solo se usa con materias reales (plans)")
+    if jornada_sede:
+        shift_mix = parse_mix(shift_mix, list(JORNADAS), "jornadas") if isinstance(shift_mix, str) else (
+            dict(SHIFT_MIX) if shift_mix is None else dict(shift_mix))
+        campus_mix = parse_mix(campus_mix, SEDES, "sedes") if isinstance(campus_mix, str) else (
+            dict(CAMPUS_MIX) if campus_mix is None else dict(campus_mix))
+        for name, share in (("shift_filter_share", shift_filter_share), ("allowed_filter_share", allowed_filter_share),
+                            ("no_options_share", no_options_share)):
+            if not 0 <= share <= 1:
+                raise ValueError(f"{name} debe estar entre 0 y 1")
+        if shift_filter_share + allowed_filter_share > 1:
+            raise ValueError("shift_filter_share + allowed_filter_share no puede pasar de 1")
     if programs < 1 or semesters < 1:
         raise ValueError("debe haber al menos 1 programa y 1 semestre")
     for name, share in (("worst_share", worst_share), ("avoid_share", avoid_share),
@@ -400,6 +563,7 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
     semester_of = ([s for s in range(1, semesters + 1) for _ in range(plan_by_semester[s])]
                    if plan_by_semester is not None else None)
     demand = Counter()
+    program_of = {}                 # estudiante → programa (para darle la sede de su programa)
     students = []
     shares_4plus = 0
     per_semester = Counter()
@@ -414,6 +578,7 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
                 with_level = [q for q in range(programs) if (q, s) in plan]
                 p = rng.choices(with_level, [program_weight[q] for q in with_level])[0]
         per_semester[s] += 1
+        program_of[f"est-{i:05d}"] = p
         n = weighted(rng, COURSE_COUNT)
         own = plan[(p, s)]
         if rng.random() < regular_share:
@@ -434,6 +599,22 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
         students.append({"student_id": f"est-{i:05d}", "eligible_courses": sorted(chosen)})
     rng.shuffle(students)  # llegada: no por cohorte
 
+    # Jornada y sede de cada estudiante (generador aparte, para no mover el azar del resto). Cada programa tiene una
+    # jornada y una sede «de casa» (sorteadas con los pesos) donde cursa la mayoría de sus estudiantes, como un programa
+    # nocturno en una sede; el resto se reparte con los pesos generales. La demanda de cada asignatura por (jornada, sede) sale de estos estudiantes.
+    jrng = random.Random(seed + 2)
+    blocks = [(j, e) for j in JORNADAS for e in SEDES]
+    block_mix = {b: shift_mix[b[0]] * campus_mix[b[1]] for b in blocks} if jornada_sede else None
+    student_block, block_demand = {}, {}
+    if jornada_sede:
+        home = {q: jrng.choices(blocks, [block_mix[b] for b in blocks])[0] for q in range(programs)}
+        for st in students:
+            other = jrng.choices(blocks, [block_mix[b] for b in blocks])[0]
+            block = home[program_of[st["student_id"]]] if jrng.random() < HOME_BLOCK_SHARE else other
+            student_block[st["student_id"]] = block
+            for c in st["eligible_courses"]:
+                block_demand.setdefault(c, Counter())[block] += 1
+
     # Grupos: 2–6 según la demanda; los HOT_COURSES más demandados, 8.
     ranked = [c for c, _ in demand.most_common()]
     hot = set(ranked[:HOT_COURSES])
@@ -448,9 +629,20 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
             groups = max(8, groups) if c in hot else groups
         credits = courses[c]
         by_course[c] = []
+        placed = []
+        if jornada_sede:   # los grupos se reparten como la demanda de la asignatura (o como la general si nadie la pide)
+            seen = block_demand.get(c)
+            mix_c = {b: seen[b] / sum(seen.values()) for b in blocks} if seen else block_mix
+            placed = split_by_weight(groups, blocks, mix_c, jrng)
+        jrng.shuffle(placed)   # el número del grupo no delata su jornada
         for g in range(groups):
             sessions = 1 if credits <= 2 else 2
-            start = rng.choices(STARTS, START_WEIGHTS)[0]
+            if jornada_sede:   # solo los inicios de 2 h que terminan dentro de la jornada del grupo
+                lo, hi = JORNADAS[placed[g][0]]
+                allowed_starts = [(a, w) for a, w in zip(STARTS, START_WEIGHTS) if lo <= a and a + 120 <= hi]
+                start = rng.choices([a for a, _ in allowed_starts], [w for _, w in allowed_starts])[0]
+            else:
+                start = rng.choices(STARTS, START_WEIGHTS)[0]
             capacity = rng.choice(capacities)
             by_course[c].append({
                 "id": f"{c}-{g:02d}",
@@ -460,8 +652,45 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
                 "slots": [{"day": d, "start": hhmm(start), "end": hhmm(start + 120)}
                           for d in rng.sample(DAYS, sessions)],
             })
+            if jornada_sede:
+                by_course[c][-1]["shift"], by_course[c][-1]["campus"] = placed[g]
         sections.extend(by_course[c])
     full = {s["id"] for s in sections if s["available"] == 0}
+
+    # Jornada y sede de cada estudiante y los filtros que envía. Se decide con los grupos ya creados: si su jornada y
+    # su sede no tienen grupo de alguna de sus asignaturas, se prueba otro bloque con oferta completa (el más
+    # demandado primero), luego solo la jornada y, si tampoco, sin filtro; así ninguna solicitud filtrada queda
+    # sin opciones, salvo la fracción `no_options_share` que se deja así a propósito.
+    index = FilterIndex(by_course) if jornada_sede else None
+    filters, filter_stats = {}, Counter()
+    if jornada_sede:
+        def filter_for(shift, campus, kind):
+            if kind == "shifts":
+                return {"shifts": [shift], "campuses": [campus]}
+            return {"allowed": allowed_windows(shift), "campuses": [campus]}
+
+        for st in students:
+            shift, campus = student_block[st["student_id"]]
+            r = jrng.random()
+            kind = "shifts" if r < shift_filter_share else "allowed" if r < shift_filter_share + allowed_filter_share else None
+            keep_empty = jrng.random() < no_options_share
+            if kind is None:
+                continue
+            courses_of = st["eligible_courses"]
+            f = filter_for(shift, campus, kind)
+            if not keep_empty and not index.covers(courses_of, f):
+                filter_stats["adjusted"] += 1
+                full_cover = [b for b in blocks if index.covers(courses_of, filter_for(b[0], b[1], kind))]
+                if full_cover:
+                    b = jrng.choices(full_cover, [block_mix[x] for x in full_cover])[0]
+                    f = filter_for(b[0], b[1], kind)
+                else:   # sin sede: solo la jornada (la propia primero)
+                    options = [shift] + [j for j in JORNADAS if j != shift]
+                    f = next((g for g in ({"shifts": [j]} if kind == "shifts" else {"allowed": allowed_windows(j)}
+                                          for j in options) if index.covers(courses_of, g)), None)
+                    filter_stats["dropped_campus" if f else "dropped_all"] += 1
+            if f is not None:
+                filters[st["student_id"]] = (kind, f)
 
     def avoid_for(student_index):
         windows = []
@@ -485,6 +714,8 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
         body = dict(st)
         if rng.random() < avoid_share:
             body["avoid"] = avoid_for(i)
+        if st["student_id"] in filters:
+            body.update(filters[st["student_id"]][1])
         mix.append(body)
     for j in range(worst_n):  # reemplaza a estudiantes repartidos de forma pareja
         mix[(j * students_n) // max(1, worst_n)] = worst(j)
@@ -513,15 +744,20 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
     for st in students:
         if len(alternatives) >= 5000:
             break
-        selection = {c: rng.choice(by_course[c])["id"] for c in st["eligible_courses"]}
+        f = filters[st["student_id"]][1] if st["student_id"] in filters else None
+
+        def pool(c):   # con filtros, solo los grupos que el estudiante aceptaría (los demás serían `filtered`)
+            return by_course[c] if f is None else index.passing(c, f) or by_course[c]
+
+        selection = {c: rng.choice(pool(c))["id"] for c in st["eligible_courses"]}
         flagged = [c for c, g in selection.items() if g in full or g in drain_set]
         if not flagged:
             candidates = [c for c in st["eligible_courses"] if any(s["id"] in full or s["id"] in drain_set
-                                                                   for s in by_course[c])]
+                                                                   for s in pool(c))]
             if not candidates:
                 continue
             c = rng.choice(candidates)
-            selection[c] = rng.choice([s["id"] for s in by_course[c] if s["id"] in full or s["id"] in drain_set])
+            selection[c] = rng.choice([s["id"] for s in pool(c) if s["id"] in full or s["id"] in drain_set])
             flagged = [c]
         others = [g for c, g in selection.items() if c not in flagged and g not in full]
         enrolled = rng.sample(others, min(len(others), rng.choice([1, 1, 2]))) if others else []
@@ -529,6 +765,8 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
                 "selection": selection, "enrolled": enrolled}
         if rng.random() < avoid_share:
             body["avoid"] = avoid_for(0)
+        if f is not None:
+            body.update(f)
         alternatives.append(body)
 
     # Peor caso difícil de verdad: 7 asignaturas "W" de 8 grupos con dos sesiones cada una, todas en un
@@ -587,6 +825,17 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
               f"entre programas (separados)")
         print(f"tope de créditos: {max_credits} (mayor suma de créditos de un nivel real: {real['max_level_credits']}; el peor caso sintético pide 21); "
               f"los grupos, horarios, cupos y estudiantes son sintéticos")
+    realistic = None
+    if jornada_sede:
+        realistic = jornada_sede_summary(mix, sections, by_course, index, filter_stats, filters)
+        print(f"jornada y sede: {realistic['filtered_requests']:.1%} de las solicitudes con filtro "
+              f"({realistic['requests']['shifts']:.1%} shifts, {realistic['requests']['allowed']:.1%} allowed, "
+              f"{realistic['requests']['none']:.1%} sin filtro); {realistic['adjusted_students']} estudiantes con el filtro "
+              f"ajustado para tener opciones ({realistic['dropped_campus']} sin sede, {realistic['dropped_all']} sin filtro)")
+        c = realistic["candidates"]
+        print(f"candidatos por solicitud de /combinations (grupos con cupo que pasan los filtros): media {c['mean']:.1f}, "
+              f"p50 {c['p50']}, p99 {c['p99']}; sin filtros: media {c['mean_unfiltered']:.1f}, p99 {c['p99_unfiltered']}")
+        print("grupos por jornada y sede: " + ", ".join(f"{k}: {v}" for k, v in realistic["groups"].items()))
     summary = {
         "programs": programs, "semesters": semesters, "courses": len(courses), "sections": len(sections),
         "students": students_n, "full_sections": sum(1 for s in sections if s["id"] in full),
@@ -596,6 +845,8 @@ def itm(students_n, max_credits, seed, worst_share, avoid_share, regular_share, 
         "alternatives": len(alternatives), "drain_sections": len(drain),
         "share_4plus": shares_4plus / students_n, "over_credit_cap": total_credits_over / students_n,
     }
+    if realistic is not None:
+        summary["jornada_sede"] = realistic
     if real is not None:
         summary["real_plans"] = {
             "source": Path(plans).name, "generated": real["info"]["generated"], "validated": real["info"]["validated"],
@@ -628,6 +879,19 @@ if __name__ == "__main__":
                         help="itm: pesos relativos por semestre; el total sale de `estudiantes`")
     parser.add_argument("--capacities", default=None, metavar="30,35,40,45", help="itm: cupos posibles de un grupo")
     parser.add_argument("--full-share", type=float, default=0.10, help="itm: fracción de grupos llenos al inicio (0,10)")
+    parser.add_argument("--jornada-sede", action="store_true",
+                        help="itm con --plans: grupos con jornada y sede, horarios dentro de la jornada y estudiantes que "
+                             "filtran por ellas (escenario más realista; sin él, el escenario «de estrés» de siempre)")
+    parser.add_argument("--shift-mix", default=None, metavar="mañana:45,tarde:25,noche:30",
+                        help="--jornada-sede: peso de cada jornada (grupos y estudiantes)")
+    parser.add_argument("--campus-mix", default=None, metavar="Fraternidad:55,Robledo:20,...",
+                        help="--jornada-sede: peso de cada sede (Fraternidad, Robledo, Castilla, Prado)")
+    parser.add_argument("--shift-filter-share", type=float, default=SHIFT_FILTER_SHARE,
+                        help="--jornada-sede: fracción de solicitudes con shifts+campuses (0,70)")
+    parser.add_argument("--allowed-filter-share", type=float, default=ALLOWED_FILTER_SHARE,
+                        help="--jornada-sede: fracción con allowed+campuses (0,10); el resto no filtra")
+    parser.add_argument("--no-options-share", type=float, default=0.0,
+                        help="--jornada-sede: fracción de estudiantes con filtro que se deja sin opciones a propósito (0)")
     parser.add_argument("--out-dir", type=Path, default=OUT, help="carpeta de salida (por defecto, bench/)")
     args = parser.parse_args()
     if args.profile == "itm":
@@ -643,10 +907,15 @@ if __name__ == "__main__":
             if args.plans is None:   # sin --plans, los valores de siempre
                 programs = PROGRAMS if programs is None else programs
                 semesters = SEMESTERS if semesters is None else semesters
+            if args.jornada_sede and args.plans is None:
+                raise ValueError("--jornada-sede solo se usa con --plans")
             itm(args.students or 29_755, args.max_credits or 28, args.seed if args.seed is not None else 2026,
                 args.worst_share, args.avoid_share, args.regular_share, programs=programs,
                 semesters=semesters, semester_counts=counts, semester_weights=weights,
-                capacities=capacities, full_share=args.full_share, out=args.out_dir, plans=args.plans)
+                capacities=capacities, full_share=args.full_share, out=args.out_dir, plans=args.plans,
+                jornada_sede=args.jornada_sede, shift_mix=args.shift_mix, campus_mix=args.campus_mix,
+                shift_filter_share=args.shift_filter_share, allowed_filter_share=args.allowed_filter_share,
+                no_options_share=args.no_options_share)
         except ValueError as error:
             parser.error(str(error))
     else:

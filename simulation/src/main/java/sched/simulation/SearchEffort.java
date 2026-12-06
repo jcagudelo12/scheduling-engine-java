@@ -30,6 +30,7 @@ import sched.domain.CourseId;
 import sched.domain.Preferences;
 import sched.domain.SectionId;
 import sched.domain.StudentContext;
+import sched.domain.StudentFilters;
 import sched.domain.StudentId;
 import sched.domain.TimeSlot;
 import sched.domain.Weekday;
@@ -50,7 +51,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>{@code timeout_ms = 0} busca sin tiempo máximo (puede tardar muchísimo: úselo solo con una muestra). Se
  * repite todo {@code pasadas} veces y solo se escribe la última, ya con la JVM caliente. Una fila por solicitud:
- * tipo, curso(s) pedidos, grupos abiertos candidatos, el curso con más grupos, si lleva {@code avoid}, nodos,
+ * tipo, curso(s) pedidos, grupos abiertos candidatos (ya con los filtros del estudiante, si los trae), el curso con más grupos, si lleva {@code avoid}, nodos,
  * microsegundos del solver y de toda la solicitud, y si la búsqueda terminó.
  */
 public final class SearchEffort {
@@ -187,7 +188,18 @@ public final class SearchEffort {
             avoid.add(TimeSlot.of(Weekday.valueOf(w.get("day").asString().toUpperCase(Locale.ROOT)),
                     w.get("start_minute").asInt(), w.get("end_minute").asInt()).orElseThrow());
         }
-        return new StudentContext(new StudentId(body.get("student_id").asString()), courses, new Preferences(avoid));
+        // Filtros estrictos (ADR 0013), si la solicitud los trae (escenario con --jornada-sede).
+        Set<String> shifts = new HashSet<>();
+        body.path("shifts").forEach(n -> shifts.add(n.asString()));
+        Set<String> campuses = new HashSet<>();
+        body.path("campuses").forEach(n -> campuses.add(n.asString()));
+        List<TimeSlot> allowed = new ArrayList<>();
+        for (JsonNode w : body.path("allowed")) {
+            allowed.add(TimeSlot.of(Weekday.valueOf(w.get("day").asString().toUpperCase(Locale.ROOT)),
+                    w.get("start_minute").asInt(), w.get("end_minute").asInt()).orElseThrow());
+        }
+        return new StudentContext(new StudentId(body.get("student_id").asString()), courses, new Preferences(avoid),
+                new StudentFilters(shifts, campuses, allowed));
     }
 
     private static void row(PrintWriter out, String kind, int idx, StudentContext student, CatalogReplica replica,
@@ -196,7 +208,7 @@ public final class SearchEffort {
             int candidates = 0;
             int max = 0;
             for (CourseId course : student.eligibleCourses()) {
-                int n = catalog.openSectionsOf(List.of(course)).size();
+                int n = catalog.openSectionsOf(List.of(course), student.filters()::admits).size();
                 candidates += n;
                 max = Math.max(max, n);
             }
