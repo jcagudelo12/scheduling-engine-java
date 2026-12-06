@@ -10,9 +10,16 @@ Convenciones para trabajar en el motor. Para correrlo, empieza por
 
 1. Crea una rama desde `master`: `git switch -c feat/filtro-jornada`.
 2. Haz commits pequeños, cada uno con un solo propósito (ver [Commits](#commits)).
-3. Antes de subir, corre `./mvnw verify`. Es lo mismo que corre la CI.
+3. Antes de subir, corre `./mvnw verify` (y las pruebas de Python si tocaste `bench/`, `lab/` o
+   `university/`, ver [Pruebas de Python](#pruebas-de-python)). Es lo mismo que corre la CI.
 4. Abre un pull request hacia `master`. La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
    tiene que pasar antes de integrarlo.
+
+Qué revisa la CI en cada pull request y en `master`, en trabajos paralelos: `./mvnw verify` (Java 25),
+las tres suites de Python (`bench`, `lab`, `university`, Python 3.12) y la construcción, sin publicar,
+de las imágenes Docker del motor, del simulador (`--target simulator`) y del SDK (`--target sdk`). Una
+ejecución nueva en la misma rama cancela la anterior. También puede lanzarse a mano desde la pestaña
+Actions (`workflow_dispatch`).
 
 ## Arquitectura: la regla que no se rompe
 
@@ -149,6 +156,23 @@ feat(server): enable gRPC server reflection on the ingest port
 build(docker): declare native access for Netty to silence JVM warnings
 docs(adr): add architecture decision records
 ```
+
+## Pruebas de Python
+
+Cada carpeta tiene su `requirements.txt` y se prueba por separado, igual que la CI (usa un entorno
+virtual limpio por suite; aquí con [`uv`](https://docs.astral.sh/uv/), con `python -m venv` también vale):
+
+```sh
+uv venv -p 3.12 /tmp/venv-bench && uv pip install -p /tmp/venv-bench -r bench/requirements.txt pytest
+(cd bench && ..//tmp/venv-bench/bin/python -m pytest -q -rs)
+# igual con lab/ y university/ (cambia el nombre del entorno y la carpeta; el entorno vive fuera del repo)
+```
+
+- `bench`: los tests de `test_import_planes.py` que leen PDF del ITM se omiten si no existe
+  `bench/itm/cache/pdf/` (está en `.gitignore`; se llena con `bench/itm/import_planes.py`).
+- `lab`: todo está simulado; solo un par de pruebas se omiten si no hay el jar del simulador.
+- `university`: levanta un PostgreSQL desechable con Docker y se omite si no hay Docker. La de
+  `deploy/keys/public/dev-1.pem` se omite hasta que corras `deploy/setup-dev.sh`.
 
 ## Decisiones de arquitectura (ADR)
 
