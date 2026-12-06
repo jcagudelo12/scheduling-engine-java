@@ -354,9 +354,9 @@
     "semantic_hash": "644d1199f9475bf89c29df6dc2470479"
   },
   "application/src/main/java/sched/application/GenerateCombinations.java": {
-    "mtime": 1796318464.7773652,
-    "seen": 1796320811.4356267,
-    "ast_hash": "13d49346358fc2ca158f0741dda23159",
+    "mtime": 1796515168.842063,
+    "seen": 1796517631.0963085,
+    "ast_hash": "f751788c2c50be8db832d871521409e3",
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/IngestCatalog.java": {
@@ -396,9 +396,9 @@
     "semantic_hash": "c223920f228d9205f38f1ea0997f904d"
   },
   "application/src/main/java/sched/application/SuggestAlternatives.java": {
-    "mtime": 1796318464.7778816,
-    "seen": 1796320811.4356568,
-    "ast_hash": "6fa58e7421489393f1bebf8e012cecc7",
+    "mtime": 1796515168.842447,
+    "seen": 1796517631.096954,
+    "ast_hash": "b455dcf5133e59791a91aad04a7a2384",
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/ports/CatalogLog.java": {
@@ -720,10 +720,10 @@
     "semantic_hash": "754e52747e0442a0f2d3550678c5e539"
   },
   "domain/src/main/java/sched/domain/Preferences.java": {
-    "mtime": 1795483880.980024,
-    "seen": 1796259225.4047048,
-    "ast_hash": "7669d8dfeb717c0fe82f5ddc5e58426c",
-    "semantic_hash": "7669d8dfeb717c0fe82f5ddc5e58426c"
+    "mtime": 1796515115.2408135,
+    "seen": 1796517631.1022248,
+    "ast_hash": "c9806316cd367f1e6273073e8bf2c2e2",
+    "semantic_hash": ""
   },
   "domain/src/main/java/sched/domain/Schedule.java": {
     "mtime": 1791340322.0085156,
@@ -732,9 +732,9 @@
     "semantic_hash": "4663c49c0b9d6478a86f69749c7e6180"
   },
   "domain/src/main/java/sched/domain/Section.java": {
-    "mtime": 1796318464.7815208,
-    "seen": 1796320811.4359047,
-    "ast_hash": "880606d9d7bd2014e5461d783590b892",
+    "mtime": 1796515102.3574183,
+    "seen": 1796517631.1023364,
+    "ast_hash": "0a77acae03ee7a788a85499a60b31303",
     "semantic_hash": ""
   },
   "domain/src/main/java/sched/domain/SectionId.java": {
@@ -780,9 +780,9 @@
     "semantic_hash": "e977b59e33748f0834c3249c6b0d465f"
   },
   "domain/src/test/java/sched/domain/CatalogTest.java": {
-    "mtime": 1796318464.7820187,
-    "seen": 1796320811.4359403,
-    "ast_hash": "88edfccec145d5f7fd25386a7494173f",
+    "mtime": 1796515240.9568756,
+    "seen": 1796517631.1032054,
+    "ast_hash": "a5e0b6a998892fd7fa142ac427d88745",
     "semantic_hash": ""
   },
   "domain/src/test/java/sched/domain/PreferencesTest.java": {
@@ -1572,16 +1572,16 @@
     "semantic_hash": "7052cb8e98eb828678ad180d2a262f2a"
   },
   "solver/src/main/java/sched/solver/ForwardCheckingSolver.java": {
-    "mtime": 1795483880.9959939,
-    "seen": 1796259225.405175,
-    "ast_hash": "634d9e7fbb1d9e031592cd63ebaf3583",
-    "semantic_hash": "634d9e7fbb1d9e031592cd63ebaf3583"
+    "mtime": 1796515862.58698,
+    "seen": 1796517631.120856,
+    "ast_hash": "4f71525b9cb3a1804d4ccd9615458041",
+    "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/Problem.java": {
-    "mtime": 1795483880.9959939,
-    "seen": 1796259225.4051783,
-    "ast_hash": "d16973d7711585fa5370c88f4a8e3fd9",
-    "semantic_hash": "d16973d7711585fa5370c88f4a8e3fd9"
+    "mtime": 1796515862.5871274,
+    "seen": 1796517631.1208596,
+    "ast_hash": "4755e9705a56939c1b4835ae72b51dd5",
+    "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/Scored.java": {
     "mtime": 1795483880.9959939,
@@ -1600,12 +1600,6 @@
     "seen": 1796259225.405188,
     "ast_hash": "8e5a628e6fe5a65280c3927ab303f08d",
     "semantic_hash": "8e5a628e6fe5a65280c3927ab303f08d"
-  },
-  "solver/src/main/java/sched/solver/SlotBitmaps.java": {
-    "mtime": 1795483880.9963372,
-    "seen": 1796259225.4051912,
-    "ast_hash": "a50ebb5750b6137a47665b1612ed033a",
-    "semantic_hash": "a50ebb5750b6137a47665b1612ed033a"
   },
   "solver/src/main/java/sched/solver/Solver.java": {
     "mtime": 1795483880.996543,
@@ -1630,12 +1624,6 @@
     "seen": 1796259225.4052045,
     "ast_hash": "23b76155bd3e69617323226e42c2561a",
     "semantic_hash": "23b76155bd3e69617323226e42c2561a"
-  },
-  "solver/src/test/java/sched/solver/SlotBitmapsTest.java": {
-    "mtime": 1795483880.9970124,
-    "seen": 1796259225.4052079,
-    "ast_hash": "b2bf38767bf467de65eabf98c60a4bec",
-    "semantic_hash": "b2bf38767bf467de65eabf98c60a4bec"
   },
   "solver/src/test/java/sched/solver/SolverPropertiesTest.java": {
     "mtime": 1795483880.9971418,
@@ -1830,9 +1818,9 @@
     "semantic_hash": ""
   },
   "docs/arquitectura.md": {
-    "mtime": 1796325820.4267576,
-    "seen": 1796326220.4534626,
-    "ast_hash": "cb6f15674f05547b41261851ebe268ac",
+    "mtime": 1796515793.1528654,
+    "seen": 1796517631.1268172,
+    "ast_hash": "e77e385d03cb81ada5b8e89b2ad1c211",
     "semantic_hash": ""
   },
   "docs/calidad/01-ficha-de-contexto.md": {
@@ -1866,9 +1854,9 @@
     "semantic_hash": "fdd826db859e19ae652639e654793585"
   },
   "docs/conceptos-base.md": {
-    "mtime": 1796318464.7797902,
-    "seen": 1796320811.436792,
-    "ast_hash": "18e4caa152f9eca2325350a619937a41",
+    "mtime": 1796515793.1536462,
+    "seen": 1796517631.1271918,
+    "ast_hash": "d7e632705b021520270230fbabafc2a9",
     "semantic_hash": ""
   },
   "docs/contrato-institucion.md": {
@@ -1908,10 +1896,10 @@
     "semantic_hash": "ae9bf40d022e4d2f922d81d018890ff7"
   },
   "domain/README.md": {
-    "mtime": 1795483880.979648,
-    "seen": 1796259225.405354,
-    "ast_hash": "d77a194a01e23e124d5b3d84f513294e",
-    "semantic_hash": "d77a194a01e23e124d5b3d84f513294e"
+    "mtime": 1796515793.1563318,
+    "seen": 1796517631.1275988,
+    "ast_hash": "573ac01ba8e3f42d5ad18c83b549e8ff",
+    "semantic_hash": ""
   },
   "lab/README.md": {
     "mtime": 1796330382.3014824,
@@ -1974,10 +1962,10 @@
     "semantic_hash": "55c4cb68fc256b2801a83824bbd5b0c9"
   },
   "solver/README.md": {
-    "mtime": 1795483880.9954727,
-    "seen": 1796259225.4053917,
-    "ast_hash": "736949987c1bfd0a2f6f45f6cb4a3530",
-    "semantic_hash": "736949987c1bfd0a2f6f45f6cb4a3530"
+    "mtime": 1796515793.1555912,
+    "seen": 1796517631.1303265,
+    "ast_hash": "ce1b8d3b79e94e4c9b549f3d5fb1929c",
+    "semantic_hash": ""
   },
   "bench/results/cpu.png": {
     "mtime": 1791341479.1329422,
@@ -2496,9 +2484,9 @@
     "semantic_hash": ""
   },
   "simulation/src/main/java/sched/simulation/SearchEffort.java": {
-    "mtime": 1796512784.884302,
-    "seen": 1796514015.0833879,
-    "ast_hash": "222588b1ead4e479af2be3d0e2898981",
+    "mtime": 1796515047.2000113,
+    "seen": 1796517631.113944,
+    "ast_hash": "ac8c0baa5d430aaafa64f7720e45def7",
     "semantic_hash": ""
   },
   "university/tests/test_actualizado_en.py": {
@@ -2532,9 +2520,9 @@
     "semantic_hash": ""
   },
   "bench/results/perfil-materias-reales.md": {
-    "mtime": 1796513939.6639931,
-    "seen": 1796514015.0945315,
-    "ast_hash": "07bf26efbbbc2c8ad667c4190565a7c9",
+    "mtime": 1796517350.7236335,
+    "seen": 1796517631.1239464,
+    "ast_hash": "d2475f0269991c3e76584efa455d78c3",
     "semantic_hash": ""
   },
   "bench/results/perfil-materias-reales/alloc-desglose-real.txt": {
@@ -2757,6 +2745,84 @@
     "mtime": 1796509584.6358628,
     "seen": 1796514015.0972967,
     "ast_hash": "a27c22cf82389723363ff8fe148030ca",
+    "semantic_hash": ""
+  },
+  "domain/src/main/java/sched/domain/WeekSpans.java": {
+    "mtime": 1796515862.5867307,
+    "seen": 1796517631.103084,
+    "ast_hash": "92fc89b3a715c430d9f38f338a4c8b7a",
+    "semantic_hash": ""
+  },
+  "domain/src/test/java/sched/domain/WeekSpansTest.java": {
+    "mtime": 1796515875.2684505,
+    "seen": 1796517631.1036365,
+    "ast_hash": "0da9278488539424b5a6eb6d36ce8760",
+    "semantic_hash": ""
+  },
+  "solver/src/test/java/sched/solver/LazyClashAndRankTest.java": {
+    "mtime": 1796515875.2686424,
+    "seen": 1796517631.121556,
+    "ast_hash": "67cc6914f9d602853cb1d9383797b0af",
+    "semantic_hash": ""
+  },
+  "bench/results/armado-del-solver.md": {
+    "mtime": 1796517350.7035656,
+    "seen": 1796517631.1238377,
+    "ast_hash": "f06f06ba30595076087ffdfb33098c66",
+    "semantic_hash": ""
+  },
+  "bench/results/armado-del-solver/alloc-desglose-real.txt": {
+    "mtime": 1796517298.0166647,
+    "seen": 1796517631.1238413,
+    "ast_hash": "131c309923a06564d5023b63bfff7a4f",
+    "semantic_hash": ""
+  },
+  "bench/results/armado-del-solver/alloc-desglose-sintetico.txt": {
+    "mtime": 1796517296.310668,
+    "seen": 1796517631.1238446,
+    "ast_hash": "d394ac84bae591e230558eaa85711cf0",
+    "semantic_hash": ""
+  },
+  "bench/results/armado-del-solver/cpu-desglose-real.txt": {
+    "mtime": 1796517297.7226653,
+    "seen": 1796517631.123848,
+    "ast_hash": "f9e541514233a42ecc0be5e04c09930a",
+    "semantic_hash": ""
+  },
+  "bench/results/armado-del-solver/cpu-desglose-sintetico.txt": {
+    "mtime": 1796517296.0176685,
+    "seen": 1796517631.1238513,
+    "ast_hash": "309b6a68f3694fb0412a24020420d69d",
+    "semantic_hash": ""
+  },
+  "bench/results/armado-del-solver/esfuerzo-busqueda-antes-despues.txt": {
+    "mtime": 1796517299.3806622,
+    "seen": 1796517631.1238546,
+    "ast_hash": "39f382fb73c18013c631ba127614279a",
+    "semantic_hash": ""
+  },
+  "bench/results/armado-del-solver/jmh-antes.txt": {
+    "mtime": 1796517299.422662,
+    "seen": 1796517631.1238577,
+    "ast_hash": "7417db098a6bc7516df965d1fe8c5dca",
+    "semantic_hash": ""
+  },
+  "bench/results/armado-del-solver/jmh-despues.txt": {
+    "mtime": 1796517299.4146621,
+    "seen": 1796517631.123861,
+    "ast_hash": "50a1692d231e813176822d629a74967b",
+    "semantic_hash": ""
+  },
+  "bench/results/armado-del-solver/ventanas-real.txt": {
+    "mtime": 1796517296.3176873,
+    "seen": 1796517631.1238642,
+    "ast_hash": "5b52086ebca764b92f03d14b08781708",
+    "semantic_hash": ""
+  },
+  "bench/results/armado-del-solver/ventanas-sintetico.txt": {
+    "mtime": 1796517294.706025,
+    "seen": 1796517631.123867,
+    "ast_hash": "7a2f590b6e9e19681fe01d5af7ae7915",
     "semantic_hash": ""
   }
 }
