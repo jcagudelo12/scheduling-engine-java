@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 import scenarios
@@ -75,3 +77,20 @@ def test_real_plans_validation_and_default_unchanged(tmp_path):
     assert scenarios.validate(small_config(real_plans=True, semesters=11))
     assert not scenarios.validate(small_config(real_plans=True))
     assert "real_plans" not in scenarios.generate(small_config(), base=tmp_path).summary
+
+
+def test_jornada_sede_scenario_has_shift_campus_and_summary(tmp_path):
+    info = scenarios.generate(small_config(real_plans=True, jornada_sede=True, programs=3, semesters=3), base=tmp_path)
+    assert info.config["jornada_sede"] is True
+    js = scenarios.load(info.id, base=tmp_path).summary["jornada_sede"]
+    assert js["candidates"]["mean"] <= js["candidates"]["mean_unfiltered"] and js["filtered_requests"] > 0
+    sections = json.loads((info.path / "scenario.json").read_text())["sections"]
+    assert any(s.get("shift") and s.get("campus") for s in sections)
+    assert "jornada y sede" in (info.path / "scenario.txt").read_text()
+    plain = scenarios.generate(small_config(real_plans=True, programs=3, semesters=3), base=tmp_path)
+    assert "jornada_sede" not in plain.summary
+
+
+def test_jornada_sede_needs_real_plans():
+    assert scenarios.validate(small_config(jornada_sede=True))
+    assert not scenarios.validate(small_config(jornada_sede=True, real_plans=True))

@@ -34,6 +34,7 @@ class ScenarioConfig:
     capacities: str = "30,35,40,45"
     full_share: float = 0.10       # fracción de grupos llenos al inicio
     real_plans: bool = False       # usar las materias y créditos reales de bench/itm/planes.json
+    jornada_sede: bool = False     # con real_plans: grupos con jornada y sede y estudiantes que filtran (más realista)
 
 
 @dataclass
@@ -90,6 +91,8 @@ def validate(config):
             errors.append(f"El porcentaje de {label} debe estar entre 0 y 100.")
     if config.max_credits < 1:
         errors.append("El tope de créditos debe ser al menos 1.")
+    if config.jornada_sede and not config.real_plans:
+        errors.append("«Con jornada y sede» solo se usa con las materias reales del ITM.")
     if config.real_plans:
         info = plans_info()
         if info is None:
@@ -136,7 +139,7 @@ def generate(config, base=None):
             programs=config.programs, semesters=config.semesters,
             semester_counts={int(s): int(n) for s, n in config.students_per_semester.items()},
             capacities=gen.parse_capacities(config.capacities), full_share=config.full_share, out=folder,
-            plans=PLANS if config.real_plans else None)
+            plans=PLANS if config.real_plans else None, jornada_sede=config.jornada_sede and config.real_plans)
     (folder / "scenario.txt").write_text(buffer.getvalue())   # lo copia run-pico.sh a los resultados
     created = time.strftime("%Y-%m-%d %H:%M:%S")
     info = ScenarioInfo(scenario_id, folder, asdict(config), summary, created)

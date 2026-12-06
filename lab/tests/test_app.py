@@ -171,3 +171,24 @@ def test_demo_tab_renders_when_off(sandbox):
     assert any("Estado de la demo: Apagada" in s.value for s in app.info)
     assert any(b.label == "Encender la demo" for b in app.button)
     assert any("127.0.0.1" in w.value for w in app.warning)
+
+
+def test_jornada_sede_checkbox_needs_real_plans_and_passes_the_flag(sandbox):
+    app = AppTest.from_file(APP, default_timeout=120).run()
+    checkbox = app.checkbox(key="jornada_sede")
+    assert "Con jornada y sede" in checkbox.label and not checkbox.value and checkbox.disabled
+    app.number_input[0].set_value(2)      # programas
+    app.number_input[1].set_value(2)      # semestres
+    app.checkbox(key="real_plans").check()
+    app = app.run()
+    assert not app.checkbox(key="jornada_sede").disabled
+    app.checkbox(key="jornada_sede").check()
+    app = app.run()
+    assert not app.exception
+    next(b for b in app.button if b.label == "Generar escenario").click()
+    app = app.run()
+    assert not app.exception
+    folder = next(paths.SCENARIOS.iterdir())
+    data = json.loads((folder / "lab.json").read_text())
+    assert data["config"]["jornada_sede"] is True and "jornada_sede" in data["summary"]
+    assert any("Con jornada y sede" in i.value for i in app.info)
