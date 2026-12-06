@@ -239,6 +239,7 @@ forma del escenario; las usa el [laboratorio de pruebas](../lab/README.md) desde
 | `--full-share 0.10` | 0,10 | Fracción de grupos llenos al inicio |
 | `--avoid-share`, `--regular-share`, `--max-credits`, `--seed` | 0,35 / 0,74 / 28 / 2026 | Ya existían |
 | `--plans bench/itm/planes.json` | (apagado) | Materias y créditos reales del ITM; ver la sección siguiente. Con él, `--programs` y `--semesters` valen por defecto «todos» |
+| `--jornada-sede` | (apagado) | Solo con `--plans`: el escenario **realista** con jornada y sede; ver la sección siguiente y sus opciones |
 | `--out-dir DIR` | `bench/` | Carpeta donde escribir los archivos |
 
 ```sh
@@ -285,11 +286,53 @@ Reglas que se aplican:
 - **Tope de créditos**: sube a lo necesario: el mayor entre `--max-credits` (28), la mayor suma de créditos de un nivel
   real (22) y los 21 del peor caso sintético. A cada estudiante se le quitan asignaturas que pasen el tope, así
   que el motor no responde 422 y la prueba sigue midiendo la búsqueda. Se imprime el tope usado.
-- **Jornada y sede**: el perfil `itm` no tiene noción de jornada ni de sede, así que no se agregan.
+- **Jornada y sede**: sin `--jornada-sede` el perfil `itm` no tiene noción de jornada ni de sede, así que no se agregan
+  (es el escenario «de estrés»: cada estudiante ve todos los grupos de sus materias). Con la opción, ver abajo.
 
 Al final se imprime el origen (fecha de `planes.json` y programas validados), cuántas asignaturas son compartidas y
 cuántas propias, y los nombres que tuvieron que separarse por créditos distintos. El formato de los archivos es el mismo
 que sin `--plans`. El simulador de la tesis (`simulation/`) **no** cambia: sigue con su propia calibración.
+
+#### Escenario realista: `--plans ... --jornada-sede`
+
+En una universidad real nadie ve los ~100 grupos de una materia compartida: cada grupo es de una **jornada** (mañana,
+tarde, noche) y de una **sede**, y el estudiante pide solo lo que le sirve. Con `--jornada-sede` (solo vale con
+`--plans`; sin él, la salida de `--plans` no cambia ni un byte) el generador hace lo siguiente:
+
+```sh
+python3 bench/generate_scenario.py --profile itm --plans bench/itm/planes.json --jornada-sede \
+  --out-dir bench/lab-runs/itm-realista
+```
+
+- **Grupos**: cada grupo lleva `"shift"` y `"campus"` en `scenario.json` (los mismos nombres de la universidad
+  simulada: `mañana`, `tarde`, `noche` y las sedes `Fraternidad`, `Robledo`, `Castilla`, `Prado`). Los grupos de una
+  asignatura se reparten entre esos 12 bloques **en proporción a la demanda** de los estudiantes de cada bloque. Los
+  horarios caen dentro de la jornada: mañana 06:00-12:00, tarde 12:00-18:00, noche 18:00-22:00 (franjas de 2 h como siempre).
+  Los 7 cursos «W» del peor caso difícil (`worst.json`) no llevan jornada ni sede: solo los piden perfiles sin filtro.
+- **Estudiantes**: cada programa tiene una jornada y una sede «de casa» (como una carrera nocturna en una sede) y el 85 %
+  de sus estudiantes cursa ahí; el resto se reparte con los pesos generales (jornadas 45 / 25 / 30 %, sedes
+  55 / 20 / 15 / 10 %, o sea la mayoría en Fraternidad).
+- **Filtros que envía cada solicitud** (también las de `alternatives.json`; `k6` envía los cuerpos tal cual):
+  70 % `shifts` [su jornada] + `campuses` [su sede]; 10 % `allowed` (su jornada de lunes a viernes) + `campuses`;
+  20 % sin filtro. `shifts` y `allowed` nunca van juntos (ADR 0013). Si la jornada y la sede de un estudiante no
+  tienen ningún grupo de alguna de sus materias, se le asigna otro bloque con oferta completa, luego solo la jornada y,
+  si tampoco, sin filtro: por defecto **ninguna solicitud filtrada se queda sin opciones**, y por eso en la práctica
+  filtra ~75 % y no el 80 % pedido (el resumen imprime los porcentajes reales).
+- **`/alternatives`**: los grupos elegidos (`selection`) cumplen los filtros del estudiante.
+- El generador imprime, además de lo de siempre, los **grupos por (jornada, sede)**, los **candidatos por solicitud**
+  (grupos con cupo que pasan los filtros: media, p50 y p99, y lo que serían sin filtros) y el porcentaje de solicitudes
+  con cada tipo de filtro. El resumen (`lab.json` en el laboratorio) lo guarda en `jornada_sede`.
+
+| Opción (solo con `--jornada-sede`) | Por defecto | Qué hace |
+|---|---|---|
+| `--shift-mix "mañana:45,tarde:25,noche:30"` | 45 / 25 / 30 | Peso de cada jornada (grupos y estudiantes) |
+| `--campus-mix "Fraternidad:55,Robledo:20,Castilla:15,Prado:10"` | 55 / 20 / 15 / 10 | Peso de cada sede |
+| `--shift-filter-share 0.70` | 0,70 | Fracción de solicitudes con `shifts` + `campuses` |
+| `--allowed-filter-share 0.10` | 0,10 | Fracción con `allowed` + `campuses`; el resto no filtra |
+| `--no-options-share 0` | 0 | Fracción de estudiantes con filtro que se deja **sin opciones a propósito** (para ejercitar `courses_without_options`) |
+
+Mediciones de este escenario frente al de estrés y al sintético: [`results/perfil-materias-reales.md`](results/perfil-materias-reales.md#8-escenario-realista-con-jornada-y-sede).
+`SearchEffort` entiende los filtros de las solicitudes, así que mide también este escenario.
 
 ### `SCENARIO_DIR`: usar un escenario ya generado
 
