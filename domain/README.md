@@ -13,12 +13,13 @@ Paquete `sched.domain` (`src/main/java/sched/domain/`):
 | `Catalog` | El catálogo en memoria: los grupos del periodo. `apply` aplica un cambio respetando el orden de `seq`; `openSectionsOf` devuelve los grupos con cupo de unos cursos |
 | `Section`, `SectionId`, `SectionSeats`, `Course`, `CourseId` | Un grupo (oferta concreta de un curso, con horario y cupo), un curso y sus identificadores |
 | `TimeSlot`, `Weekday` | Una franja semanal `[inicio, fin)` en minutos y el día de la semana; saben si se cruzan con otra |
+| `WeekSpans` | Las franjas de un grupo como intervalos ordenados de la semana, calculados una vez al crear el `Section` (es decir, al entrar al catálogo); el solver los usa para saber si dos grupos se cruzan |
 | `Schedule` | Una combinación: un grupo por curso, sin cruces |
 | `StudentContext`, `StudentId`, `Preferences` | Lo que se sabe del estudiante en una solicitud: id, cursos habilitados y ventanas `avoid` |
 | `EnrollmentRules` | Reglas del periodo definidas por la institución (tope de créditos) |
 | `CatalogEvent`, `CatalogChange`, `ApplyOutcome`, `SequenceGapException` | Los cambios incrementales (`seats_changed`, `section_upserted`, `section_removed`), su resultado y el error de hueco de `seq` |
 
-Los objetos son **inmutables** (`record`). Los términos están en el [glosario](../docs/glosario.md#dominio).
+Los objetos son **inmutables** (`record`; `Section` es una clase inmutable porque guarda además las franjas precalculadas). Los términos están en el [glosario](../docs/glosario.md#dominio).
 
 ## De qué depende y quién lo usa
 

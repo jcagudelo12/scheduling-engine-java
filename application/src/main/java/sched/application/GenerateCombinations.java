@@ -82,7 +82,9 @@ public final class GenerateCombinations {
         // solver corta en cuanto reúne maxResults; con ellas devuelve las de menor penalización.
         Preferences preferences = student.preferences();
         SectionCost cost = preferences.isEmpty() ? SectionCost.ZERO : preferences::penaltyOf;
-        Problem problem = new Problem(student.eligibleCourses(), snapshot.candidates(), maxResults, cost, searchTimeout);
+        // idOrdered: openSectionsOf entrega los grupos de cada curso ordenados por id (ver Problem#idOrdered).
+        Problem problem = new Problem(
+                student.eligibleCourses(), snapshot.candidates(), maxResults, cost, searchTimeout, true);
         long started = System.nanoTime();
         SearchResult found = solver.search(problem);
         metrics.searchFinished(EngineMetrics.Operation.COMBINATIONS, Duration.ofNanos(System.nanoTime() - started),

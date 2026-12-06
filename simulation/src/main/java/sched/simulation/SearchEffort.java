@@ -1,6 +1,7 @@
 package sched.simulation;
 
 import java.io.PrintWriter;
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -12,6 +13,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import sched.adapters.inmemory.InMemoryCatalogLog;
+import sched.application.Alternatives;
+import sched.application.Combinations;
+import sched.application.ScoredSchedule;
+import sched.domain.Schedule;
+import sched.domain.Section;
 import sched.application.AppException;
 import sched.application.ApplyLogEntry;
 import sched.application.CatalogReplica;
@@ -75,6 +81,9 @@ public final class SearchEffort {
         int passes = args.length > 3 ? Integer.parseInt(args[3]) : 2;
         int maxCombinations = args.length > 4 ? Integer.parseInt(args[4]) : 5;
         int maxAlternatives = args.length > 5 ? Integer.parseInt(args[5]) : 5;
+        Path dumpPath = args.length > 6 ? Path.of(args[6]) : null;
+        com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long thread = Thread.currentThread().threadId();
         Duration timeout = timeoutMs > 0 ? Duration.ofMillis(timeoutMs) : null;
 
         Scenario scenario = Scenario.load(dir.resolve("scenario.json"));
@@ -94,9 +103,10 @@ public final class SearchEffort {
 
         for (int pass = 1; pass <= passes; pass++) {
             boolean last = pass == passes;
-            try (PrintWriter out = last ? new PrintWriter(Files.newBufferedWriter(Path.of(args[1]))) : null) {
+            try (PrintWriter out = last ? new PrintWriter(Files.newBufferedWriter(Path.of(args[1]))) : null;
+                    PrintWriter dump = last && dumpPath != null ? new PrintWriter(Files.newBufferedWriter(dumpPath)) : null) {
                 if (out != null) {
-                    out.println("tipo\tidx\tcursos\tcandidatos\tmax_grupos_curso\tavoid\tnodos\tus_solver\tus_total\tcompleta\tresultados");
+                    out.println("tipo\tidx\tcursos\tcandidatos\tmax_grupos_curso\tavoid\tnodos\tus_solver\tus_total\tcompleta\tresultados\tbytes");
                 }
                 long t0 = System.nanoTime();
                 int i = 0;
@@ -105,16 +115,25 @@ public final class SearchEffort {
                     capture.nodes = -1;
                     capture.solverNanos = 0;
                     capture.complete = false;
+                    long bytes0 = threads.getThreadAllocatedBytes(thread);
                     long started = System.nanoTime();
                     int results = 0;
+                    String canonical;
                     try {
-                        results = generate.execute(student).schedules().size();
+                        Combinations response = generate.execute(student);
+                        results = response.schedules().size();
+                        canonical = dump == null ? null : canonical(response);
                     } catch (AppException e) {
                         capture.nodes = -1;
+                        canonical = "ERR " + e.getClass().getSimpleName() + " " + e.getMessage();
                     }
                     long total = System.nanoTime() - started;
+                    long bytes = threads.getThreadAllocatedBytes(thread) - bytes0;
                     if (out != null) {
-                        row(out, "C", i, student, replica, capture, total, results);
+                        row(out, "C", i, student, replica, capture, total, results, bytes);
+                    }
+                    if (dump != null) {
+                        dump.println("C " + i + " " + canonical);
                     }
                     i++;
                 }
@@ -131,16 +150,25 @@ public final class SearchEffort {
                     capture.nodes = -1;
                     capture.solverNanos = 0;
                     capture.complete = false;
+                    long bytes0 = threads.getThreadAllocatedBytes(thread);
                     long started = System.nanoTime();
                     int results = 0;
+                    String canonical;
                     try {
-                        results = suggest.execute(student, selection, enrolled).alternatives().size();
+                        Alternatives response = suggest.execute(student, selection, enrolled);
+                        results = response.alternatives().size();
+                        canonical = dump == null ? null : canonical(response);
                     } catch (AppException e) {
                         capture.nodes = -1;
+                        canonical = "ERR " + e.getClass().getSimpleName() + " " + e.getMessage();
                     }
                     long total = System.nanoTime() - started;
+                    long bytes = threads.getThreadAllocatedBytes(thread) - bytes0;
                     if (out != null) {
-                        row(out, "A", i, student, replica, capture, total, results);
+                        row(out, "A", i, student, replica, capture, total, results, bytes);
+                    }
+                    if (dump != null) {
+                        dump.println("A " + i + " " + canonical);
                     }
                     i++;
                 }
@@ -163,7 +191,7 @@ public final class SearchEffort {
     }
 
     private static void row(PrintWriter out, String kind, int idx, StudentContext student, CatalogReplica replica,
-                            Capture capture, long totalNanos, int results) throws AppException {
+                            Capture capture, long totalNanos, int results, long bytes) throws AppException {
         int[] shape = replica.read((catalog, stale) -> {
             int candidates = 0;
             int max = 0;
@@ -174,8 +202,42 @@ public final class SearchEffort {
             }
             return new int[] {candidates, max};
         });
-        out.printf(Locale.ROOT, "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d%n", kind, idx, student.eligibleCourses().size(),
+        out.printf(Locale.ROOT, "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d%n", kind, idx, student.eligibleCourses().size(),
                 shape[0], shape[1], student.preferences().isEmpty() ? 0 : 1, capture.nodes, capture.solverNanos / 1000,
-                totalNanos / 1000, capture.complete ? 1 : 0, results);
+                totalNanos / 1000, capture.complete ? 1 : 0, results, bytes);
+    }
+
+    private static String ids(Schedule schedule) {
+        StringBuilder sb = new StringBuilder();
+        for (Section section : schedule.sections()) {
+            sb.append(sb.isEmpty() ? "" : ",").append(section.id().value());
+        }
+        return sb.toString();
+    }
+
+    /** Forma canónica de {@code /combinations}: cada combinación como ids de grupo y penalización, más los campos escalares. */
+    private static String canonical(Combinations c) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("seq=").append(c.catalogSeq()).append(" stale=").append(c.stale())
+                .append(" credits=").append(c.totalCredits()).append('/').append(c.maxCredits())
+                .append(" complete=").append(c.complete()).append(" without=").append(c.coursesWithoutOptions());
+        for (ScoredSchedule s : c.schedules()) {
+            sb.append(" | ").append(ids(s.schedule())).append(" p=").append(s.penalty());
+        }
+        return sb.toString();
+    }
+
+    /** Forma canónica de {@code /alternatives}: como la anterior, con conflictos, distancia y cambios. */
+    private static String canonical(Alternatives a) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("seq=").append(a.catalogSeq()).append(" stale=").append(a.stale())
+                .append(" credits=").append(a.totalCredits()).append('/').append(a.maxCredits())
+                .append(" valid=").append(a.selectionValid()).append(" conflicts=").append(a.conflicts())
+                .append(" complete=").append(a.complete()).append(" without=").append(a.coursesWithoutOptions());
+        for (Alternatives.Alternative alt : a.alternatives()) {
+            sb.append(" | ").append(ids(alt.schedule())).append(" d=").append(alt.distance())
+                    .append(" p=").append(alt.penalty()).append(" ").append(alt.changes());
+        }
+        return sb.toString();
     }
 }

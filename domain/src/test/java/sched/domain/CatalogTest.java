@@ -181,4 +181,49 @@ class CatalogTest {
                 catalog.openSectionsOf(mat, StudentFilters.NONE::admits).stream().map(s -> s.id().value()).toList());
         assertEquals(catalog.openSectionsOf(mat), catalog.openSectionsOf(mat, s -> true));
     }
+
+    private static Section section(String id, String course, Weekday day, int start, int end) {
+        TimeSlot slot = TimeSlot.of(day, start, end).orElseThrow();
+        return new Section(new SectionId(id), new CourseId(course), List.of(slot), 30);
+    }
+
+    @Test
+    void precomputedSpansFollowAnUpsertThatChangesTheSlots() throws Exception {
+        Catalog catalog = Catalog.load(1, List.of(
+                new SectionSeats(section("MAT-01", "MAT", Weekday.MONDAY, 480, 600), 5),
+                new SectionSeats(section("QUI-01", "QUI", Weekday.MONDAY, 540, 660), 5)));
+        Section probe = section("P", "P", Weekday.TUESDAY, 480, 600);
+        Section mat = catalog.openSectionsOf(List.of(new CourseId("MAT"))).getFirst();
+        Section qui = catalog.openSectionsOf(List.of(new CourseId("QUI"))).getFirst();
+        assertTrue(mat.weekSpans().overlaps(qui.weekSpans()));
+        assertFalse(mat.weekSpans().overlaps(probe.weekSpans()));
+
+        // Un evento mueve MAT-01 al martes: las franjas precalculadas del grupo nuevo ya no cruzan con QUI-01.
+        catalog.apply(new CatalogEvent(2,
+                new CatalogChange.SectionUpserted(section("MAT-01", "MAT", Weekday.TUESDAY, 480, 600), 5)));
+        Section moved = catalog.openSectionsOf(List.of(new CourseId("MAT"))).getFirst();
+        assertFalse(moved.weekSpans().overlaps(qui.weekSpans()));
+        assertTrue(moved.weekSpans().overlaps(probe.weekSpans()));
+        // El grupo anterior, que alguien pudo haber leído antes, no cambia: es inmutable.
+        assertTrue(mat.weekSpans().overlaps(qui.weekSpans()));
+    }
+
+    @Test
+    void sectionsOfACourseStayOrderedByIdAcrossInsertsAndRemovals() throws Exception {
+        Catalog catalog = Catalog.load(1, List.of(
+                new SectionSeats(section("MAT-10", "MAT"), 5),
+                new SectionSeats(section("MAT-02", "MAT"), 5)));
+        assertEquals(List.of("MAT-02", "MAT-10"), openIds(catalog, "MAT"));
+
+        catalog.apply(new CatalogEvent(2, new CatalogChange.SectionUpserted(section("MAT-05", "MAT"), 5)));
+        assertEquals(List.of("MAT-02", "MAT-05", "MAT-10"), openIds(catalog, "MAT"));
+
+        catalog.apply(new CatalogEvent(3, new CatalogChange.SectionRemoved(new SectionId("MAT-02"))));
+        catalog.apply(new CatalogEvent(4, new CatalogChange.SectionUpserted(section("MAT-01", "MAT"), 5)));
+        assertEquals(List.of("MAT-01", "MAT-05", "MAT-10"), openIds(catalog, "MAT"));
+
+        // Orden de texto, no numérico: "MAT-10" < "MAT-9"; el solver depende de este orden (Problem#idOrdered).
+        catalog.apply(new CatalogEvent(5, new CatalogChange.SectionUpserted(section("MAT-9", "MAT"), 5)));
+        assertEquals(List.of("MAT-01", "MAT-05", "MAT-10", "MAT-9"), openIds(catalog, "MAT"));
+    }
 }

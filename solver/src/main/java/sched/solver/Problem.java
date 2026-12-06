@@ -15,9 +15,21 @@ import sched.domain.Section;
  * <p>{@code timeLimit} es opcional ({@code null} = sin límite): tiempo máximo de reloj de la
  * búsqueda, contado desde que el solver empieza. Si vence, el solver corta y devuelve lo
  * encontrado, con {@link SearchResult#complete()} en {@code false}. No puede ser negativo.
+ *
+ * <p>{@code idOrdered} es una promesa de quien arma el problema: dentro de cada curso, los candidatos
+ * vienen en orden estrictamente creciente de {@code SectionId} (así los entrega
+ * {@code Catalog.openSectionsOf}). Con ella el solver no compara ids para desempatar: usa la posición
+ * del grupo. Si es {@code false} (lo normal fuera del catálogo), el solver ordena los ids él mismo. El
+ * solver comprueba la promesa en una pasada al armar la búsqueda; si no se cumple, ignora la promesa y
+ * ordena los ids él mismo, así que un {@code true} equivocado no cambia el resultado.
  */
 public record Problem(
-        List<CourseId> courses, List<Section> candidates, int maxResults, SectionCost cost, Duration timeLimit) {
+        List<CourseId> courses,
+        List<Section> candidates,
+        int maxResults,
+        SectionCost cost,
+        Duration timeLimit,
+        boolean idOrdered) {
 
     public Problem {
         // Un curso repetido no puede aportar dos grupos: se conserva la primera aparición.
@@ -27,6 +39,12 @@ public record Problem(
         if (timeLimit != null && timeLimit.isNegative()) {
             throw new IllegalArgumentException("El tiempo máximo no puede ser negativo: " + timeLimit);
         }
+    }
+
+    /** Problema con costo y tiempo máximo, sin promesa de orden por id. */
+    public Problem(
+            List<CourseId> courses, List<Section> candidates, int maxResults, SectionCost cost, Duration timeLimit) {
+        this(courses, candidates, maxResults, cost, timeLimit, false);
     }
 
     /** Problema con costo y sin tiempo máximo. */

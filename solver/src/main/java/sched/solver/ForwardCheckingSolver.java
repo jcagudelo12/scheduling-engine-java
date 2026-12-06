@@ -11,15 +11,25 @@ import sched.domain.CourseId;
 import sched.domain.Schedule;
 import sched.domain.Section;
 import sched.domain.SectionId;
+import sched.domain.WeekSpans;
 
 /**
  * Búsqueda con retroceso, verificación hacia adelante (forward checking) y heurística MRV.
  *
  * <p>Variables: los cursos; dominio: los grupos candidatos del curso, como bitset. Al asignar
  * un grupo se quitan de los dominios de los demás cursos los grupos que se cruzan con él
- * (conflictos precomputados con {@link SlotBitmaps}); si algún dominio queda vacío se retrocede
+ * (conflictos entre grupos, calculados de forma perezosa); si algún dominio queda vacío se retrocede
  * sin explorar más. Se asigna primero el curso con menos grupos restantes (empate: orden de la
  * solicitud) y sus grupos se prueban por menor costo y luego por {@code SectionId}.
+ *
+ * <p><b>Armado barato.</b> El armado del problema ocurre en cada solicitud y crece con los grupos
+ * candidatos {@code m}, mientras que la búsqueda explora pocas decenas de nodos. Por eso: (1) la
+ * fila de cruces de un grupo ({@code conflicts[g]}) se calcula la primera vez que el grupo se
+ * prueba, no los {@code m(m-1)/2} pares de entrada; (2) cada grupo trae sus franjas ya ordenadas
+ * ({@link Section#weekSpans()}), calculadas al entrar al catálogo; (3) si el problema declara que
+ * los candidatos de cada curso vienen ordenados por id ({@link Problem#idOrdered()}), el rango de
+ * un grupo es su posición dentro de su curso y no se comparan textos. El resultado es el mismo
+ * que con la matriz completa y los rangos globales.
  *
  * <p>Con costo se devuelven las {@code maxResults} combinaciones de menor costo total, con
  * ramificación y poda: cota inferior = costo parcial + menor costo de cada curso sin asignar
@@ -38,6 +48,10 @@ public final class ForwardCheckingSolver implements Solver {
     /** Contadores de la última búsqueda; solo para pruebas. */
     static final class Stats {
         long nodes;
+        /** Filas de la matriz de cruces que se llegaron a calcular (perezosa: solo los grupos probados). */
+        long conflictRows;
+        /** Veces que {@code idOrdered} se declaró pero no se cumplía y se usó la ordenación general. */
+        long idOrderFallbacks;
     }
 
     @Override
@@ -97,7 +111,11 @@ public final class ForwardCheckingSolver implements Solver {
         private final boolean costed;
         private final Section[] sections;
         private final long[] costs;
+        /** Cruces de cada grupo con los de otros cursos; la fila {@code g} es null hasta que se prueba {@code g}. */
         private final long[][] conflicts;
+        private final WeekSpans[] spans;
+        private final int[] courseOf;
+        private final boolean idOrdered;
         private final int[][] order;
         /** Posición de cada grupo en el orden natural de {@code SectionId} (ids iguales, mismo rango). */
         private final int[] rank;
@@ -117,6 +135,7 @@ public final class ForwardCheckingSolver implements Solver {
             this.k = problem.maxResults();
             this.costed = problem.hasCost();
             this.sections = sections;
+            this.courseOf = courseOf;
             this.stats = stats;
             this.budget = budget;
             int m = sections.length;
@@ -130,18 +149,19 @@ public final class ForwardCheckingSolver implements Solver {
                 }
             }
 
-            SlotBitmaps bitmaps = SlotBitmaps.of(Arrays.asList(sections));
-            conflicts = new long[m][words];
-            for (int a = 0; a < m; a++) {
-                for (int b = a + 1; b < m; b++) {
-                    if (courseOf[a] != courseOf[b] && bitmaps.clash(a, b)) {
-                        conflicts[a][b >>> 6] |= 1L << b;
-                        conflicts[b][a >>> 6] |= 1L << a;
-                    }
-                }
+            spans = new WeekSpans[m];
+            for (int g = 0; g < m; g++) {
+                spans[g] = sections[g].weekSpans();
             }
+            conflicts = new long[m][];
 
-            rank = ranks(sections);
+            int[] positions = problem.idOrdered() ? positionsInCourse(problem, sections, courseOf) : null;
+            if (problem.idOrdered() && positions == null) {
+                stats.idOrderFallbacks++;
+            }
+            // Sin promesa de orden (o incumplida): la ordenación general, que no supone nada.
+            this.idOrdered = positions != null;
+            rank = positions != null ? positions : ranks(sections);
 
             // Grupos de cada curso por menor costo y luego SectionId (por rango).
             int[] perCourse = new int[n];
@@ -157,7 +177,7 @@ public final class ForwardCheckingSolver implements Solver {
                 order[courseOf[g]][perCourse[courseOf[g]]++] = g;
             }
             for (int c = 0; c < n; c++) {
-                sortByCostThenRank(order[c]);
+                sortByCostThenRank(order[c], idOrdered);
             }
 
             domains = new long[n + 1][n][words];
@@ -170,6 +190,30 @@ public final class ForwardCheckingSolver implements Solver {
             output = Comparator.comparingLong((Entry e) -> e.cost).thenComparing(this::compareIds);
             top = costed ? new PriorityQueue<>(output.reversed()) : null;
             found = costed ? null : new ArrayList<>(Math.min(k, 64));
+        }
+
+        /**
+         * Rango de cada grupo cuando los candidatos de cada curso vienen ordenados (estrictamente) por id: su
+         * posición entre los candidatos de su curso. Solo se comparan grupos del mismo curso, así que es el
+         * mismo orden que {@link #ranks} sin ordenar textos. La promesa de {@link Problem#idOrdered()} se
+         * verifica aquí (una pasada, una comparación de ids por candidato): si no se cumple se devuelve
+         * {@code null} y quien llama usa {@link #ranks}.
+         */
+        private static int[] positionsInCourse(Problem problem, Section[] sections, int[] courseOf) {
+            int courses = problem.courses().size();
+            int[] next = new int[courses];
+            SectionId[] last = new SectionId[courses];
+            int[] rank = new int[sections.length];
+            for (int g = 0; g < rank.length; g++) {
+                int c = courseOf[g];
+                SectionId id = sections[g].id();
+                if (last[c] != null && last[c].compareTo(id) >= 0) {
+                    return null;
+                }
+                last[c] = id;
+                rank[g] = next[c]++;
+            }
+            return rank;
         }
 
         /** Rango de cada grupo según el orden natural de su id; ids iguales comparten rango. */
@@ -194,7 +238,27 @@ public final class ForwardCheckingSolver implements Solver {
         }
 
         /** Ordena índices de grupo por costo y luego rango (inserción: son pocos grupos por curso; estable). */
-        private void sortByCostThenRank(int[] groups) {
+        private void sortByCostThenRank(int[] groups, boolean idOrdered) {
+            if (idOrdered && groups.length > 16 && groups.length < (1 << 20)) {
+                // Con rangos únicos y crecientes en la posición inicial, (costo, posición) es un orden total:
+                // se ordena una clave long en vez de insertar uno a uno (O(g log g) en vez de O(g^2)).
+                long maxCost = 0;
+                for (int g : groups) {
+                    maxCost = Math.max(maxCost, costs[g]);
+                }
+                if (maxCost < (1L << 43)) {
+                    long[] keys = new long[groups.length];
+                    for (int i = 0; i < keys.length; i++) {
+                        keys[i] = (costs[groups[i]] << 20) | i;
+                    }
+                    Arrays.sort(keys);
+                    int[] original = groups.clone();
+                    for (int i = 0; i < keys.length; i++) {
+                        groups[i] = original[(int) (keys[i] & ((1 << 20) - 1))];
+                    }
+                    return;
+                }
+            }
             for (int i = 1; i < groups.length; i++) {
                 int g = groups[i];
                 int j = i - 1;
@@ -305,9 +369,26 @@ public final class ForwardCheckingSolver implements Solver {
             throw new IllegalStateException("dominio vacío");
         }
 
+        /** Fila de cruces de {@code g}: los grupos de otros cursos cuyas franjas se solapan con las suyas. */
+        private long[] conflictsOf(int g) {
+            stats.conflictRows++;
+            long[] row = new long[words];
+            WeekSpans mine = spans[g];
+            int course = courseOf[g];
+            for (int b = 0; b < spans.length; b++) {
+                if (courseOf[b] != course && mine.overlaps(spans[b])) {
+                    row[b >>> 6] |= 1L << b;
+                }
+            }
+            return row;
+        }
+
         /** Forward checking: dominios del siguiente nivel sin los grupos que chocan con {@code g}. */
         private boolean filter(int level, int v, int g) {
             long[] conf = conflicts[g];
+            if (conf == null) {
+                conf = conflicts[g] = conflictsOf(g);
+            }
             for (int c = 0; c < n; c++) {
                 if (assigned[c] || c == v) {
                     continue;
