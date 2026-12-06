@@ -125,3 +125,11 @@ real de la lectura completa decide si A sirve o no.
 Este ADR describe una **propuesta**: nada de lo que menciona existe todavía en el código. CDC (*Change Data Capture*), Debezium y *triggers* son técnicas para detectar qué cambió en una base de datos sin releerla entera. Se explican
 desde cero, con enlaces, en [conceptos-base.md](../conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc);
 el resto del vocabulario, en el [glosario](../glosario.md).
+
+## Nota (2026-12-03): la v1 del SDK implementa la opción A
+
+El [SDK](../../sdk/README.md) lee **toda** la fuente cada intervalo (por defecto 2 s, `SDK_INTERVALO_MS`) en una sola
+transacción de solo lectura y la compara con la foto anterior: es la opción A. Con la universidad simulada (1 871
+grupos) el retraso medido desde el cambio en la base hasta que la primera réplica del motor lo refleja fue de 0,2 a
+2,3 s. La decisión **sigue abierta para producción**: falta confirmar con TI el costo real de la lectura completa
+sobre una base grande, y las opciones B a E se agregarían como otros adaptadores del puerto `FuenteAcademica`.

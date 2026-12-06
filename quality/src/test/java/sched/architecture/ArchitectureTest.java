@@ -101,6 +101,32 @@ class ArchitectureTest {
         rule.check(classes);
     }
 
+    /** El SDK es un hexágono propio (ADR 0007): del motor solo conoce el contrato generado de proto/. */
+    @Test
+    void sdkOnlyDependsOnTheGeneratedContract() {
+        ArchRule rule = classes().that().resideInAPackage("sched.sdk..")
+                .should().onlyDependOnClassesThat().resideInAnyPackage(
+                        "sched.sdk..", "sched.proto.institution..", "java..", "io.grpc..", "com.google.protobuf..",
+                        "org.slf4j..", "org.postgresql..");
+        rule.check(classes);
+    }
+
+    @Test
+    void sdkCoreDoesNotKnowTransportsOrDatabases() {
+        ArchRule rule = noClasses().that().resideInAnyPackage("sched.sdk.dominio..", "sched.sdk.aplicacion..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        "sched.sdk.adaptadores..", "sched.proto..", "io.grpc..", "com.google.protobuf..",
+                        "java.sql..", "org.postgresql..");
+        rule.check(classes);
+    }
+
+    @Test
+    void sdkDomainIsPure() {
+        ArchRule rule = classes().that().resideInAPackage("sched.sdk.dominio..")
+                .should().onlyDependOnClassesThat().resideInAnyPackage("sched.sdk.dominio..", "java..");
+        rule.check(classes);
+    }
+
     @Test
     void nothingDependsOnBenchmarks() {
         ArchRule rule = noClasses().that().resideOutsideOfPackage("sched.benchmarks..")

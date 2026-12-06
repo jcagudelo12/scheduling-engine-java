@@ -4,6 +4,8 @@
 #   lab/run-demo.sh          # prepara, levanta, espera y carga el catálogo de demostración
 #   lab/run-demo.sh stop     # apaga la demo (conserva el historial del catálogo)
 #   lab/run-demo.sh stop -v  # apaga la demo y BORRA su historial (volúmenes)
+#   SIN_CATALOGO_DEMO=1 lab/run-demo.sh   # no carga demo.json: el catálogo lo pondrá el SDK (sdk/README.md). Sin catálogo
+#                                         # /ready responde 503, así que no espera a /app/: arranque luego la universidad y el SDK.
 #
 # Se ejecuta desde cualquier carpeta; trabaja desde la raíz del repositorio. Nunca regenera secretos: si ya existen
 # deploy/certs, deploy/keys y deploy/.env se usan tal cual. Los puertos 8080 y 50051 quedan SOLO en 127.0.0.1 gracias a
@@ -80,6 +82,12 @@ fi
 # 4. Catálogo de demostración: se regenera en cada arranque (es determinista y tarda un segundo; así trae los campos
 # nuevos si el simulador cambió) y se carga con el simulador del contenedor. Está ignorado por git.
 # Va ANTES de esperar a /app/: sin catálogo los motores no están listos (/ready responde 503) y Traefik contesta 404.
+# Con SIN_CATALOGO_DEMO=1 se omite todo esto y también la espera de /app/: el catálogo lo cargará el SDK.
+if [ "${SIN_CATALOGO_DEMO:-}" = 1 ]; then
+  say "SIN_CATALOGO_DEMO=1: no se carga el catálogo de demostración (lo pondrá el SDK)"
+  say "MOTOR ARRANCADO sin catálogo. Siguiente: university/start.sh y luego sdk/start.sh; cuando el SDK cargue, $URL responderá"
+  exit 0
+fi
 if command -v java >/dev/null || [ ! -f "$CATALOG" ]; then
   say "Generando el catálogo de demostración ($CATALOG)"
   command -v java >/dev/null || fail "se necesita Java para generar el catálogo de demostración (el laboratorio ya lo trae)"

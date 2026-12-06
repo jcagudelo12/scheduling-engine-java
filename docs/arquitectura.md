@@ -18,7 +18,7 @@ de grupos son compatibles. Nunca consulta a la institución durante una solicitu
 flowchart LR
     subgraph U["Universidad"]
         BD[("Sistema académico")]
-        SDK["SDK / agente<br/>(hoy: simulador)"]
+        SDK["SDK / agente<br/>(sdk/)"]
         WEB["Portal de matrícula"]
     end
 
@@ -61,7 +61,7 @@ flowchart LR
 - Con `SCHED_ROLE=all`, un solo proceso hace ingesta y consultas. Sirve para desarrollo y
   despliegues pequeños, pero igual necesita NATS.
 
-El SDK todavía no existe; hoy su papel lo cumple el simulador. Ver [sdk.md](sdk.md).
+El SDK es el agente de [`sdk/`](../sdk/README.md) (diseño en [sdk.md](sdk.md)); el simulador cumple su papel con escenarios sintéticos.
 
 ## Seguridad
 

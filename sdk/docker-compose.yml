@@ -1,0 +1,43 @@
+# SDK de integración como contenedor (solo desarrollo). Se arranca con sdk/start.sh, que comprueba antes que
+# el motor (lab/run-demo.sh) y la universidad (university/start.sh) estén en marcha. Ver sdk/README.md.
+#
+# El SDK necesita llegar a los DOS: al motor (ingest:50051, red del proyecto sched-engine) y a la base de la
+# universidad (db:5432, red del proyecto universidad). Por eso se une a las dos redes, que ya existen.
+name: sdk
+
+services:
+  sdk:
+    build:
+      context: ..
+      target: sdk
+    image: sched-sdk-java:dev
+    restart: unless-stopped
+    environment:
+      SDK_DB_URL: jdbc:postgresql://db:5432/universidad
+      SDK_DB_USUARIO: sdk_lector
+      # Viene de university/.env (start.sh lo pasa con --env-file). No se guarda en la imagen.
+      SDK_DB_CLAVE: "${UNIVERSIDAD_SDK_CLAVE:?falta university/.env, ejecute university/start.sh}"
+      SDK_MOTOR: ingest:50051
+      SDK_TLS: required
+      SDK_TLS_CERT: /certs/client.crt
+      SDK_TLS_KEY: /certs/client.key
+      SDK_TLS_CA: /certs/ca.crt
+      SDK_INTERVALO_MS: ${SDK_INTERVALO_MS:-2000}
+    volumes:
+      - ../deploy/certs/client:/certs:ro
+      - sdk-estado:/var/lib/sched-sdk
+    networks:
+      - motor
+      - universidad
+    stop_grace_period: 30s
+
+networks:
+  motor:
+    name: sched-engine_default
+    external: true
+  universidad:
+    name: universidad_default
+    external: true
+
+volumes:
+  sdk-estado:

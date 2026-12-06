@@ -1,6 +1,6 @@
 # 0007. Construir el SDK de integración como un agente propio
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-10-14
 - **Complementa:** [0002](0002-roles-de-la-institucion.md) (quién construye el cliente de la institución)
 
@@ -83,3 +83,22 @@ El diseño detallado está en [sdk.md](../sdk.md).
 Este ADR describe una **propuesta**: nada de lo que menciona existe todavía en el código. SQL, JDBC, PostgreSQL y YAML son las piezas con que se **propone** construir el agente. Se explican
 desde cero, con enlaces, en [conceptos-base.md](../conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc);
 el resto del vocabulario, en el [glosario](../glosario.md).
+
+## Nota (2026-12-03): lenguaje decidido, Java
+
+La decisión no se cambia. Se resuelve el punto abierto del lenguaje: el SDK se escribirá en **Java**,
+como recomendaba este ADR, en la carpeta `sdk/`, y leerá PostgreSQL por JDBC. Para tener una base
+académica contra la que construirlo y probarlo, se crea primero una universidad simulada
+(PostgreSQL y FastAPI): ver el [ADR 0014](0014-universidad-simulada-y-sdk.md). El estado de este ADR
+sigue siendo Propuesto hasta que el SDK exista.
+
+## Nota (2026-12-03): implementado
+
+Se implementaron las **fases 1 y 2** del plan de [sdk.md](../sdk.md): el núcleo (dominio y aplicación, con puertos
+falsos y pruebas) y los adaptadores mínimos (JDBC para PostgreSQL, gRPC y estado en archivo), en el módulo Maven `sdk/`,
+con imagen de Docker (`--target sdk`) y una prueba de extremo a extremo contra la universidad simulada
+([ADR 0014](0014-universidad-simulada-y-sdk.md)). Quedan abiertas la seguridad de producción más allá de mTLS, la
+firma del token del estudiante y la detección de cambios de menor latencia
+([ADR 0010](0010-deteccion-de-cambios-en-el-sdk.md)). Decisiones que cambian respecto de la propuesta: tras un `Rejected`
+se hace carga completa (el `seq` rechazado no se consume), un cambio de créditos o reglas fuerza carga completa, y tras
+una caída del stream se reenvía el último cambio con el mismo `seq`. Ver [sdk/README.md](../../sdk/README.md).

@@ -53,3 +53,7 @@ graphify-out/.graphify_*.tmp
 
 # Importador de planes del ITM (prototipo): descargas en cache local
 bench/itm/cache/
+
+# Universidad simulada (university/): claves de desarrollo y entorno virtual local
+university/.env
+university/.venv/

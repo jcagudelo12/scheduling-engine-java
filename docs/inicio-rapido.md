@@ -10,6 +10,7 @@ necesites:
 | [A. Simulación en memoria](#a-simulación-en-memoria) | Ver el motor calcular combinaciones, sin red ni servicios | Java 25 |
 | [B. Sistema completo con Docker](#b-sistema-completo-con-docker) | Ver todo funcionando como en producción: ingesta, varias réplicas y balanceador | Docker |
 | [C. Desarrollo local](#c-desarrollo-local) | Cambiar código y probarlo rápido contra el motor real | Java 25 y Docker (solo para NATS) |
+| [D. Con la universidad simulada y el SDK](#d-con-la-universidad-simulada-y-el-sdk) | Ver a una universidad enviar su catálogo y sus cambios de cupo al motor en vivo | Docker |
 
 Todos los comandos se corren desde la raíz del repositorio. En Windows usa `mvnw.cmd` en lugar
 de `./mvnw`, y Git Bash o WSL para los ejemplos con `curl`.
@@ -24,6 +25,7 @@ Los requisitos completos (qué instalar, cómo comprobarlo, Docker sin `sudo`, m
 | A. Simulación en memoria | JDK 25 |
 | B. Sistema completo con Docker | Docker 24+ con Compose v2, `openssl` y `curl`; el paso 5 además JDK 25 para firmar el token |
 | C. Desarrollo local | JDK 25 y Docker (solo para NATS) |
+| D. Universidad y SDK | Docker |
 
 Maven no hace falta: el wrapper `./mvnw` lo descarga. La primera compilación descarga las
 dependencias y tarda unos minutos; las siguientes son mucho más rápidas. Si algo falla:
@@ -289,6 +291,35 @@ volumen, el historial se pierde y la próxima vez hay que volver a hacer `load`.
 
 Al cambiar código, recompila el módulo y lo que depende de él. Por ejemplo, para el solver:
 `./mvnw -q -pl server -am package -DskipTests`. Ver [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## D. Con la universidad simulada y el SDK
+
+Los caminos A, B y C cargan el catálogo una vez, desde un archivo. En la vida real la universidad lo **envía** y lo
+mantiene al día: cada inscripción baja un cupo y el motor tiene que enterarse. Para verlo hay tres piezas:
+
+- la **universidad simulada** ([`university/`](../university/README.md)): PostgreSQL con materias reales del ITM y una API
+  para entrar, inscribirse y administrar grupos;
+- el **SDK** ([`sdk/`](../sdk/README.md)): lee la base de la universidad cada 2 s y le manda los cambios al motor;
+- el **motor** en Docker (como en el camino B).
+
+Desde la raíz del repositorio, en este orden:
+
+```bash
+SIN_CATALOGO_DEMO=1 lab/run-demo.sh
+```
+
+```bash
+university/start.sh
+```
+
+```bash
+sdk/start.sh
+```
+
+Luego entre como estudiante en <http://127.0.0.1:8070/docs> (`POST /auth/login`), copie el token y péguelo en
+<http://127.0.0.1:8080/app/>. Si se inscribe en la universidad hasta llenar un grupo, el motor deja de ofrecerlo en uno o
+dos segundos. Detalles, claves y cómo apagarlo: [university/README.md](../university/README.md) y
+[sdk/README.md](../sdk/README.md).
 
 ## Cliente de demostración
 

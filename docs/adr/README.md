@@ -14,13 +14,14 @@ notas fechadas o lo reemplaza otro. Términos técnicos: [conceptos-base.md](../
 | [0004](0004-contexto-del-estudiante-en-token-firmado.md) | Recibir el contexto del estudiante en un token firmado por la institución | Aceptado |
 | [0005](0005-varias-instancias-con-historial-compartido.md) | Compartir el catálogo entre instancias con un historial en NATS JetStream | Aceptado |
 | [0006](0006-mejores-combinaciones-con-ramificacion-y-poda.md) | Devolver las 5 mejores combinaciones con ramificación y poda y filtros del estudiante | Aceptado (implementación parcial) |
-| [0007](0007-sdk-de-integracion-propio.md) | Construir el SDK de integración como un agente propio | Propuesto |
+| [0007](0007-sdk-de-integracion-propio.md) | Construir el SDK de integración como un agente propio | Aceptado |
 | [0008](0008-grupos-llenos-en-el-pico-de-matricula.md) | Evitar recomendar grupos que ya se llenaron durante el pico de matrícula | Propuesto |
 | [0009](0009-tiempo-maximo-de-la-busqueda.md) | Acotar el tiempo de búsqueda de las 5 mejores combinaciones | Aceptado |
 | [0010](0010-deteccion-de-cambios-en-el-sdk.md) | Detectar los cambios de cupo en el SDK sin cargar la base académica | Propuesto |
 | [0011](0011-repartir-la-demanda-entre-grupos.md) | Evitar que el top 5 envíe a todos los estudiantes a los mismos grupos | Propuesto |
 | [0012](0012-laboratorio-de-pruebas.md) | Construir un laboratorio de pruebas como página web local en Python | Aceptado |
 | [0013](0013-filtros-estrictos-del-estudiante.md) | Aplicar filtros estrictos del estudiante (jornada, sede y franjas) antes de buscar, y devolver 5 combinaciones por defecto | Aceptado |
+| [0014](0014-universidad-simulada-y-sdk.md) | Construir una universidad simulada (PostgreSQL y FastAPI) y desarrollar contra ella el SDK en Java | Aceptado |
 
 Los ADR 0008 a 0011 salen del [análisis de calidad](../calidad/README.md) (escenarios E1 a E5).
 
