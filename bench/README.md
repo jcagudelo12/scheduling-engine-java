@@ -75,6 +75,7 @@ simulador de institución y deja el reporte en `results/report.md` y las gráfic
 
 ```sh
 RATE=3500 REPS=3 WORK=/tmp/warmup-3500 bench/warmup-compare.sh   # SCHED_WARMUP=off contra on, alternadas; ver results/warmup.md
+DATA=<carpeta de generate_scenario.py --out-dir> REPS=5 VARIANTS="antes|<imagen>| conaot|<imagen>|" bench/aot-compare.sh   # arranque, RSS y primeras solicitudes de una réplica, con y sin caché AOT; ver results/aot.md
 ```
 
 El motor calienta la JVM antes de responder `200` en `/ready` (`SCHED_WARMUP=on`, por defecto). Por eso `bench/docker-compose.pico.yml` ya arranca las réplicas calientes
