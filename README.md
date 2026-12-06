@@ -281,7 +281,7 @@ Cada nombre enlaza a su explicación desde cero en [docs/conceptos-base.md](docs
 | [JUnit 5](docs/conceptos-base.md#junit-5), [jqwik](docs/conceptos-base.md#pruebas-basadas-en-propiedades-jqwik), [Testcontainers](docs/conceptos-base.md#testcontainers), [ArchUnit](docs/conceptos-base.md#archunit), [JaCoCo](docs/conceptos-base.md#jacoco-y-la-cobertura) | Pruebas, propiedades, integración con NATS real, reglas de arquitectura y cobertura |
 | [JMH](docs/conceptos-base.md#jmh), [k6](docs/conceptos-base.md#k6) (con su [panel web](docs/conceptos-base.md#panel-web-de-k6)), [async-profiler y JFR](docs/conceptos-base.md#async-profiler-y-jfr), [Python y matplotlib](docs/conceptos-base.md#python-y-matplotlib) | Microbenchmarks, prueba de carga, perfilado y gráficas |
 | [Streamlit](docs/conceptos-base.md#streamlit-y-el-laboratorio-de-pruebas) y [socket de Docker](docs/conceptos-base.md#socket-de-docker) | Laboratorio de pruebas: página local para configurar y lanzar pruebas ([ADR 0012](docs/adr/0012-laboratorio-de-pruebas.md)); solo desarrollo, solo `127.0.0.1` |
-| [GitHub Actions](docs/conceptos-base.md#github-actions-integración-continua) | Integración continua (`./mvnw verify`) |
+| [GitHub Actions](docs/conceptos-base.md#github-actions-integración-continua) | Integración continua (`./mvnw verify` , pruebas de Python e imágenes Docker) |
 | [El solver (CSP)](docs/conceptos-base.md#el-problema-del-horario-y-el-solver) | Backtracking, forward checking, MRV y ramificación y poda |
 | [Estadística](docs/conceptos-base.md#estadística-del-simulador-a-nivel-intuitivo) y Apache Commons Statistics | Análisis del experimento del simulador |
 | [Mermaid](docs/conceptos-base.md#mermaid), [Conventional Commits](docs/conceptos-base.md#conventional-commits), [ADR](docs/conceptos-base.md#adr-decisiones-de-arquitectura) | Convenciones de documentación y de trabajo |
@@ -302,7 +302,7 @@ Qué debe hacer la institución: [contrato](docs/contrato-institucion.md#segurid
 
 ## Estado actual y pendientes
 
-**Funciona hoy** (todo cubierto por pruebas que corren en `./mvnw verify`):
+**Funciona hoy** (todo cubierto por pruebas que corren en `./mvnw verify` y pruebas de Python):
 
 - Carga completa y cambios incrementales del catálogo por gRPC con mTLS; historial en NATS JetStream y varias instancias de consulta.
 - `POST /combinations` y `POST /alternatives` con token JWT EdDSA, preferencias `avoid`, **filtros estrictos** (jornada, sede o franjas en que puede asistir), tope de créditos y tiempo máximo de búsqueda.
