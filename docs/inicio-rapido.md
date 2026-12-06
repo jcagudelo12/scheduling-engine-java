@@ -411,7 +411,7 @@ El motor se configura con variables de entorno (ver
 | `SCHED_SOLVER` | `forward-checking` | Algoritmo de búsqueda: `forward-checking` o `backtracking` (línea base) |
 | `SCHED_WARMUP` | `on` | `on`: antes de responder `200` en `/ready`, la instancia calienta la JVM con consultas sintéticas en proceso (solo roles `query` y `all`; en `ingest` no hace nada). `off`: sin calentamiento. Otro valor impide arrancar. Ver [Calentamiento de la JVM](#calentamiento-de-la-jvm) |
 | `SCHED_WARMUP_MIN_S` | `10` | Segundos mínimos de calentamiento: antes de esto no se evalúa si el compilador JIT ya se calmó. `0` o más y no mayor que el máximo |
-| `SCHED_WARMUP_MAX_S` | `60` | Tope en segundos: a los 60 s la instancia se declara calentada aunque el JIT siga compilando. Al menos `1` |
+| `SCHED_WARMUP_MAX_S` | `0` (automático) | Tope en segundos: al llegar a él la instancia se declara calentada aunque el JIT siga compilando. `0` = automático: **60 s**, o **25 s** si la JVM usa la [caché AOT](conceptos-base.md#caché-aot-de-la-jvm) de la imagen (ver [Caché AOT](#caché-aot-de-la-jvm-arranque-más-rápido)). Un valor mayor que 0 manda siempre |
 | `SCHED_WARMUP_THREADS` | `0` | Hilos de calentamiento; `0` = uno por CPU disponible |
 
 ### JVM y dimensionamiento
@@ -457,7 +457,7 @@ marca lista igualmente; nunca la deja `503` para siempre. Se hace **una sola vez
 |---|---|---|
 | `SCHED_WARMUP` | `on` | `on` u `off`. Otro valor impide arrancar |
 | `SCHED_WARMUP_MIN_S` | `10` | Antes de esto no se mira si el JIT se calmó |
-| `SCHED_WARMUP_MAX_S` | `60` | Tope duro |
+| `SCHED_WARMUP_MAX_S` | `0` | Tope duro; `0` = automático (60 s; 25 s con la caché AOT) |
 | `SCHED_WARMUP_THREADS` | `0` | Hilos de calentamiento (`0` = uno por CPU disponible) |
 | `SCHED_WARMUP_HTTP` | `off` | `on`: además pide `GET /health` a `localhost` (sin token, ruta pública de la sonda) para calentar Tomcat y Spring MVC. Mejora la latencia de los primeros 30 s pero alarga el calentamiento unos 25 s: ver [`bench/results/warmup.md`](../bench/results/warmup.md) |
 
@@ -473,7 +473,25 @@ marca lista igualmente; nunca la deja `503` para siempre. Se hace **una sola vez
 | Errores (no 200 ni 422) | 0 | 0 |
 | p50 / p99 en estado estable | 0,44 / 4,7 ms | 0,46 / 4,6 ms |
 
-**Guía para Kubernetes.** El calentamiento hace que el pod tarde más en estar listo (~25-30 s con 2 núcleos, más con menos CPU) y que use todos sus núcleos mientras
+#### Caché AOT de la JVM: arranque más rápido
+
+La imagen del motor trae una [caché AOT](conceptos-base.md#caché-aot-de-la-jvm) (JDK 25) que se **entrena al construir la imagen** (`docker build`; ~40 s más, una sola vez) y que
+cada réplica usa al arrancar (`-XX:AOTCache=/app/app.aot`, ver el `Dockerfile`). No hay nada que configurar ([ADR 0015](adr/0015-cache-aot.md), medidas en [`bench/results/aot.md`](../bench/results/aot.md)).
+
+| Una réplica de 2 núcleos | Sin caché | Con caché |
+|---|--:|--:|
+| Hasta `Started SchedServer` | 4,7 s | 2,4 s |
+| Hasta `/ready` (tope automático) | 31,7 s | 27,8 s |
+| Primeras 2.000 solicitudes a 1.200/s: p50 / p99 | 160 / 578 ms | 0,9 / ~50 ms |
+
+- **Qué cambia en el calentamiento.** La caché no acorta el criterio "JIT estable" (el compilador trabaja más porque ya tiene perfiles), pero deja las clases de Tomcat, Spring MVC y Jackson ya cargadas: las primeras
+  solicitudes reales salen igual de bien con un tope más corto. Por eso, con la caché, `SCHED_WARMUP_MAX_S` automático es **25 s** en lugar de 60 s. En el log: `calentamiento: tope automático de 25 s (caché AOT activa)`.
+- **Sin caché o para apagarla:** `JAVA_TOOL_OPTIONS=-XX:AOTMode=off` (en Docker Compose, `environment:`); la réplica arranca como antes y el tope vuelve a 60 s. Si el archivo falta o no corresponde (otra JVM, otro classpath
+  u otras opciones), la JVM lo ignora y arranca normal.
+- **Reconstruya la imagen cuando cambie el código, las dependencias o las opciones de la JVM del `ENTRYPOINT`**: la caché solo vale para esa combinación exacta. `docker compose up --build` ya lo hace.
+- Si arranca el motor con `java -jar` fuera de la imagen (caminos A y C de arriba), no hay caché: todo funciona como siempre.
+
+**Guía para Kubernetes.** El calentamiento hace que el pod tarde más en estar listo (~25-30 s con 2 núcleos, más con menos CPU; ~28 s con la caché AOT) y que use todos sus núcleos mientras
 tanto. Ajustes recomendados:
 
 ```yaml

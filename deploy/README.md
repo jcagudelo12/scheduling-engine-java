@@ -26,6 +26,11 @@ un despliegue real: NATS, una instancia de ingesta, tres de consulta y Traefik c
 
 ## Cómo correrlo
 
+> **Cada `--build` de la imagen del motor tarda ~40 s más** que antes: al construir la imagen del motor se ejecuta un entrenamiento de la
+> [caché AOT de la JVM](../docs/conceptos-base.md#caché-aot-de-la-jvm) (el motor arranca solo, sin NATS, se calienta y se apaga) que
+> deja las réplicas arrancando más rápido ([ADR 0015](../docs/adr/0015-cache-aot.md)). Cualquier cambio de código o de las opciones de la
+> JVM en el `ENTRYPOINT` exige reconstruir la imagen. Para arrancar sin la caché: `JAVA_TOOL_OPTIONS: -XX:AOTMode=off` en el servicio.
+
 ```sh
 deploy/setup-dev.sh                                                   # una vez
 docker compose -f deploy/docker-compose.yml up -d --build             # construye la imagen y levanta todo
