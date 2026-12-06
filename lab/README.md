@@ -68,7 +68,11 @@ Un **escenario** son los datos de la prueba: el catálogo (asignaturas y grupos)
    [`bench/itm/planes.json`](../bench/itm/README.md) (36 de 37 programas validados; una ingeniería y su tecnología con la
    misma malla cuentan una vez, 31 programas en total). Los grupos, horarios, cupos y estudiantes siguen siendo
    sintéticos. «Programas» elige los primeros N (máx. 31) y «Semestres» limita los niveles (máx. 10); el tope de
-   créditos sube solo si hace falta. La vista previa muestra el origen y la fecha de `planes.json`.
+   créditos sube solo si hace falta. La vista previa muestra el origen y la fecha de `planes.json`. Con las materias
+   reales se habilita **«Con jornada y sede (más realista)»**: los grupos llevan jornada (mañana, tarde, noche) y sede,
+   con horarios dentro de su jornada, y cada estudiante pide solo lo de su jornada y su sede (70 % con jornada y sede,
+   10 % con franjas permitidas, 20 % sin filtro). Así ve unas decenas de grupos y no los ~100 de una materia compartida.
+   Sin la casilla queda el escenario «de estrés» de siempre. La vista previa muestra los candidatos por solicitud.
 4. Pulse **Generar escenario**. Aparece una **vista previa**: asignaturas, grupos, estudiantes, gráfica de estudiantes
    por semestre, materias por estudiante y porcentaje de grupos llenos.
 

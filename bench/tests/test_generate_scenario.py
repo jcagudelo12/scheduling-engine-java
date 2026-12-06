@@ -314,3 +314,89 @@ def test_real_itm_plans(tmp_path):
     for st in json.loads((out / "students.json").read_text()):
         assert set(st["eligible_courses"]) <= set(known)
         assert sum(known[c] for c in st["eligible_courses"]) <= scenario["max_credits"]
+
+
+# ---------------------------------------------------------------------------------------------
+# --jornada-sede: el escenario realista (grupos con jornada y sede, estudiantes que filtran)
+# ---------------------------------------------------------------------------------------------
+
+REAL_FILES = FILES + ["worst-hot.json"]
+
+
+def realistic(tmp_path, name="a", students_n=3000, **extra):
+    return plans_run(tmp_path, REAL_PLANS, name, students_n=students_n, jornada_sede=True, **extra)
+
+
+def test_jornada_sede_is_deterministic_and_plain_plans_output_is_untouched(tmp_path):
+    a, summary = realistic(tmp_path, "a")
+    b, _ = realistic(tmp_path, "b")
+    assert [sha(a / n) for n in REAL_FILES] == [sha(b / n) for n in REAL_FILES]
+    plain, plain_summary = plans_run(tmp_path, REAL_PLANS, "plain", students_n=3000)
+    assert "jornada_sede" not in plain_summary and "jornada_sede" in summary
+    assert not any("shift" in s or "campus" in s for s in load_scenario(plain)["sections"])
+    assert sha(plain / "scenario.json") != sha(a / "scenario.json")
+
+
+def test_jornada_sede_sections_are_valid_and_inside_their_shift(tmp_path):
+    out, _ = realistic(tmp_path)
+    sections = [s for s in load_scenario(out)["sections"] if not s["course"].startswith("W")]
+    assert sections
+    for s in sections:
+        for text in (s["shift"], s["campus"]):
+            assert 0 < len(text) <= 64 and not any(ord(ch) < 32 or ord(ch) == 127 for ch in text)
+        assert s["shift"] in gen.JORNADAS and s["campus"] in gen.SEDES
+        lo, hi = gen.JORNADAS[s["shift"]]
+        for slot in s["slots"]:
+            assert lo <= gen.hhmm_minutes(slot["start"]) and gen.hhmm_minutes(slot["end"]) <= hi
+    assert {s["shift"] for s in sections} == set(gen.JORNADAS)       # hay grupos de las tres jornadas
+
+
+def test_jornada_sede_requests_have_options_and_respect_mutual_exclusion(tmp_path):
+    out, summary = realistic(tmp_path)
+    scenario = load_scenario(out)
+    by_course = {}
+    for s in scenario["sections"]:
+        by_course.setdefault(s["course"], []).append(s)
+    index = gen.FilterIndex(by_course)
+    kinds = Counter()
+    for name in ("students.json", "alternatives.json"):
+        for body in json.loads((out / name).read_text()):
+            assert not (body.get("shifts") and body.get("allowed"))   # excluyentes (ADR 0013)
+            f = gen.filters_of(body)
+            kinds["shifts" if f.get("shifts") else "allowed" if f.get("allowed") else "none"] += 1
+            if f and not body["student_id"].startswith("wc-"):
+                assert index.covers(body["eligible_courses"], f), body
+                if "selection" in body:   # las elegidas cumplen los filtros (o están inscritas)
+                    for course, group in body["selection"].items():
+                        section = next(s for s in by_course[course] if s["id"] == group)
+                        assert gen.section_matches(section, f) or group in body["enrolled"]
+    assert kinds["shifts"] > kinds["allowed"] > 0 and kinds["none"] > 0
+    js = summary["jornada_sede"]
+    assert js["requests_without_options"] == 0
+    assert js["candidates"]["mean"] < js["candidates"]["mean_unfiltered"]
+    assert sum(js["groups"].values()) == sum(1 for s in scenario["sections"] if "shift" in s)
+    assert abs(sum(js["requests"].values()) - 1) < 1e-9
+
+
+def test_jornada_sede_no_options_share_leaves_requests_without_options(tmp_path):
+    _, summary = realistic(tmp_path, no_options_share=0.5, shift_filter_share=0.9, allowed_filter_share=0.0)
+    assert summary["jornada_sede"]["requests_without_options"] > 0
+
+
+def test_jornada_sede_options_are_validated(tmp_path):
+    with pytest.raises(ValueError):
+        gen.itm(100, **SMALL, programs=3, semesters=3, out=tmp_path, jornada_sede=True)   # sin plans
+    for bad in (dict(shift_filter_share=0.8, allowed_filter_share=0.4), dict(no_options_share=2),
+                dict(shift_mix="madrugada:1"), dict(campus_mix="Fraternidad:-1")):
+        with pytest.raises(ValueError):
+            realistic(tmp_path, **bad)
+    assert gen.parse_mix("mañana:45,tarde:25,noche:30", list(gen.JORNADAS), "x")["mañana"] == pytest.approx(0.45)
+
+
+def test_jornada_sede_cli(tmp_path):
+    run = lambda *args: subprocess.run([sys.executable, gen.__file__, "--profile", "itm", "--out-dir", str(tmp_path / "o"),
+                                        *args], capture_output=True, text=True)
+    ok = run("--plans", str(REAL_PLANS), "--jornada-sede", "--shift-mix", "mañana:1,tarde:1,noche:2", "300")
+    assert ok.returncode == 0 and "candidatos por solicitud" in ok.stdout
+    assert "shift" in (tmp_path / "o" / "scenario.json").read_text()
+    assert run("--jornada-sede", "100").returncode == 2

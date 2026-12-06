@@ -213,7 +213,7 @@ Juicio (no se contrastó con la oferta real del ITM; son estimaciones):
 | 25 | 50 | 33 | 107 |
 | Sintético (máx. 8) | 20 | 13-14 | 36-37 |
 
-**Propuesta para el generador (no aplicada):** (1) bajar `MAX_REAL_GROUPS` a ~40, o mejor (2) repartir los grupos de una asignatura
+**Propuesta para el generador (aplicada después, ver [§8](#8-escenario-realista-con-jornada-y-sede)):** (1) bajar `MAX_REAL_GROUPS` a ~40, o mejor (2) repartir los grupos de una asignatura
 grande en bloques (por ejemplo, jornada diurna/nocturna y 2-3 sedes), poner `shift` y `campus` a cada grupo, y hacer que cada solicitud
 lleve `shifts`/`campuses` como lo haría un cliente real, de modo que cada estudiante vea 10-30 grupos por curso. (3) Agrupar los horarios
 en pocos bloques. Mientras tanto conviene **conservar** el escenario actual como prueba de estrés del solver: es el peor caso verosímil
@@ -252,3 +252,34 @@ Lo que **no** se ataca con estas propuestas: Tomcat y E/S (27-35 % de la CPU, ig
 - El juicio de realismo del §5 es una estimación: no se comparó con la oferta real de grupos del ITM.
 - Las ganancias de §6 son estimaciones a partir de la participación en el perfil, no mediciones tras el cambio.
 - `SearchEffort` mide la solicitud completa del caso de uso (sin HTTP) con un solo hilo; no reproduce la contención de 2 núcleos ni el GC bajo carga.
+
+## 8. Escenario realista con jornada y sede
+
+La propuesta (2) del §5 ya está en el generador como opción: `--plans ... --jornada-sede` (reglas en
+[`bench/README.md`](../README.md#escenario-realista---plans---jornada-sede)). El escenario «de estrés» de §1 a §7
+**no cambió** (la salida de `--plans` sigue siendo byte a byte la de antes) y sigue siendo la referencia de las cifras
+de este documento. El nuevo es otro escenario: los grupos llevan jornada y sede, los horarios caen dentro de la jornada
+y cada estudiante pide con filtros (≈ 75 % con `shifts`/`allowed` + `campuses`; el resto, sin filtro).
+
+Medido con `SearchEffort` (sin red, un hilo, 150 ms, 5 resultados, 3 pasadas; ~34.500 solicitudes por escenario, semilla 2026,
+29.755 estudiantes), corrida única en un equipo con otras cargas posibles; los tiempos sirven para comparar entre filas, no como cifra oficial:
+
+| Escenario | Candidatos por solicitud (media / p50 / p99) | Solver us (media / p50 / p99 / máx) | Nodos (media / p99 / máx) |
+|---|---|---|---|
+| Sintético (por defecto) | 20 / 19 / 47 | 8 / 7 / 21 / 65 | 13 / 42 / 341 |
+| Real, de estrés (`--plans`) | 112 / 83 / 410 | 18 / 13 / 71 / 4.912 | 12 / 32 / 13.325 |
+| Real, realista (`--plans --jornada-sede`) | 44 / 20 / 335 | 12 / 8 / 59 / 7.450 | 24 / 47 / 78.494 |
+
+Lectura:
+
+- Los filtros bajan los candidatos de 112 a 44 de media y la mediana de 83 a 20 (parecida a la del sintético), y el tiempo
+  medio del solver, de 18 a 12 us. El p99 de candidatos (335) lo siguen poniendo los estudiantes sin filtro y los perfiles peor caso
+  7x8, que piden materias compartidas con ~100 grupos.
+- **No todo mejora**: al concentrar los horarios de un estudiante en una sola jornada hay más cruces entre sus materias, y unas pocas
+  solicitudes de 7-8 materias con `avoid` exploran muchos más nodos (máximo 78.494 frente a 13.325, todas completas dentro de los
+  150 ms). Con el promedio no se ve; con la cola sí. Es un riesgo de la medición realista que el escenario de estrés no mostraba.
+- Candidatos medidos por el generador (grupos con cupo que pasan los filtros, sin simular el servidor): media 44,3, p50 20 y
+  p99 335, iguales a los de `SearchEffort` (la columna `candidatos` de `SearchEffort` ahora aplica los filtros del estudiante).
+
+No se verificó: la prueba de pico con k6 contra el servidor (no se corrió `run-pico.sh`), ni que los porcentajes de jornada,
+sede y filtros se parezcan a los del ITM (son supuestos configurables, no datos).

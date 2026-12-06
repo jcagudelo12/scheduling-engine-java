@@ -80,6 +80,13 @@ def show_preview(info):
                 f"{real['validated']} de {real['total']} programas validados). Asignaturas compartidas entre programas: "
                 f"{number(real['shared_courses'])}; propias de un programa: {number(real['specific_courses'])}. "
                 f"Los grupos, horarios, cupos y estudiantes son sintéticos.")
+    js = s.get("jornada_sede")
+    if js:
+        c = js["candidates"]
+        st.info(f"Con jornada y sede: {js['filtered_requests']:.0%} de las solicitudes filtran "
+                f"({js['requests']['shifts']:.0%} por jornada, {js['requests']['allowed']:.0%} por franjas permitidas). "
+                f"Candidatos por solicitud de /combinations: media {c['mean']:.0f} (p50 {c['p50']}, p99 {c['p99']}); "
+                f"sin filtros serían {c['mean_unfiltered']:.0f} de media.")
     with st.expander("Configuración usada y resumen del generador"):
         st.json(info.config)
         st.code((info.path / "scenario.txt").read_text(), language="text")
@@ -102,6 +109,13 @@ with tab_scenario:
                  "cupos y estudiantes siguen siendo sintéticos. «Programas» elige los primeros N en orden alfabético y "
                  "«Semestres» limita los niveles (máximo 10). El tope de créditos sube solo si algún nivel o el peor "
                  "caso lo necesita.")
+        jornada_sede = st.checkbox(
+            "Con jornada y sede (más realista)", key="jornada_sede", disabled=not real_plans,
+            help="Cada grupo lleva jornada (mañana, tarde o noche) y sede (Fraternidad, Robledo, Castilla, Prado), con "
+                 "horarios dentro de su jornada, y cada estudiante pide solo lo de su jornada y su sede (70 % con "
+                 "jornada y sede, 10 % con franjas permitidas, 20 % sin filtro). Así cada estudiante ve unas decenas de "
+                 "grupos y no los ~100 de una materia compartida. Sin esta casilla queda el escenario «de estrés» de "
+                 "siempre. Solo con materias reales.")
         programs = st.number_input(
             "Programas", 1, scenarios.MAX_PROGRAMS, scenarios.gen.PROGRAMS, step=1,
             help="Carreras de la institución (Ingeniería, Derecho...). Más programas = más asignaturas y más grupos.")
@@ -139,7 +153,8 @@ with tab_scenario:
     config = scenarios.ScenarioConfig(
         name=name, programs=int(programs), semesters=int(semesters), students_per_semester=counts,
         avoid_share=avoid / 100, regular_share=regular / 100, max_credits=int(max_credits), seed=int(seed),
-        capacities=capacities, full_share=full / 100, real_plans=bool(real_plans))
+        capacities=capacities, full_share=full / 100, real_plans=bool(real_plans),
+        jornada_sede=bool(jornada_sede and real_plans))
     problems = scenarios.validate(config)
     for problem in problems:
         st.error(problem)

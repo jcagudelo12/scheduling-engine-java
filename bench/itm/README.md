@@ -186,6 +186,8 @@ materias propedéuticas en `propedeuticas`.
 - **Generador de escenarios de la prueba de carga** (hecho): `python3 bench/generate_scenario.py --profile itm
   --plans bench/itm/planes.json` usa las materias y créditos reales; los grupos, horarios, cupos y estudiantes siguen
   siendo sintéticos. Reglas y ejemplo en [`bench/README.md`](../README.md#con-materias-y-créditos-reales-del-itm---plans);
-  el [laboratorio](../../lab/README.md#1-escenario) lo ofrece con una casilla.
+  el [laboratorio](../../lab/README.md#1-escenario) lo ofrece con una casilla. Con `--jornada-sede` además se inventan
+  jornada y sede para los grupos y los estudiantes filtran por ellas
+  ([`bench/README.md`](../README.md#escenario-realista---plans---jornada-sede)).
 - **Catálogo de demostración (`DemoCatalog`)** (todavía no hecho): hoy no usa `planes.json`.
 - El simulador de la tesis no lo usa y no cambia.
