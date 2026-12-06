@@ -1,0 +1,8 @@
+m-base-real-1.tsv            n=34349 cand=112 solver mean=78.4 p99=409 | total mean=90.8 p99=448 | KB/req mean=46.2 p99=281.4 | cut=0
+m-base-syn-1.tsv             n=34635 cand=20 solver mean=13.4 p99=36 | total mean=18.0 p99=49 | KB/req mean=14.2 p99=51.6 | cut=0
+m-base-real-2.tsv            n=34349 cand=112 solver mean=78.2 p99=405 | total mean=90.5 p99=447 | KB/req mean=45.9 p99=276.8 | cut=0
+m-base-syn-2.tsv             n=34635 cand=20 solver mean=13.3 p99=36 | total mean=18.1 p99=49 | KB/req mean=14.2 p99=51.5 | cut=0
+m2-new-real-1.tsv            n=34349 cand=112 solver mean=17.7 p99=70 | total mean=28.5 p99=109 | KB/req mean=14.5 p99=41.8 | cut=0
+m2-new-real-2.tsv            n=34349 cand=112 solver mean=17.8 p99=69 | total mean=28.4 p99=107 | KB/req mean=14.5 p99=41.8 | cut=0
+m2-new-syn-1.tsv             n=34635 cand=20 solver mean=6.6 p99=19 | total mean=10.9 p99=32 | KB/req mean=7.6 p99=15.3 | cut=0
+m2-new-syn-2.tsv             n=34635 cand=20 solver mean=6.6 p99=18 | total mean=11.2 p99=34 | KB/req mean=7.6 p99=15.3 | cut=0

@@ -2,6 +2,11 @@
 
 Fecha: 2026-12-05. Solo se midió: no se tocó código de `src/main` (el solver y los casos de uso quedan igual).
 
+> **Después:** las propuestas 1 a 4 de la [§6](#6-propuestas-ordenadas) se implementaron y se midieron en
+> [armado-del-solver.md](armado-del-solver.md): en el escenario real el solver pasa de 78 a 18 us por solicitud, el motor de 320 a
+> 264 us de CPU y de 85,6 a 43,7 KB asignados por solicitud, con resultados idénticos byte a byte. Este documento se conserva como
+> el diagnóstico de "antes".
+
 **Resumen corto**
 
 - En la prueba de pico (`bench/lab-runs/pico-1205/`) el motor se degrada mucho con las materias reales: 1 réplica a 4.000

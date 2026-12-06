@@ -1050,9 +1050,9 @@ de algún curso queda **vacío**, retrocedes sin explorar más.
 **En el ejemplo:** al elegir MAT-A (lunes 6-8), el dominio de FIS pasa de {A, B} a {B} (se quitó FIS-A)
 sin haber llegado todavía a FIS. Con eso ya sabemos que FIS será B.
 
-**Cómo lo hace rápido el código:** cada grupo se codifica como un vector de bits de la semana (un bit por
-bloque de tiempo); dos grupos se cruzan si y solo si el AND de sus vectores no es cero, y los conflictos
-entre grupos se precalculan (`SlotBitmaps`). Es el solver por defecto (`SCHED_SOLVER=forward-checking`).
+**Cómo lo hace rápido el código:** cada grupo trae sus franjas de la semana ya ordenadas (`WeekSpans`, se calculan una sola vez cuando el
+grupo entra al catálogo); dos grupos se cruzan si y solo si algún intervalo de uno se solapa con alguno del otro, y esa
+comparación se hace solo para los grupos que la búsqueda llega a probar (cruces perezosos). Es el solver por defecto (`SCHED_SOLVER=forward-checking`).
 
 **Dónde aparece.** `solver/.../ForwardCheckingSolver.java`.
 
