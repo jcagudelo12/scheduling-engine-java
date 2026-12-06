@@ -39,6 +39,30 @@ class WarmupSettingsTest {
     }
 
     @Test
+    void theAutomaticCapIsShorterOnlyWithTheAotCache() {
+        assertEquals(60, WarmupSettings.autoMaxSeconds(10, false));
+        assertEquals(25, WarmupSettings.autoMaxSeconds(10, true));
+        // Nunca por debajo del mínimo que pidió la persona.
+        assertEquals(40, WarmupSettings.autoMaxSeconds(40, true));
+        assertEquals(70, WarmupSettings.autoMaxSeconds(70, false));
+        // Sin definir (0) se aplica el automático; en esta JVM de pruebas no hay caché AOT: 60 s.
+        var settings = new EngineConfig().warmupSettings(Role.QUERY, "on", "off", 10, 0, 0);
+        assertEquals(Duration.ofSeconds(60), settings.max());
+        assertEquals(Duration.ofSeconds(15), new EngineConfig().warmupSettings(Role.QUERY, "on", "off", 10, 15, 0).max());
+    }
+
+    @Test
+    void detectsTheMappedAotCacheInProcMaps(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path maps = dir.resolve("maps");
+        java.nio.file.Files.writeString(maps, "7f00-7f01 r--s 00000000 08:01 42   /app/app.aot\n7f02-7f03 r-xp 0 08:01 7   /lib/libc.so\n");
+        assertTrue(AotCache.mapped("/app/app.aot", maps));
+        assertFalse(AotCache.mapped("/app/otra.aot", maps));
+        assertFalse(AotCache.mapped("/app/app.aot", dir.resolve("no-existe")));
+        // Esta JVM de pruebas no arrancó con -XX:AOTCache.
+        assertFalse(AotCache.inUse());
+    }
+
+    @Test
     void theHttpWarmupHasItsOwnSwitch() {
         assertTrue(WarmupSettings.parse("on", "on", 10, 60, 0).http());
         assertFalse(WarmupSettings.parse("on", "off", 10, 60, 0).http());

@@ -18,7 +18,7 @@ el código.
 
 **Índice**
 
-1. [Java, JDK y JVM](#java-jdk-y-jvm) · [JIT y calentamiento](#jit-y-calentamiento) · [Recolector de basura](#recolector-de-basura)
+1. [Java, JDK y JVM](#java-jdk-y-jvm) · [JIT y calentamiento](#jit-y-calentamiento) · [Caché AOT](#caché-aot-de-la-jvm) · [Recolector de basura](#recolector-de-basura)
 2. [Maven y el wrapper `./mvnw`](#maven-y-el-wrapper-mvnw) · [Módulos](#módulos-de-maven) · [Jar ejecutable](#jar-ejecutable)
 3. [Spring Boot](#spring-boot) · [Spring MVC](#spring-mvc) · [Tomcat](#tomcat) · [Hilos virtuales](#hilos-virtuales) · [Actuator](#actuator)
 4. [HTTP, JSON y REST](#http-json-y-rest) · [Jackson](#jackson)
@@ -91,6 +91,38 @@ duración=… búsquedas=… motivo=…`. Para ver lo que compila el JIT:
 `java -XX:+PrintCompilation -jar server/target/sched-server-exec.jar | head`.
 
 **Para aprender más.** [Visión general de HotSpot](https://docs.oracle.com/en/java/javase/21/vm/java-hotspot-virtual-machine-performance-enhancements.html) (documentación de Oracle).
+
+## Caché AOT de la JVM
+
+**Qué es.** Cada vez que arranca, la JVM tiene que **leer, verificar y preparar** miles de clases (las del JDK, Spring, Tomcat,
+gRPC y las nuestras) antes de ejecutar la primera línea útil, y además **aprender** qué métodos son los calientes para que el
+[JIT](#jit-y-calentamiento) los compile. La **caché AOT** (*Ahead-Of-Time*, "por adelantado"; función del JDK 25, proyecto
+Leyden) guarda ese trabajo en un archivo (`app.aot`) para no repetirlo en cada arranque. Es como el **mise en place** de un
+restaurante: el cocinero deja cortadas las verduras y anotado qué platos pide más la gente *antes* de abrir; al abrir, solo
+cocina. La caché guarda tres cosas: las clases ya cargadas y enlazadas, las llamadas "perfiladas" (qué métodos se usan
+mucho y cómo) y los objetos que Spring crea al arrancar.
+
+**Cómo se hace.** Una vez, **al construir la imagen de Docker**, se ejecuta el motor en un modo de *entrenamiento*
+(`SCHED_AOT_TRAINING=on`): carga un catálogo inventado, se calienta, atiende unas cuantas solicitudes HTTP a sí mismo y se
+apaga; al salir, la JVM escribe `app.aot`. Después, cada réplica arranca con `-XX:AOTCache=/app/app.aot`.
+
+**Qué hay que tener en cuenta.** La caché es **frágil por diseño**: solo vale para *esta* versión exacta de la JVM, *este*
+conjunto de jars y *estas* opciones de la JVM (por ejemplo, el recolector de basura). Si algo no coincide, la JVM la
+**ignora y arranca como siempre** (más lento, pero funciona). Por eso se genera dentro del `docker build`, nunca se
+versiona ni se copia entre máquinas, y cualquier cambio del código o de las opciones exige reconstruir la imagen.
+Es una optimización del **arranque**; no cambia lo que el programa calcula.
+
+**Dónde aparece.** `Dockerfile` (los pasos de extracción y entrenamiento y el `ENTRYPOINT`),
+`server/src/main/java/sched/server/AotTraining.java`; decisión y medidas en el
+[ADR 0015](adr/0015-cache-aot.md) y [`bench/results/aot.md`](../bench/results/aot.md).
+
+**Cómo verla.** Dentro del contenedor: `java -XX:AOTCache=/app/app.aot -Xlog:aot -jar /app/sched-server-exec.jar` muestra
+si la abrió (`Opened AOT cache`) o por qué la descartó. Para arrancar **sin** ella:
+`JAVA_TOOL_OPTIONS=-XX:AOTMode=off`.
+
+**Para aprender más.** [JEP 483](https://openjdk.org/jeps/483) (clases cargadas y enlazadas por adelantado),
+[JEP 514](https://openjdk.org/jeps/514) (ergonomía de la línea de comandos) y [JEP 515](https://openjdk.org/jeps/515)
+(perfiles de métodos por adelantado); [proyecto Leyden](https://openjdk.org/projects/leyden/).
 
 ## Recolector de basura
 

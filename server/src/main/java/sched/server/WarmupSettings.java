@@ -45,6 +45,20 @@ record WarmupSettings(boolean enabled, boolean http, Duration min, Duration max,
         return new WarmupSettings(enabled, http, Duration.ofSeconds(minSeconds), Duration.ofSeconds(maxSeconds), threads);
     }
 
+    /** Tope del calentamiento sin caché AOT (segundos). */
+    static final long DEFAULT_MAX_SECONDS = 60;
+    /**
+     * Tope con caché AOT (segundos): las clases ya están cargadas y los perfiles de los métodos calientes vienen de
+     * serie, así que con 25 s las primeras solicitudes van igual que con el calentamiento completo (medido en
+     * bench/results/aot.md; con 15 s ya no). ADR 0015.
+     */
+    static final long AOT_MAX_SECONDS = 25;
+
+    /** Tope cuando {@code SCHED_WARMUP_MAX_S} no se define; nunca menor que el mínimo pedido. */
+    static long autoMaxSeconds(long minSeconds, boolean aotCacheInUse) {
+        return Math.max(minSeconds, aotCacheInUse ? AOT_MAX_SECONDS : DEFAULT_MAX_SECONDS);
+    }
+
     int effectiveThreads() {
         return threads > 0 ? threads : Math.max(1, Runtime.getRuntime().availableProcessors());
     }

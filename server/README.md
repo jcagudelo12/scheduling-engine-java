@@ -15,6 +15,7 @@ Paquete `sched.server` (`src/main/java/sched/server/`):
 | `Role`, `AuthMode` | Los valores válidos de `SCHED_ROLE` y `SCHED_AUTH` (cualquier otro impide arrancar) |
 | `IngestGrpcServer`, `GrpcCredentials` | Abren el servidor gRPC de ingesta (puerto 50051) y cargan los certificados de mTLS |
 | `Warmup`, `WarmupCases`, `WarmupSettings`, `WarmupTokens`, `WarmupMeters` | El **calentamiento de la JVM** antes de que `/ready` responda 200: consultas sintéticas en proceso ([cómo funciona](../docs/inicio-rapido.md#calentamiento-de-la-jvm)) |
+| `AotTraining` | El **entrenamiento de la caché AOT** de la JVM (`SCHED_AOT_TRAINING=on`): solo se usa al construir la imagen; carga un catálogo inventado en memoria, recorre las rutas HTTP y sale. Sin NATS ni gRPC ([ADR 0015](../docs/adr/0015-cache-aot.md)) |
 | `MicrometerEngineMetrics`, `ReplicaMeters`, `HttpMetricsFilter`, `LatencyTimer` | Las métricas Prometheus: implementan el puerto `EngineMetrics` y miden la latencia HTTP |
 | `src/main/resources/application.properties` | Todas las variables `SCHED_*` con sus valores por defecto |
 | `src/main/resources/log-format/` | Los formatos de log `text` y `json` (ECS) |
@@ -39,7 +40,8 @@ SCHED_AUTH=none SCHED_GRPC_TLS=disabled java -jar server/target/sched-server-exe
 ```
 
 Las pruebas de más peso: `EngineEndToEndTest` (motor completo con NATS real, mTLS y token),
-`WarmupEndToEndTest`, `LogConfidentialityTest` (los logs no filtran tokens ni datos del estudiante) y
+`WarmupEndToEndTest`, `AotTrainingTest` (el modo de entrenamiento arranca sin NATS, no abre gRPC y sale con código 0; no necesita Docker),
+`LogConfidentialityTest` (los logs no filtran tokens ni datos del estudiante) y
 `IngestGrpcMutualTlsTest`.
 
 ## Herramienta de la comparación histórica con Rust
@@ -56,6 +58,6 @@ de esa comparación. Siempre escribe `server/target/request-cases.json`; para co
 ## Para entender más
 
 [Spring Boot](../docs/conceptos-base.md#spring-boot) · [Actuator](../docs/conceptos-base.md#actuator) ·
-[JIT y calentamiento](../docs/conceptos-base.md#jit-y-calentamiento) ·
+[JIT y calentamiento](../docs/conceptos-base.md#jit-y-calentamiento) · [Caché AOT](../docs/conceptos-base.md#caché-aot-de-la-jvm) ·
 [Prometheus y Micrometer](../docs/conceptos-base.md#prometheus-micrometer-y-métricas) ·
 [Configuración completa](../docs/inicio-rapido.md#configuración) · [Observabilidad](../docs/arquitectura.md#observabilidad)
