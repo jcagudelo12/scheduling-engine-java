@@ -28,10 +28,25 @@ public record Preferences(List<TimeSlot> avoid) {
         return avoid.isEmpty();
     }
 
-    /** Número de franjas del grupo que se solapan con alguna ventana a evitar. */
+    /**
+     * Número de franjas del grupo que se solapan con alguna ventana a evitar. Bucles simples, sin
+     * {@code streams} ni lambdas: se llama por cada grupo candidato de cada solicitud.
+     */
     public long penaltyOf(Section section) {
-        return section.slots().stream()
-                .filter(slot -> avoid.stream().anyMatch(slot::overlaps))
-                .count();
+        if (avoid.isEmpty()) {
+            return 0;
+        }
+        long count = 0;
+        List<TimeSlot> slots = section.slots();
+        for (int i = 0, n = slots.size(); i < n; i++) {
+            TimeSlot slot = slots.get(i);
+            for (int j = 0, w = avoid.size(); j < w; j++) {
+                if (slot.overlaps(avoid.get(j))) {
+                    count++;
+                    break;
+                }
+            }
+        }
+        return count;
     }
 }

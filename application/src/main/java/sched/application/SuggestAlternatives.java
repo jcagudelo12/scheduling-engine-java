@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -189,8 +190,11 @@ public final class SuggestAlternatives {
         Map<CourseId, SectionId> chosen = new HashMap<>();
         snapshot.selected().forEach((course, s) -> chosen.put(course, s.id()));
         Preferences preferences = student.preferences();
-        SectionCost cost = lexicographicCost(snapshot.candidates(), chosen, preferences);
-        Problem problem = new Problem(student.eligibleCourses(), snapshot.candidates(), maxAlternatives, cost, searchTimeout);
+        Penalties penalties = new Penalties(snapshot.candidates(), preferences);
+        SectionCost cost = lexicographicCost(snapshot.candidates(), chosen, penalties);
+        // idOrdered: los candidatos salen de openSectionsOf (y de su reordenamiento por curso e id): ver Problem#idOrdered.
+        Problem problem = new Problem(
+                student.eligibleCourses(), snapshot.candidates(), maxAlternatives, cost, searchTimeout, true);
 
         long started = System.nanoTime();
         SearchResult found = solver.search(problem);
@@ -198,19 +202,49 @@ public final class SuggestAlternatives {
                 found.results().size(), found.complete(), found.nodes());
         List<Alternative> alternatives = new ArrayList<>();
         for (Scored scored : found.results()) {
-            alternatives.add(describe(scored, student.eligibleCourses(), chosen, reasons, preferences));
+            alternatives.add(describe(scored, student.eligibleCourses(), chosen, reasons, penalties));
         }
         return new Alternatives(snapshot.seq(), snapshot.stale(), snapshot.totalCredits(), snapshot.maxCredits(),
                 selectionValid, conflicts, alternatives, found.complete(),
                 CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()));
     }
 
+    /**
+     * Penalización de cada candidato, calculada una sola vez por solicitud y reutilizada en el costo (para W y
+     * para el solver) y en {@code describe}. Se indexa por identidad: el solver devuelve las mismas instancias de
+     * {@link Section} que recibió. Una sección que no esté en el mapa se calcula en el momento (mismo valor).
+     */
+    private static final class Penalties {
+        private final Preferences preferences;
+        private final IdentityHashMap<Section, Long> byCandidate;
+
+        Penalties(List<Section> candidates, Preferences preferences) {
+            this.preferences = preferences;
+            if (preferences.isEmpty()) {
+                byCandidate = null;
+            } else {
+                byCandidate = new IdentityHashMap<>(candidates.size() * 2);
+                for (Section section : candidates) {
+                    byCandidate.put(section, preferences.penaltyOf(section));
+                }
+            }
+        }
+
+        long of(Section section) {
+            if (byCandidate == null) {
+                return 0;
+            }
+            Long known = byCandidate.get(section);
+            return known != null ? known : preferences.penaltyOf(section);
+        }
+    }
+
     /** cost(g) = (g ≠ elección del curso ? W : 0) + penalización(g); ver la documentación de la clase. */
     private static SectionCost lexicographicCost(
-            List<Section> candidates, Map<CourseId, SectionId> chosen, Preferences preferences) {
+            List<Section> candidates, Map<CourseId, SectionId> chosen, Penalties penalties) {
         Map<CourseId, Long> maxPenalty = new HashMap<>();
         for (Section section : candidates) {
-            maxPenalty.merge(section.course(), preferences.penaltyOf(section), Math::max);
+            maxPenalty.merge(section.course(), penalties.of(section), Math::max);
         }
         long w = 1;
         for (long max : maxPenalty.values()) {
@@ -218,7 +252,7 @@ public final class SuggestAlternatives {
         }
         long weight = w;
         return section -> {
-            long penalty = preferences.penaltyOf(section);
+            long penalty = penalties.of(section);
             SectionId own = chosen.get(section.course());
             return own != null && !own.equals(section.id()) ? Math.addExact(weight, penalty) : penalty;
         };
@@ -273,12 +307,12 @@ public final class SuggestAlternatives {
             List<CourseId> courses,
             Map<CourseId, SectionId> chosen,
             Map<CourseId, Reason> reasons,
-            Preferences preferences) {
+            Penalties penalties) {
         Map<CourseId, Section> byCourse = new HashMap<>();
         long penalty = 0;
         for (Section section : scored.schedule().sections()) {
             byCourse.put(section.course(), section);
-            penalty += preferences.penaltyOf(section);
+            penalty += penalties.of(section);
         }
         List<Change> changes = new ArrayList<>();
         int distance = 0;

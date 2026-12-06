@@ -1,0 +1,66 @@
+Asignación: 7780 MB en 185825 solicitudes = 41867 B/solicitud
+
+| Categoría | % | B/solicitud |
+|---|---:|---:|
+| Parseo JSON de entrada (cuerpo) | 6.4 % | 2680 |
+| Serialización JSON de salida | 4.4 % | 1834 |
+| Validación (RequestValidation) | 0.6 % | 243 |
+| Solver (ForwardCheckingSolver, costo) | 10.4 % | 4342 |
+| Catálogo / réplica (CatalogReplica, Catalog) | 2.5 % | 1044 |
+| Casos de uso y dominio (GenerateCombinations, SuggestAlternatives) | 6.7 % | 2802 |
+| Controladores: mapeo DTO <-> dominio | 25.2 % | 10558 |
+| Filtro RequestIdFilter | 0.5 % | 192 |
+| Filtro BodySizeLimitFilter | 0.1 % | 45 |
+| Filtro HttpMetricsFilter (propio) | 0.2 % | 73 |
+| Filtros estándar de Spring (observación, encoding, form, contexto) | 2.3 % | 965 |
+| Métricas Micrometer | 6.6 % | 2757 |
+| Logging (logback, MDC) | 0.8 % | 327 |
+| Spring MVC (despacho, argumentos, reflexión) | 20.9 % | 8729 |
+| Tomcat / E/S de red (parseo HTTP, sockets, epoll) | 12.6 % | 5256 |
+| Seguidor de NATS (CatalogFollower) | 0.0 % | 11 |
+| Otros hilos de JVM / Tomcat de fondo | 0.0 % | 8 |
+
+### Top 10 sitios de asignación (método que asigna, clase asignada)
+
+| Sitio | Clase | B/solicitud | % |
+|---|---|---:|---:|
+| `java.util.stream.ReferencePipeline.map` | `java.util.stream.ReferencePipeline$3` | 1696 | 4.1 % |
+| `java.util.stream.StreamSupport.stream` | `java.util.stream.ReferencePipeline$Head` | 1642 | 3.9 % |
+| `java.util.HashMap.resize` | `java.util.HashMap$Node[]` | 1419 | 3.4 % |
+| `java.lang.Integer.valueOf` | `java.lang.Integer` | 1151 | 2.7 % |
+| `java.lang.StringLatin1.toLowerCase` | `byte[]` | 1038 | 2.5 % |
+| `java.lang.StringLatin1.toLowerCase` | `java.lang.String` | 1035 | 2.5 % |
+| `java.util.HashMap.newNode` | `java.util.HashMap$Node` | 973 | 2.3 % |
+| `java.util.concurrent.ConcurrentHashMap.putVal` | `java.util.concurrent.ConcurrentHashMap$Node` | 954 | 2.3 % |
+| `java.util.LinkedHashMap.newNode` | `java.util.LinkedHashMap$Entry` | 852 | 2.0 % |
+| `sched.solver.ForwardCheckingSolver$Search.<init>` | `long[]` | 821 | 2.0 % |
+
+### Top 10 sitios de asignación agregados por método
+
+| Método | B/solicitud | % |
+|---|---:|---:|
+| `java.lang.StringLatin1.toLowerCase` | 2074 | 5.0 % |
+| `java.util.stream.ReferencePipeline.map` | 1696 | 4.1 % |
+| `java.util.stream.StreamSupport.stream` | 1642 | 3.9 % |
+| `sched.solver.ForwardCheckingSolver$Search.<init>` | 1487 | 3.6 % |
+| `java.util.HashMap.resize` | 1419 | 3.4 % |
+| `java.lang.Integer.valueOf` | 1151 | 2.7 % |
+| `java.util.HashMap.newNode` | 973 | 2.3 % |
+| `java.util.concurrent.ConcurrentHashMap.putVal` | 954 | 2.3 % |
+| `java.util.LinkedHashMap.newNode` | 852 | 2.0 % |
+| `java.util.stream.ReferencePipeline.lambda$toArray$0` | 813 | 1.9 % |
+
+### Top 10 métodos propios (`sched/*`) que originan asignaciones (el marco propio más cercano a la hoja)
+
+| Método | B/solicitud | % |
+|---|---:|---:|
+| `(sin código propio en la pila: Tomcat, Spring, Jackson, filtros)` | 22684 | 54.2 % |
+| `sched.adapters.http.CombinationsController.toDto` | 6108 | 14.6 % |
+| `sched.adapters.http.CombinationsController.lambda$toDto$0` | 2466 | 5.9 % |
+| `sched.solver.ForwardCheckingSolver$Search.<init>` | 1586 | 3.8 % |
+| `sched.solver.Problem.<init>` | 697 | 1.7 % |
+| `sched.domain.Catalog.openSectionsOf` | 691 | 1.7 % |
+| `sched.adapters.http.CombinationsController.combinations` | 635 | 1.5 % |
+| `sched.application.CoursesWithoutOptions.of` | 595 | 1.4 % |
+| `sched.solver.ForwardCheckingSolver.search` | 581 | 1.4 % |
+| `sched.domain.StudentContext.<init>` | 522 | 1.2 % |

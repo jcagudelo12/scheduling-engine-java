@@ -1,0 +1,8 @@
+SolverComparisonBenchmark.enrollment5        forward-checking  avgt    4   16,730 ±  2,824  us/op
+SolverComparisonBenchmark.enrollment50       forward-checking  avgt    4   27,073 ±  4,128  us/op
+SolverComparisonBenchmark.enrollment500      forward-checking  avgt    4  150,168 ± 11,422  us/op
+SolverComparisonBenchmark.enrollmentCost5    forward-checking  avgt    4   26,322 ±  2,104  us/op
+SolverComparisonBenchmark.enrollmentCost50   forward-checking  avgt    4   64,739 ±  7,471  us/op
+SolverComparisonBenchmark.enrollmentCost500  forward-checking  avgt    4  541,656 ± 47,873  us/op
+SolverComparisonBenchmark.noSolution7x8      forward-checking  avgt    4   21,148 ±  1,067  us/op
+SolverComparisonBenchmark.regular6x5         forward-checking  avgt    4   74,548 ± 12,769  us/op

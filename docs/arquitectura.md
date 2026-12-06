@@ -208,10 +208,11 @@ Para entender el código, conviene leerlo en este orden:
    devuelve los grupos con cupo de unos cursos.
 2. **Búsqueda** — [`ForwardCheckingSolver`](../solver/src/main/java/sched/solver/ForwardCheckingSolver.java)
    (por defecto, `SCHED_SOLVER=forward-checking`): búsqueda con retroceso donde cada curso es
-   una variable y sus grupos son su dominio. Las franjas de cada grupo se codifican como un
-   vector de bits exacto ([`SlotBitmaps`](../solver/src/main/java/sched/solver/SlotBitmaps.java):
-   dos grupos se cruzan si y solo si el AND de sus máscaras no es cero) y los conflictos entre
-   grupos se precalculan. Al elegir un grupo se quitan de los demás cursos los que chocan con
+   una variable y sus grupos son su dominio. Cada grupo trae sus franjas ya
+   ordenadas como intervalos ([`WeekSpans`](../domain/src/main/java/sched/domain/WeekSpans.java),
+   calculadas una sola vez cuando el grupo entra al catálogo) y los cruces entre grupos se
+   calculan de forma perezosa: la fila de cruces de un grupo se arma la primera vez que la
+   búsqueda lo prueba (ver [armado del solver](../bench/results/armado-del-solver.md)). Al elegir un grupo se quitan de los demás cursos los que chocan con
    él (forward checking); si un dominio queda vacío se retrocede de inmediato. Se asigna
    primero el curso con menos grupos restantes (MRV) y sus grupos se prueban por menor costo y
    luego por id, de modo que la salida es determinista.
