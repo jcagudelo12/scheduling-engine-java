@@ -1,13 +1,19 @@
 package sched.application;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import sched.application.ports.EngineMetrics;
+import sched.domain.Criterion;
 import sched.domain.EnrollmentRules;
 import sched.domain.Preferences;
 import sched.domain.Section;
+import sched.domain.SectionId;
 import sched.domain.StudentContext;
 import sched.solver.Problem;
+import sched.solver.Ranking;
+import sched.solver.Scored;
 import sched.solver.SearchResult;
 import sched.solver.SectionCost;
 import sched.solver.Solver;
@@ -28,6 +34,11 @@ import sched.solver.Solver;
  * <p>Las preferencias del estudiante no descartan combinaciones: las ordenan por penalización
  * (ver {@link Preferences}) y se devuelven las {@code maxResults} de menor penalización.
  *
+ * <p>Si el estudiante eligió criterios de orden ({@link sched.domain.Criterion}, de más a menos importante),
+ * las combinaciones se comparan por ellos en orden lexicográfico (días con clase, huecos, cupo, cambios de sede
+ * y la propia penalización de {@code avoid}) y el empate se rompe por ids de grupo. Sin criterios se ordena solo
+ * por la penalización, exactamente como antes.
+ *
  * <p>La búsqueda tiene un tiempo máximo opcional ({@code SCHED_SEARCH_TIMEOUT_MS}). Si vence, se
  * responde con lo encontrado y {@link Combinations#complete()} en {@code false}: las
  * combinaciones son válidas, pero con preferencias pueden no ser las de menor penalización.
@@ -35,7 +46,12 @@ import sched.solver.Solver;
 public final class GenerateCombinations {
 
     private record Snapshot(
-            long seq, boolean stale, int totalCredits, int maxCredits, List<Section> candidates) {
+            long seq,
+            boolean stale,
+            int totalCredits,
+            int maxCredits,
+            List<Section> candidates,
+            Map<SectionId, Integer> seats) {
     }
 
     private final Solver solver;
@@ -73,7 +89,11 @@ public final class GenerateCombinations {
             List<Section> candidates = CreditCheck.exceeds(total, rules.maxCredits())
                     ? List.of()
                     : catalog.openSectionsOf(student.eligibleCourses(), student.filters()::admits);
-            return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates);
+            // Solo si el estudiante pidió ordenar por cupo: el cupo de cada candidato (el solver recibe grupos, no cupos).
+            Map<SectionId, Integer> seats = student.criteria().contains(Criterion.SEATS)
+                    ? Ranks.seatsOf(catalog, candidates)
+                    : Map.of();
+            return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, seats);
         });
 
         CreditCheck.verify(snapshot.totalCredits(), snapshot.maxCredits());
@@ -83,15 +103,24 @@ public final class GenerateCombinations {
         Preferences preferences = student.preferences();
         SectionCost cost = preferences.isEmpty() ? SectionCost.ZERO : preferences::penaltyOf;
         // idOrdered: openSectionsOf entrega los grupos de cada curso ordenados por id (ver Problem#idOrdered).
+        // Con criterios del estudiante el orden lo da el vector de criterios (ver Ranking); sin ellos, todo igual que siempre.
+        Ranking ranking = student.criteria().isEmpty()
+                ? null
+                : new Ranking(null, student.criteria(), cost, Ranks.seatsFunction(snapshot.seats()));
         Problem problem = new Problem(
-                student.eligibleCourses(), snapshot.candidates(), maxResults, cost, searchTimeout, true);
+                student.eligibleCourses(), snapshot.candidates(), maxResults, ranking == null ? cost : SectionCost.ZERO,
+                searchTimeout, true, ranking);
         long started = System.nanoTime();
         SearchResult found = solver.search(problem);
         metrics.searchFinished(EngineMetrics.Operation.COMBINATIONS, Duration.ofNanos(System.nanoTime() - started),
                 found.results().size(), found.complete(), found.nodes());
-        List<ScoredSchedule> schedules = found.results().stream()
-                .map(scored -> new ScoredSchedule(scored.schedule(), scored.cost()))
-                .toList();
+        List<ScoredSchedule> schedules = new ArrayList<>(found.results().size());
+        for (int i = 0; i < found.results().size(); i++) {
+            Scored scored = found.results().get(i);
+            schedules.add(ranking == null
+                    ? new ScoredSchedule(scored.schedule(), scored.cost())
+                    : new ScoredSchedule(scored.schedule(), scored.cost(), Ranks.scores(student.criteria(), found, i)));
+        }
         return new Combinations(snapshot.seq(), snapshot.stale(), snapshot.totalCredits(), snapshot.maxCredits(),
                 schedules, found.complete(), CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()));
     }

@@ -13,6 +13,7 @@ Paquete `sched.solver` (`src/main/java/sched/solver/`):
 | `Solver` | La interfaz común de los dos algoritmos |
 | `ForwardCheckingSolver` | **El solver por defecto** (`SCHED_SOLVER=forward-checking`). Búsqueda con retroceso, *forward checking* y MRV; con costo, ramificación y poda para las *k* mejores. Calcula los cruces entre grupos de forma perezosa (solo los de los grupos que prueba), con las franjas precalculadas de cada `Section` |
 | `BacktrackingSolver` | La **línea base** (`SCHED_SOLVER=backtracking`): enumeración con retroceso y poda por cruce par a par. Sirve para comparar y para validar al otro. El comando `simulate` del simulador usa siempre este |
+| `Ranking`, `RankedSearch`, `Metrics` | **Criterios ordenados del estudiante** (días con clase, huecos, `avoid`, cupo, cambios de sede; `Problem.ranking`). `RankedSearch` es la ramificación y poda con un **vector de costos** comparado en orden lexicográfico (una cota por criterio, estado incremental por nivel y desempate exacto por ids de grupo); `Metrics` es la definición directa de cada criterio, que usa `BacktrackingSolver` como oráculo en las pruebas. Sin `ranking` nada de esto se usa y el camino es el de siempre. Ver el [ADR 0006](../docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-2026-12-08-criterios-ordenados-del-estudiante) |
 | `Problem`, `SectionCost` | La entrada: cursos, grupos candidatos, cuántos resultados, un costo opcional por grupo, un tiempo máximo y `idOrdered` (promesa de que los candidatos de cada curso vienen ordenados por id, como los entrega `Catalog.openSectionsOf`; evita comparar textos al desempatar) |
 | `SearchResult`, `Scored` | La salida: las combinaciones (con su costo) y si la búsqueda **terminó** o se cortó por el tiempo |
 | `Budget` | Ayuda: el reloj de la búsqueda. (Las franjas como intervalos ya no se arman aquí: viven en `sched.domain.WeekSpans` y se calculan una vez por grupo) |
@@ -33,6 +34,9 @@ Los algoritmos están explicados con un ejemplo pequeño en
 ./mvnw -q -pl solver -am test                                     # -am también compila domain
 ./mvnw -q -pl solver -am test -Dtest=ForwardCheckingSolverPropertiesTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
+
+`RankingTest` compara, con criterios aleatorios (orden, empates, sedes y cupos), el top-K de `ForwardCheckingSolver` con la enumeración
+exhaustiva de `BacktrackingSolver`: mismas combinaciones, mismo orden y mismos puntajes.
 
 Incluye [pruebas basadas en propiedades (jqwik)](../docs/conceptos-base.md#pruebas-basadas-en-propiedades-jqwik)
 que comparan los dos solvers con una enumeración exhaustiva. Umbral de cobertura: 93 % de líneas y 90 % de ramas.

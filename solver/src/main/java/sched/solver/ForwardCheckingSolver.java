@@ -38,6 +38,9 @@ import sched.domain.WeekSpans;
  * combinaciones de igual costo que no caben en el top-K, cuáles quedan depende del orden de
  * búsqueda (determinista), no del orden por ids.
  *
+ * <p>Con criterios ordenados del estudiante ({@link Problem#ranking()}) la búsqueda es otra,
+ * {@link RankedSearch}: vector de costos comparado en orden lexicográfico y desempate exacto por ids.
+ *
  * <p>Tiempo máximo: si {@link Problem#timeLimit()} vence, la búsqueda se corta y se devuelve lo
  * encontrado con {@code complete = false}. Con costo, entonces, son las mejores combinaciones
  * halladas hasta ese momento y no un top-K garantizado. El reloj se lee cada
@@ -91,6 +94,10 @@ public final class ForwardCheckingSolver implements Solver {
             sections = Arrays.copyOf(sections, m);
             courseOf = Arrays.copyOf(courseOf, m);
         }
+        if (problem.hasRanking()) {
+            // Criterios ordenados del estudiante: otra búsqueda, con vector de costos (ver RankedSearch).
+            return new RankedSearch(problem, sections, courseOf, stats, Budget.of(problem)).run();
+        }
         return new Search(problem, sections, courseOf, stats, Budget.of(problem)).run();
     }
 
@@ -104,7 +111,7 @@ public final class ForwardCheckingSolver implements Solver {
         }
     }
 
-    private static final class Search {
+    static final class Search {
         private final int n;
         private final int words;
         private final int k;
@@ -199,7 +206,7 @@ public final class ForwardCheckingSolver implements Solver {
          * verifica aquí (una pasada, una comparación de ids por candidato): si no se cumple se devuelve
          * {@code null} y quien llama usa {@link #ranks}.
          */
-        private static int[] positionsInCourse(Problem problem, Section[] sections, int[] courseOf) {
+        static int[] positionsInCourse(Problem problem, Section[] sections, int[] courseOf) {
             int courses = problem.courses().size();
             int[] next = new int[courses];
             SectionId[] last = new SectionId[courses];
@@ -217,7 +224,7 @@ public final class ForwardCheckingSolver implements Solver {
         }
 
         /** Rango de cada grupo según el orden natural de su id; ids iguales comparten rango. */
-        private static int[] ranks(Section[] sections) {
+        static int[] ranks(Section[] sections) {
             int m = sections.length;
             SectionId[] sorted = new SectionId[m];
             for (int g = 0; g < m; g++) {

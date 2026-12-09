@@ -1,7 +1,9 @@
 package sched.application;
 
 import java.util.List;
+import java.util.Map;
 import sched.domain.CourseId;
+import sched.domain.Criterion;
 import sched.domain.Schedule;
 import sched.domain.SectionId;
 
@@ -17,7 +19,8 @@ import sched.domain.SectionId;
  *     (distancia 0)
  * @param conflicts conflictos detectados en la selección original
  * @param alternatives de menor a mayor distancia y, a igual distancia, de menor a mayor
- *     penalización (empates por ids de grupo)
+ *     penalización (empates por ids de grupo); si el estudiante pidió criterios de orden, en lugar de
+ *     la penalización se comparan esos criterios, en su orden
  * @param complete {@code false} si la búsqueda se cortó por el tiempo máximo: las alternativas
  *     son válidas pero no está garantizado que sean las mejores
  * @param coursesWithoutOptions cursos pedidos sin ningún grupo candidato (sin cupo, sin grupos o
@@ -84,7 +87,18 @@ public record Alternatives(
      * @param penalty penalización por las preferencias del estudiante
      * @param changes un elemento por curso cuyo grupo difiere de la selección (incluye los cursos
      *     sin elección, que no suman a {@code distance})
+     * @param scores valor de cada criterio de orden que pidió el estudiante, en su orden; vacío si no pidió
      */
-    public record Alternative(Schedule schedule, int distance, long penalty, List<Change> changes) {
+    public record Alternative(
+            Schedule schedule, int distance, long penalty, List<Change> changes, Map<Criterion, Long> scores) {
+
+        public Alternative {
+            scores = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(scores));
+        }
+
+        /** Sin criterios de orden del estudiante. */
+        public Alternative(Schedule schedule, int distance, long penalty, List<Change> changes) {
+            this(schedule, distance, penalty, changes, Map.of());
+        }
     }
 }

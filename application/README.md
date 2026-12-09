@@ -12,7 +12,7 @@ Paquete `sched.application` (`src/main/java/sched/application/`):
 | Clase | Cuándo se ejecuta | Qué hace |
 |---|---|---|
 | `GenerateCombinations` | `POST /combinations` | Lee la réplica y llama al solver; verifica el tope de créditos y aplica `avoid` como costo |
-| `SuggestAlternatives` | `POST /alternatives` | Con la selección actual, propone combinaciones que cambian lo mínimo (distancia y luego penalización) |
+| `SuggestAlternatives` | `POST /alternatives` | Con la selección actual, propone combinaciones que cambian lo mínimo (distancia y luego penalización, o los criterios de orden del estudiante si los eligió) |
 | `IngestCatalog` | `LoadCatalog` (gRPC) | Escribe la carga completa en el historial |
 | `IngestCatalogEvent` | `SyncChanges` (gRPC) | Valida el `seq` con `IngestState` y escribe el cambio |
 | `ApplyLogEntry` | Por cada entrada del historial | Aplica la entrada a la réplica local |

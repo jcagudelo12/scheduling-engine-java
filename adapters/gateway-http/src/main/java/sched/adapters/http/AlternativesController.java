@@ -1,5 +1,6 @@
 package sched.adapters.http;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -51,16 +52,30 @@ public class AlternativesController {
             List<String> enrolled,
             List<String> shifts,
             List<String> campuses,
-            List<SlotDto> allowed) {
+            List<SlotDto> allowed,
+            List<String> criteria) {
 
-        /** Sin filtros estrictos. */
+        /** Sin criterios de orden. */
+        public AlternativesRequestDto(
+                String studentId,
+                List<String> eligibleCourses,
+                List<SlotDto> avoid,
+                Map<String, String> selection,
+                List<String> enrolled,
+                List<String> shifts,
+                List<String> campuses,
+                List<SlotDto> allowed) {
+            this(studentId, eligibleCourses, avoid, selection, enrolled, shifts, campuses, allowed, null);
+        }
+
+        /** Sin filtros estrictos ni criterios de orden. */
         public AlternativesRequestDto(
                 String studentId,
                 List<String> eligibleCourses,
                 List<SlotDto> avoid,
                 Map<String, String> selection,
                 List<String> enrolled) {
-            this(studentId, eligibleCourses, avoid, selection, enrolled, null, null, null);
+            this(studentId, eligibleCourses, avoid, selection, enrolled, null, null, null, null);
         }
     }
 
@@ -89,8 +104,18 @@ public class AlternativesController {
     public record ChangeDto(String course, String from, String to, String reason) {
     }
 
+    /** {@code scores}: ver {@link CombinationsController.ScheduleDto}; se omite si no se pidieron criterios. */
     public record AlternativeDto(
-            int distance, long penalty, List<ChangeDto> changes, List<SectionDto> sections) {
+            int distance,
+            long penalty,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, Long> scores,
+            List<ChangeDto> changes,
+            List<SectionDto> sections) {
+
+        /** Sin puntajes por criterio. */
+        public AlternativeDto(int distance, long penalty, List<ChangeDto> changes, List<SectionDto> sections) {
+            this(distance, penalty, null, changes, sections);
+        }
     }
 
     private final SuggestAlternatives suggest;
@@ -124,7 +149,8 @@ public class AlternativesController {
                 RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits)
                         .stream().map(CourseId::new).toList(),
                 new Preferences(CombinationsController.parseAvoid(request.avoid(), limits)),
-                CombinationsController.parseFilters(request.shifts(), request.campuses(), request.allowed(), limits));
+                CombinationsController.parseFilters(request.shifts(), request.campuses(), request.allowed(), limits),
+                CombinationsController.parseCriteria(request.criteria()));
         Alternatives result = suggest.execute(student, parseSelection(request.selection()),
                 parseEnrolled(request.enrolled()));
         return new AlternativesResponse(
@@ -187,6 +213,7 @@ public class AlternativesController {
         return new AlternativeDto(
                 alternative.distance(),
                 alternative.penalty(),
+                CombinationsController.scoresDto(alternative.scores()),
                 alternative.changes().stream()
                         .map(c -> new ChangeDto(
                                 c.course().value(),

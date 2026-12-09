@@ -93,14 +93,23 @@
       </div>
     </section>
 
+    <section aria-labelledby="t-orden">
+      <h2 id="t-orden">5. Cómo ordenar las combinaciones</h2>
+      <p class="muted" id="ayuda-orden">Opcional. Elige qué te importa y en qué orden: primero se compara por el 1.º criterio y, si dos combinaciones empatan, decide el 2.º, y así. Si no eliges ninguno, solo se tienen en cuenta las franjas a evitar.</p>
+      <ol id="criterios" class="criteria" aria-describedby="ayuda-orden"></ol>
+      <div class="actions">
+        <button type="button" id="limpiar-criterios" class="secondary">Quitar los criterios</button>
+      </div>
+    </section>
+
     <section aria-labelledby="t-combinaciones">
-      <h2 id="t-combinaciones">5. Combinaciones</h2>
+      <h2 id="t-combinaciones">6. Combinaciones</h2>
       <div class="actions"><button type="button" id="ver-combinaciones">Ver combinaciones</button></div>
       <div id="resultado-combinaciones" aria-live="polite" tabindex="-1"></div>
     </section>
 
     <section id="seccion-seleccion" aria-labelledby="t-seleccion" hidden>
-      <h2 id="t-seleccion" tabindex="-1">6. Mi selección</h2>
+      <h2 id="t-seleccion" tabindex="-1">7. Mi selección</h2>
       <p class="muted">Marca los grupos en los que ya estás inscrito. Si te avisan que un grupo se quedó sin cupo, indícalo para ver alternativas que conserven lo que ya elegiste.</p>
       <ul id="lista-seleccion" class="selection"></ul>
       <div class="actions"><button type="button" id="pedir-alternativas">Pedir alternativas</button></div>
