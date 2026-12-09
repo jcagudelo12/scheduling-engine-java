@@ -305,14 +305,14 @@ Qué debe hacer la institución: [contrato](docs/contrato-institucion.md#segurid
 **Funciona hoy** (todo cubierto por pruebas que corren en `./mvnw verify` y pruebas de Python):
 
 - Carga completa y cambios incrementales del catálogo por gRPC con mTLS; historial en NATS JetStream y varias instancias de consulta.
-- `POST /combinations` y `POST /alternatives` con token JWT EdDSA, preferencias `avoid`, **filtros estrictos** (jornada, sede o franjas en que puede asistir), tope de créditos y tiempo máximo de búsqueda.
+- `POST /combinations` y `POST /alternatives` con token JWT EdDSA, preferencias `avoid`, **filtros estrictos** (jornada, sede, franjas en que puede asistir, días libres, máximo de minutos de clase por día y mínimo de créditos), tope de créditos y tiempo máximo de búsqueda.
 - Las *k* mejores combinaciones **exactas** con ramificación y poda, con *k* = `SCHED_MAX_COMBINATIONS` (**5 por defecto**). El único criterio de "mejor" es hoy la penalización de las ventanas `avoid`; los filtros estrictos descartan grupos antes de buscar ([ADR 0013](docs/adr/0013-filtros-estrictos-del-estudiante.md)).
 - Calentamiento de la JVM antes de `/ready`, métricas Prometheus en un puerto aparte, logs en JSON con id de correlación.
 - Cliente web de demostración en `/app/`, simulador (institución simulada, ráfaga de cupos, experimento estadístico), microbenchmarks y prueba de carga.
 
 **Pendiente:**
 
-- **Filtros del estudiante que faltan** del [ADR 0006](docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-2026-12-08-criterios-ordenados-del-estudiante): días libres, horas por día y mínimo de créditos, y la prioridad por materia en las alternativas. La ramificación y poda exacta, la jornada, la sede, las franjas permitidas y los criterios ordenados (huecos, días, cupo, cambios de sede) ya están hechos.
+- **Lo que falta del [ADR 0006](docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-2026-12-08-criterios-ordenados-del-estudiante)**: la prioridad por materia en las alternativas. La ramificación y poda exacta, los filtros (jornada, sede, franjas permitidas, días libres, máximo de minutos por día y mínimo de créditos, [ADR 0013](docs/adr/0013-filtros-estrictos-del-estudiante.md#nota-2026-12-08-días-libres-máximo-de-minutos-por-día-y-mínimo-de-créditos)) y los criterios ordenados (huecos, días, cupo, cambios de sede) ya están hechos.
 - **SDK de integración, lo que falta**: métricas, detección de cambios de menor latencia (CDC; la lectura incremental ya está, [ADR 0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md)) y la guía de instalación para universidades reales. La versión base ya existe ([`sdk/`](sdk/README.md), [ADR 0007](docs/adr/0007-sdk-de-integracion-propio.md)).
 - **Avisos de cupo en vivo por WebSocket** y, cuando exista, verificar el mismo token al abrirlo.
 - ADR todavía *Propuestos* y sin implementar: [0008](docs/adr/0008-grupos-llenos-en-el-pico-de-matricula.md) (grupos llenos en el pico), [0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md) (detección de cambios en el SDK) y [0011](docs/adr/0011-repartir-la-demanda-entre-grupos.md) (repartir la demanda).

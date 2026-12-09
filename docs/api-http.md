@@ -8,12 +8,11 @@ despliegue con Docker se llega a ella a través de Traefik, en `localhost:8080`.
 
 > **Nota.** El motor devuelve las `SCHED_MAX_COMBINATIONS` mejores combinaciones (**5 por
 > defecto**) ordenadas por la penalización de `avoid`. El estudiante puede, además, pedir
-> **filtros estrictos** (jornada, sede o franjas en que puede asistir), que descartan grupos antes de
-> buscar ([ADR 0013](adr/0013-filtros-estrictos-del-estudiante.md)), y **elegir y ordenar los criterios**
+> **filtros estrictos** (jornada, sede, franjas en que puede asistir, días libres, máximo de minutos de clase
+> por día y mínimo de créditos), que descartan grupos o combinaciones
+> ([ADR 0013](adr/0013-filtros-estrictos-del-estudiante.md)), y **elegir y ordenar los criterios**
 > con que se comparan las combinaciones (menos días, menos huecos, más cupo, menos cambios de sede,
-> `avoid`): campo `criteria`, ver [Criterios de orden](#criterios-de-orden). Siguen pendientes los
-> filtros de días libres y horas máximas por día
-> ([ADR 0006](adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-2026-12-08-criterios-ordenados-del-estudiante)).
+> `avoid`): campo `criteria`, ver [Criterios de orden](#criterios-de-orden).
 
 ## Autenticación
 
@@ -89,11 +88,15 @@ Content-Type: application/json
 | `campuses` | string[] | no | **Filtro estricto.** Sedes que acepta, por ejemplo `["Sede Norte"]` (campo `campus` del grupo). Misma comparación que `shifts`; un grupo sin sede queda fuera. Ausente o vacío = sin filtro. Se puede combinar con `shifts` o con `allowed` |
 | `allowed` | objeto[] | no | **Filtro estricto.** Ventanas en que el estudiante **sí puede asistir**, con el mismo formato que `avoid`. Un grupo solo se acepta si **todas** sus clases caen por completo dentro de estas ventanas. Ausente o vacío = sin filtro. **No se combina con `shifts`** |
 
+| `free_days` | string[] | no | **Filtro estricto.** Días en que el estudiante **no quiere ninguna clase**, con los mismos nombres de día que `avoid` (`monday` … `sunday`, sin distinguir mayúsculas), por ejemplo `["saturday", "friday"]`. Un grupo con alguna clase en esos días queda fuera. Ausente o vacío = sin filtro. Un día desconocido o repetido, o más de 7, es un `400` |
+| `max_daily_minutes` | entero | no | **Filtro estricto.** Máximo de **minutos de clase en un mismo día**, sumando todas las asignaturas de la combinación (por ejemplo `360` = 6 horas). De 1 a 1440; un decimal, `0`, un negativo o algo mayor es un `400`. Ausente = sin tope. Se usan minutos, como en `start_minute`: un cliente que pregunta en horas multiplica por 60 |
+| `min_credits` | entero | no | **Filtro estricto.** Créditos mínimos que deben sumar las asignaturas pedidas (de 1 a 500; fuera de rango o decimal es un `400`). Ausente = sin mínimo. Si `total_credits` no lo alcanza, no hay combinaciones y la respuesta trae `empty_reason` |
 | `criteria` | string[] | no | **Cómo ordenar.** Criterios que el estudiante prioriza, **del más al menos importante**, sin repetir: `days`, `gaps`, `avoid`, `seats`, `campus_changes` (ver [Criterios de orden](#criterios-de-orden)). Ausente o vacío = solo la penalización de `avoid`, como siempre. Un nombre desconocido, repetido o más de 5 es un `400` |
 
 `avoid` es una **restricción suave**: nunca descarta combinaciones, solo las ordena (ver
-[Orden y penalización](#orden-y-penalización)). En cambio `shifts`, `campuses` y `allowed` son
-**filtros estrictos**: descartan grupos antes de buscar (ver [Filtros del estudiante](#filtros-del-estudiante)).
+[Orden y penalización](#orden-y-penalización)). En cambio `shifts`, `campuses`, `allowed`, `free_days`,
+`max_daily_minutes` y `min_credits` son **filtros estrictos**: descartan grupos o combinaciones (ver
+[Filtros del estudiante](#filtros-del-estudiante)).
 
 ### Respuesta `200`
 
@@ -140,6 +143,7 @@ Content-Type: application/json
 | `max_credits` | Tope de créditos del periodo. `0` significa que no hay tope |
 | `complete` | `true` si la búsqueda terminó y el resultado es exacto. `false` si venció el [tiempo máximo de búsqueda](#tiempo-máximo-de-búsqueda). Ver abajo |
 | `courses_without_options` | Cursos pedidos que se quedaron **sin ningún grupo candidato**, ya sea por falta de cupo, porque no existen en el catálogo o porque los filtros los descartaron todos. Lista vacía si todos tienen al menos uno. Mientras no esté vacía, `schedules` llega vacío: sirve para decirle al estudiante cuál filtro lo dejó sin opciones |
+| `empty_reason` | **Solo aparece cuando la respuesta está vacía por algo que no son los grupos.** Hoy un valor: `"min_credits_not_met"` (los cursos pedidos suman menos que `min_credits`; `schedules` llega vacío y `courses_without_options` también). Sin él, el campo no existe y la respuesta es idéntica a la de antes |
 | `schedules` | Combinaciones compatibles; como máximo `SCHED_MAX_COMBINATIONS` (por defecto 5) |
 | `schedules[].penalty` | Penalización de la combinación según `avoid`: número de franjas elegidas que caen en las ventanas a evitar. `0` si no hay `avoid` o no se incumple. Se informa siempre, aunque `avoid` no esté en `criteria` |
 | `schedules[].scores` | Solo si la solicitud trae `criteria`: un valor por cada criterio pedido, por nombre y en el mismo orden (ver [Criterios de orden](#criterios-de-orden)). **Sin `criteria`, el campo no aparece** y la respuesta es idéntica a la de antes |
@@ -168,8 +172,9 @@ Reglas del cálculo:
 
 ### Filtros del estudiante
 
-`shifts`, `campuses` y `allowed` son **filtros estrictos**: a diferencia de `avoid`, descartan
-grupos. Se aplican **antes de buscar**, junto con el cupo, y después la búsqueda arma, como
+`shifts`, `campuses`, `allowed`, `free_days`, `max_daily_minutes` y `min_credits` son **filtros
+estrictos**: a diferencia de `avoid`, descartan. Los de grupo (`shifts`, `campuses`, `allowed`, `free_days`) se
+aplican **antes de buscar**, junto con el cupo, y después la búsqueda arma, como
 siempre, solo combinaciones sin cruces con los grupos que quedaron. Por eso una combinación nunca
 trae un grupo que el estudiante filtró.
 
@@ -184,6 +189,20 @@ trae un grupo que el estudiante filtró.
   Una clase de 07:00 a 09:00 con solo 06:00–08:00 permitido **no** se acepta, aunque se solape.
 - **Jornada y franjas son excluyentes ("una a la vez").** Enviar `shifts` y `allowed` no vacíos a
   la vez es un `400`. La sede (`campuses`) se combina con cualquiera de las dos.
+- **Días libres (`free_days`).** Un grupo con **alguna** clase en uno de esos días no es candidato. Se decide por
+  grupo, antes de buscar, igual que la sede.
+- **Máximo de minutos por día (`max_daily_minutes`).** A diferencia de los anteriores, **depende de la
+  combinación completa**: la suma de minutos de clase de todos los grupos elegidos en cada día no puede pasar del
+  máximo (cada clase cuenta en el día en que empieza). Un grupo que **él solo** ya pasa el máximo en algún día
+  se descarta antes de buscar; el resto lo comprueba la búsqueda mientras arma la combinación, y descarta los
+  grupos de los cursos que faltan que ya no caben. Una clase de 90 minutos con un máximo de 60 deja fuera ese
+  grupo. Este tope aplica también a los grupos inscritos de `/alternatives`: es una propiedad de la combinación,
+  no del grupo.
+- **Mínimo de créditos (`min_credits`).** Toda combinación incluye **todos** los cursos pedidos (el motor nunca
+  omite uno), así que sus créditos son siempre los de `total_credits` y no dependen de los grupos. Se compara una
+  sola vez, antes de buscar: si `total_credits` es menor, no se busca nada y la respuesta es `200` vacía con
+  `"empty_reason": "min_credits_not_met"` (en `/alternatives`, además, `selection_valid` es `false`). Si el
+  total supera el tope del periodo (`max_credits`) sigue mandando el `422` de siempre.
 - Los filtros se combinan con "y": un grupo debe cumplir todos los que se pidieron. `avoid` sigue
   funcionando igual (ordena) y se puede usar con cualquier filtro.
 - En [`/alternatives`](#post-alternatives) los grupos que el estudiante ya tiene **inscritos**
@@ -300,6 +319,7 @@ problema.
 | `400` | Falta `student_id` o `eligible_courses`, o son nulos o vacíos (`se requiere al menos una asignatura`); un id con caracteres no permitidos o demasiado largo; se excede un [límite](#límites-de-la-solicitud) | `{ "error": "invalid_request", "message": "falta student_id" }` |
 | `400` | Una ventana de `avoid` es inválida (día desconocido o ausente, `end_minute` no mayor que `start_minute`, fuera de `0..1440`) | `{ "error": "invalid_request", "message": "avoid[0]: ..." }` |
 | `400` | Un filtro es inválido: ventana de `allowed` mal formada (`allowed[0]: ...`), jornada o sede vacía, demasiado larga o con caracteres de control, demasiados elementos, o `shifts` y `allowed` enviados a la vez | `{ "error": "invalid_request", "message": "shifts y allowed no se pueden usar a la vez: filtre por jornada o por franjas permitidas, no por las dos" }` |
+| `400` | `free_days`, `max_daily_minutes` o `min_credits` inválidos: día desconocido (`free_days[0]: día inválido 'lunes' (monday ... sunday)`), repetido (`free_days: 'monday' está repetido`), más de 7; o un número que no es entero o está fuera de rango (`max_daily_minutes: debe ser un entero entre 1 y 1440`, `min_credits: debe ser un entero entre 1 y 500`) | `{ "error": "invalid_request", "message": "max_daily_minutes: debe ser un entero entre 1 y 1440" }` |
 | `400` | `criteria` inválido: un nombre desconocido (se distinguen mayúsculas; los válidos son `days`, `gaps`, `avoid`, `seats`, `campus_changes`), repetido, nulo, o más de 5 elementos | `{ "error": "invalid_request", "message": "criteria: criterio desconocido 'fama' (use days, gaps, avoid, seats, campus_changes)" }` |
 | `413` | El cuerpo supera `SCHED_MAX_BODY_BYTES`. Se corta sin procesarlo | `{ "error": "payload_too_large", "message": "..." }` |
 | `422` | Los créditos de los cursos pedidos superan el tope del periodo. No se buscó | `{ "error": "credit_limit_exceeded", "total_credits": 21, "max_credits": 18 }` |
@@ -375,7 +395,7 @@ salen del token; con `SCHED_AUTH=none` el cuerpo trae también `student_id` y `e
 | Campo | Tipo | Obligatorio | Descripción |
 |---|---|---|---|
 | `selection` | objeto | no | Selección actual: `{ "<curso>": "<grupo>" }`. Puede no cubrir todos los cursos. Ausente = sin elecciones |
-| `shifts`, `campuses`, `allowed` | | no | Los mismos [filtros estrictos](#filtros-del-estudiante) de `/combinations` (`shifts` y `allowed` no se combinan). Solo los grupos que los cumplen son candidatos |
+| `shifts`, `campuses`, `allowed`, `free_days`, `max_daily_minutes`, `min_credits` | | no | Los mismos [filtros estrictos](#filtros-del-estudiante) de `/combinations` (`shifts` y `allowed` no se combinan). Solo los grupos que los cumplen son candidatos, y las alternativas respetan el máximo por día. Con `min_credits` no alcanzado, `alternatives` llega vacío con `empty_reason` |
 | `criteria` | string[] | no | Los mismos [criterios de orden](#criterios-de-orden) de `/combinations`. Van **después** de la distancia, que siempre manda (ver [Orden](#orden)) |
 | `enrolled` | lista de grupos | no | Grupos de la `selection` que el estudiante **ya tiene inscritos**. Cuentan como con cupo aunque la réplica marque 0 (quizá el último cupo lo tomó él), no generan `no_seats`, **quedan exentos de los filtros** (ya están inscritos, aunque no cumplan la jornada, la sede o las franjas) y pueden conservarse con `distance` 0. Cada uno debe estar en `selection`, o es un `400`. Ausente = ninguno |
 
@@ -431,6 +451,7 @@ existe en el catálogo cuenta como sin cupo.
 |---|---|
 | `catalog_seq`, `stale`, `total_credits`, `max_credits` | Igual que en `/combinations` |
 | `complete` | `true` si la búsqueda terminó y las alternativas son exactas; `false` si venció el [tiempo máximo de búsqueda](#tiempo-máximo-de-búsqueda): las alternativas son válidas pero pueden no ser las mejores |
+| `empty_reason` | Igual que en `/combinations`: solo aparece con `"min_credits_not_met"` |
 | `courses_without_options` | Igual que en `/combinations`: cursos pedidos sin ningún grupo candidato (cupo o filtros). El grupo inscrito de un curso cuenta como candidato aunque no pase los filtros |
 | `selection_valid` | `true` si la selección cubre todos los cursos, todos sus grupos tienen cupo, cumplen los filtros (salvo los inscritos) y no se cruzan. Entonces la primera alternativa es la propia selección (`distance` 0) |
 | `conflicts.without_seats` | Grupos de la selección sin cupo o inexistentes |

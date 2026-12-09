@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import {
   CRITERIA, DEFAULT_TIMEOUT_MS, FILTER_MODES, MAX_CRITERIA, TIMEOUT_MESSAGE, criteriaFrom, scoresText,
   buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToAvoid, cellsToWindows, conflictsText,
-  courseColors, creditsText, decodeTokenPayload, errorMessage, filtersFrom, hasFilters, hhmmToMinutes, minutesToHHMM,
+  courseColors, creditsText, decodeTokenPayload, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters, hhmmToMinutes, minutesToHHMM,
   noOptionsText, parseCourses, parseFilterList, reasonText, sectionExtraText, selectionFrom, slotsText, timeoutFromQuery,
 } from '../../main/resources/static/app/js/logic.js';
 
@@ -261,4 +261,40 @@ test('los puntajes de una combinación se explican en español', () => {
   assert.equal(scoresText({ days: 1, gaps: 90, campus_changes: 0 }), '1 día con clase · 90 min de huecos entre clases · sin cambios de sede');
   assert.equal(scoresText(undefined), '');
   assert.equal(scoresText({}), '');
+});
+
+test('días libres, horas por día y créditos mínimos pasan a minutos y a la solicitud', () => {
+  const none = extraFiltersFrom({ freeDays: [], maxDailyHoursText: ' ', minCreditsText: '' });
+  assert.deepEqual(none, { freeDays: [], maxDailyMinutes: 0, minCredits: 0, error: null });
+  const all = extraFiltersFrom({ freeDays: ['saturday', 'friday', 'friday'], maxDailyHoursText: '4,5', minCreditsText: ' 12 ' });
+  assert.deepEqual(all, { freeDays: ['friday', 'saturday'], maxDailyMinutes: 270, minCredits: 12, error: null });
+  assert.equal(extraFiltersFrom({ maxDailyHoursText: '6' }).maxDailyMinutes, 360);
+  assert.equal(extraFiltersFrom({ maxDailyHoursText: '0.5' }).maxDailyMinutes, 30);
+  const body = buildCombinationsRequest({ withToken: true, freeDays: all.freeDays, maxDailyMinutes: 270, minCredits: 12 });
+  assert.deepEqual(body, { free_days: ['friday', 'saturday'], max_daily_minutes: 270, min_credits: 12 });
+  const alt = buildAlternativesRequest({ withToken: true, selection: { A: 'A-01' }, maxDailyMinutes: 60 });
+  assert.equal(alt.max_daily_minutes, 60);
+  assert.equal('free_days' in alt, false);
+  assert.equal('min_credits' in alt, false);
+  // Sin usar los filtros nuevos, la solicitud es la de siempre.
+  assert.deepEqual(buildCombinationsRequest({ withToken: true, freeDays: [], maxDailyMinutes: 0, minCredits: 0 }), {});
+});
+
+test('los valores inválidos de los filtros nuevos dan un error para el estudiante', () => {
+  for (const text of ['0', '-2', '25', 'abc', '1e2', '4,5,6']) {
+    assert.match(extraFiltersFrom({ maxDailyHoursText: text }).error, /horas de clase por día/, text);
+  }
+  for (const text of ['0', '-1', '501', '3,5', 'doce']) {
+    assert.match(extraFiltersFrom({ minCreditsText: text }).error, /créditos mínimos/, text);
+  }
+  assert.match(extraFiltersFrom({ freeDays: ['sunday-x'] }).error, /Día libre/);
+});
+
+test('los filtros nuevos cuentan como filtros y el motivo de respuesta vacía se explica', () => {
+  assert.equal(hasFilters({ freeDays: ['monday'] }), true);
+  assert.equal(hasFilters({ maxDailyMinutes: 60 }), true);
+  assert.equal(hasFilters({ minCredits: 3 }), true);
+  assert.equal(hasFilters({ freeDays: [], maxDailyMinutes: 0, minCredits: 0 }), false);
+  assert.match(emptyReasonText('min_credits_not_met', 7, 12), /suman 7 créditos y pediste al menos 12/);
+  assert.equal(emptyReasonText(undefined, 7, 12), null);
 });

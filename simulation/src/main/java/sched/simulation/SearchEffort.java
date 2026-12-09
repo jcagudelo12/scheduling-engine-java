@@ -53,6 +53,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>Con la variable de entorno {@code CRITERIA=days,gaps,avoid} cada solicitud lleva esos criterios de orden del
  * estudiante (ver {@link Criterion}); sin ella, ninguno.
  *
+ * <p>Con las variables {@code FREE_DAYS=saturday,friday}, {@code MAX_DAILY_MINUTES=360} y {@code MIN_CREDITS=12} cada
+ * solicitud lleva además esos filtros estrictos (se suman a los que ya traiga la solicitud); sin ellas, ninguno.
+ *
  * <p>{@code timeout_ms = 0} busca sin tiempo máximo (puede tardar muchísimo: úselo solo con una muestra). Se
  * repite todo {@code pasadas} veces y solo se escribe la última, ya con la JVM caliente. Una fila por solicitud:
  * tipo, curso(s) pedidos, grupos abiertos candidatos (ya con los filtros del estudiante, si los trae), el curso con más grupos, si lleva {@code avoid}, nodos,
@@ -79,7 +82,32 @@ public final class SearchEffort {
      */
     private static final List<Criterion> CRITERIA = criteriaFromEnvironment();
 
+    /** Días libres que se agregan a cada solicitud, de {@code FREE_DAYS} (nombres de día en inglés separados por coma). */
+    private static final Set<Weekday> FREE_DAYS = freeDaysFromEnvironment();
+    /** Tope de minutos de clase por día de {@code MAX_DAILY_MINUTES}; 0 = sin tope. */
+    private static final int MAX_DAILY_MINUTES = intFromEnvironment("MAX_DAILY_MINUTES");
+    /** Créditos mínimos de {@code MIN_CREDITS}; 0 = sin mínimo. */
+    private static final int MIN_CREDITS = intFromEnvironment("MIN_CREDITS");
+
     private SearchEffort() {
+    }
+
+    private static Set<Weekday> freeDaysFromEnvironment() {
+        Set<Weekday> days = new HashSet<>();
+        String raw = System.getenv("FREE_DAYS");
+        if (raw != null) {
+            for (String name : raw.split(",")) {
+                if (!name.isBlank()) {
+                    days.add(Weekday.valueOf(name.strip().toUpperCase(Locale.ROOT)));
+                }
+            }
+        }
+        return days;
+    }
+
+    private static int intFromEnvironment(String name) {
+        String raw = System.getenv(name);
+        return raw == null || raw.isBlank() ? 0 : Integer.parseInt(raw.strip());
     }
 
     private static List<Criterion> criteriaFromEnvironment() {
@@ -223,7 +251,7 @@ public final class SearchEffort {
                     w.get("start_minute").asInt(), w.get("end_minute").asInt()).orElseThrow());
         }
         return new StudentContext(new StudentId(body.get("student_id").asString()), courses, new Preferences(avoid),
-                new StudentFilters(shifts, campuses, allowed), CRITERIA);
+                new StudentFilters(shifts, campuses, allowed, FREE_DAYS, MAX_DAILY_MINUTES, MIN_CREDITS), CRITERIA);
     }
 
     private static void row(PrintWriter out, String kind, int idx, StudentContext student, CatalogReplica replica,
@@ -257,6 +285,9 @@ public final class SearchEffort {
         sb.append("seq=").append(c.catalogSeq()).append(" stale=").append(c.stale())
                 .append(" credits=").append(c.totalCredits()).append('/').append(c.maxCredits())
                 .append(" complete=").append(c.complete()).append(" without=").append(c.coursesWithoutOptions());
+        if (c.emptyReason() != null) {
+            sb.append(" empty=").append(c.emptyReason());
+        }
         for (ScoredSchedule s : c.schedules()) {
             sb.append(" | ").append(ids(s.schedule())).append(" p=").append(s.penalty());
             if (!s.scores().isEmpty()) {
@@ -273,6 +304,9 @@ public final class SearchEffort {
                 .append(" credits=").append(a.totalCredits()).append('/').append(a.maxCredits())
                 .append(" valid=").append(a.selectionValid()).append(" conflicts=").append(a.conflicts())
                 .append(" complete=").append(a.complete()).append(" without=").append(a.coursesWithoutOptions());
+        if (a.emptyReason() != null) {
+            sb.append(" empty=").append(a.emptyReason());
+        }
         for (Alternatives.Alternative alt : a.alternatives()) {
             sb.append(" | ").append(ids(alt.schedule())).append(" d=").append(alt.distance())
                     .append(" p=").append(alt.penalty()).append(" ").append(alt.changes());

@@ -26,6 +26,8 @@ import sched.domain.SectionId;
  * @param coursesWithoutOptions cursos pedidos sin ningún grupo candidato (sin cupo, sin grupos o
  *     descartados por los filtros del estudiante); vacía si todos tienen al menos uno. El grupo ya
  *     inscrito de un curso cuenta como candidato aunque no pase los filtros
+ * @param emptyReason por qué no hay alternativas aunque los cursos tienen grupos (por ejemplo, no se alcanza el
+ *     mínimo de créditos pedido); {@code null} en los demás casos
  */
 public record Alternatives(
         long catalogSeq,
@@ -36,7 +38,23 @@ public record Alternatives(
         Conflicts conflicts,
         List<Alternative> alternatives,
         boolean complete,
-        List<CourseId> coursesWithoutOptions) {
+        List<CourseId> coursesWithoutOptions,
+        EmptyReason emptyReason) {
+
+    /** Sin motivo de respuesta vacía. */
+    public Alternatives(
+            long catalogSeq,
+            boolean stale,
+            int totalCredits,
+            int maxCredits,
+            boolean selectionValid,
+            Conflicts conflicts,
+            List<Alternative> alternatives,
+            boolean complete,
+            List<CourseId> coursesWithoutOptions) {
+        this(catalogSeq, stale, totalCredits, maxCredits, selectionValid, conflicts, alternatives, complete,
+                coursesWithoutOptions, null);
+    }
 
     /** Por qué cambia el grupo de un curso respecto de la selección original. */
     public enum Reason {

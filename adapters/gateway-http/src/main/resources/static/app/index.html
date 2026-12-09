@@ -81,6 +81,28 @@
         <input id="sedes" type="text" placeholder="Sede Norte, Sede Centro" autocomplete="off" spellcheck="false" aria-describedby="ayuda-sedes">
         <p id="ayuda-sedes" class="muted">Separadas por coma, tal como las nombra la institución. Se puede combinar con cualquiera de las opciones de arriba. Los grupos sin sede informada quedan fuera.</p>
       </div>
+      <fieldset class="filters">
+        <legend>Días sin clase (opcional)</legend>
+        <p class="muted" id="ayuda-dias-libres">Marca los días en que no quieres ninguna clase: se descartan los grupos que tengan alguna clase esos días.</p>
+        <span id="dias-libres" aria-describedby="ayuda-dias-libres">
+          <label class="check"><input type="checkbox" name="dia-libre" value="monday"> Lunes</label>
+          <label class="check"><input type="checkbox" name="dia-libre" value="tuesday"> Martes</label>
+          <label class="check"><input type="checkbox" name="dia-libre" value="wednesday"> Miércoles</label>
+          <label class="check"><input type="checkbox" name="dia-libre" value="thursday"> Jueves</label>
+          <label class="check"><input type="checkbox" name="dia-libre" value="friday"> Viernes</label>
+          <label class="check"><input type="checkbox" name="dia-libre" value="saturday"> Sábado</label>
+        </span>
+      </fieldset>
+      <div class="field">
+        <label for="horas-por-dia">Máximo de horas de clase por día (opcional)</label>
+        <input id="horas-por-dia" type="text" inputmode="decimal" placeholder="6" autocomplete="off" aria-describedby="ayuda-horas-por-dia">
+        <p id="ayuda-horas-por-dia" class="muted">Un número, entero o decimal (por ejemplo 6 o 4,5). Ningún día de la combinación sumará más horas de clase que esto, contando todas las asignaturas.</p>
+      </div>
+      <div class="field">
+        <label for="creditos-minimos">Mínimo de créditos (opcional)</label>
+        <input id="creditos-minimos" type="text" inputmode="numeric" placeholder="12" autocomplete="off" aria-describedby="ayuda-creditos-minimos">
+        <p id="ayuda-creditos-minimos" class="muted">Todas las combinaciones incluyen todas las asignaturas que pediste; si sus créditos suman menos que este mínimo, no se muestra ninguna y se te avisa.</p>
+      </div>
     </section>
 
     <section aria-labelledby="t-evitar">

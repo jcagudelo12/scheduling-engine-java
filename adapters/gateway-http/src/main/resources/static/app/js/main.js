@@ -3,7 +3,7 @@
 import {
   DAYS, START_HOUR, END_HOUR, TIMEOUT_MESSAGE, CRITERIA, MAX_CRITERIA, criteriaFrom, scoresText,
   FILTER_MODES, buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToWindows,
-  conflictsText, courseColors, creditsText, decodeTokenPayload, errorMessage, filtersFrom, hasFilters,
+  conflictsText, courseColors, creditsText, decodeTokenPayload, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters,
   minutesToHHMM, newRequestId, noOptionsText, parseCourses, reasonText, sectionExtraText, selectionFrom,
   slotsText, timeoutFromQuery, tooManyWindows,
 } from './logic.js';
@@ -249,7 +249,13 @@ function readFilters() {
     allowedCells: state.allowedCells,
   });
   if (filters.error) return fail(filters.error);
-  return filters;
+  const extra = extraFiltersFrom({
+    freeDays: [...document.querySelectorAll('input[name="dia-libre"]:checked')].map((box) => box.value),
+    maxDailyHoursText: $('horas-por-dia').value,
+    minCreditsText: $('creditos-minimos').value,
+  });
+  if (extra.error) return fail(extra.error);
+  return { ...filters, freeDays: extra.freeDays, maxDailyMinutes: extra.maxDailyMinutes, minCredits: extra.minCredits };
 }
 
 // Criterios de orden: hasta MAX_CRITERIA selectores "1.º, 2.º, ..."; cada criterio se puede elegir una vez.
@@ -388,7 +394,8 @@ async function seeCombinations() {
   const box = el('div', {});
   box.append(summary(data));
   if (data.schedules.length === 0) {
-    const missing = noOptionsText(data.courses_without_options, hasFilters(filters));
+    const missing = emptyReasonText(data.empty_reason, data.total_credits, filters.minCredits)
+      ?? noOptionsText(data.courses_without_options, hasFilters(filters));
     box.append(el('p', { cls: 'notice notice-warn', text: missing ?? (hasFilters(filters)
       ? 'Con los filtros elegidos no hay ninguna combinación completa sin cruces con cupo para esas asignaturas.'
       : 'No hay ninguna combinación completa sin cruces con cupo para esas asignaturas.') }));
@@ -506,7 +513,8 @@ async function requestAlternatives() {
     box.append(el('p', { cls: 'notice notice-warn', text: `El motor todavía ve cupo en ${unseen.join(', ')}: la alerta no coincide con su réplica del catálogo.` }));
   }
   if (data.alternatives.length === 0) {
-    const missing = noOptionsText(data.courses_without_options, hasFilters(filters));
+    const missing = emptyReasonText(data.empty_reason, data.total_credits, filters.minCredits)
+      ?? noOptionsText(data.courses_without_options, hasFilters(filters));
     box.append(el('p', { cls: 'notice notice-warn', text: missing ?? (hasFilters(filters)
       ? 'Con los filtros elegidos no hay ninguna combinación completa con cupo y sin cruces para estas asignaturas.'
       : 'No hay ninguna combinación completa con cupo y sin cruces para estas asignaturas.') }));

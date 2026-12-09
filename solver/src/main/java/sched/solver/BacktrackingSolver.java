@@ -6,6 +6,7 @@ import java.util.List;
 import sched.domain.CourseId;
 import sched.domain.Schedule;
 import sched.domain.Section;
+import sched.domain.WeekSpans;
 
 /**
  * Enumeración exhaustiva con poda por cruce de horario.
@@ -17,6 +18,8 @@ import sched.domain.Section;
  *
  * <p>Con criterios del estudiante ({@link Problem#ranking()}) enumera todo, puntúa cada combinación con
  * {@link Metrics} y ordena por el vector lexicográfico y luego por ids de grupo: es el oráculo de {@link RankedSearch}.
+ *
+ * <p>Con {@link Problem#maxDayMinutes()} descarta las combinaciones en que algún día suma más minutos de clase que el tope.
  *
  * <p>Si {@link Problem#timeLimit()} vence, corta y devuelve lo enumerado hasta ese momento con
  * {@code complete = false}; con costo, entonces, no es un top-K garantizado.
@@ -46,7 +49,7 @@ public final class BacktrackingSolver implements Solver {
         int limit = problem.hasCost() ? Integer.MAX_VALUE : problem.maxResults();
         List<Schedule> found = new ArrayList<>();
         Budget budget = Budget.of(problem);
-        search(options, 0, new ArrayList<>(options.size()), found, limit, budget);
+        search(options, 0, new ArrayList<>(options.size()), found, limit, budget, problem.maxDayMinutes());
 
         List<Scored> scored = new ArrayList<>(found.size());
         for (Schedule schedule : found) {
@@ -72,7 +75,7 @@ public final class BacktrackingSolver implements Solver {
         Ranking ranking = problem.ranking();
         List<Schedule> found = new ArrayList<>();
         Budget budget = Budget.of(problem);
-        search(options, 0, new ArrayList<>(options.size()), found, Integer.MAX_VALUE, budget);
+        search(options, 0, new ArrayList<>(options.size()), found, Integer.MAX_VALUE, budget, problem.maxDayMinutes());
 
         record Ranked(Scored scored, List<Long> scores, long[] vector) {
         }
@@ -121,7 +124,8 @@ public final class BacktrackingSolver implements Solver {
             List<Section> current,
             List<Schedule> results,
             int maxResults,
-            Budget budget) {
+            Budget budget,
+            int dayLimit) {
         if (results.size() >= maxResults || budget.expired()) {
             return;
         }
@@ -134,9 +138,30 @@ public final class BacktrackingSolver implements Solver {
                 continue;
             }
             current.add(section);
-            search(options, depth + 1, current, results, maxResults, budget);
+            if (dayLimit > 0 && exceedsDayLimit(current, dayLimit)) {
+                current.removeLast();
+                continue;
+            }
+            search(options, depth + 1, current, results, maxResults, budget, dayLimit);
             current.removeLast();
         }
+    }
+
+    /** Definición directa del tope diario: suma los minutos de clase de cada día de las secciones elegidas. */
+    private static boolean exceedsDayLimit(List<Section> chosen, int limit) {
+        int[] perDay = new int[7];
+        for (Section section : chosen) {
+            WeekSpans spans = section.weekSpans();
+            for (int i = 0; i < spans.count(); i++) {
+                perDay[WeekSpans.dayOf(spans.start(i))] += spans.end(i) - spans.start(i);
+            }
+        }
+        for (int minutes : perDay) {
+            if (minutes > limit) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean clashesWithAny(List<Section> chosen, Section section) {

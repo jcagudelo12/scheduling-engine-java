@@ -25,6 +25,11 @@ import sched.domain.Section;
  *
  * <p>{@code ranking} es opcional ({@code null} = sin criterios del estudiante): con él, las combinaciones se
  * ordenan por los criterios en orden lexicográfico y {@code cost} se ignora (ver {@link Ranking}).
+ *
+ * <p>{@code maxDayMinutes} es el tope de minutos de clase de la combinación en un mismo día ({@code 0} = sin tope,
+ * lo normal). Es una restricción entre cursos: el solver la comprueba de forma incremental y, con ella, descarta
+ * los grupos que ya no caben. Un día es {@code inicio / 1440} (lunes = 0) y cada intervalo cuenta en el día en que
+ * empieza, como en los criterios. No puede ser negativo.
  */
 public record Problem(
         List<CourseId> courses,
@@ -33,9 +38,13 @@ public record Problem(
         SectionCost cost,
         Duration timeLimit,
         boolean idOrdered,
-        Ranking ranking) {
+        Ranking ranking,
+        int maxDayMinutes) {
 
     public Problem {
+        if (maxDayMinutes < 0) {
+            throw new IllegalArgumentException("El tope diario no puede ser negativo: " + maxDayMinutes);
+        }
         // Un curso repetido no puede aportar dos grupos: se conserva la primera aparición.
         courses = List.copyOf(new LinkedHashSet<>(courses));
         candidates = List.copyOf(candidates);
@@ -43,6 +52,18 @@ public record Problem(
         if (timeLimit != null && timeLimit.isNegative()) {
             throw new IllegalArgumentException("El tiempo máximo no puede ser negativo: " + timeLimit);
         }
+    }
+
+    /** Problema sin tope diario de minutos de clase. */
+    public Problem(
+            List<CourseId> courses,
+            List<Section> candidates,
+            int maxResults,
+            SectionCost cost,
+            Duration timeLimit,
+            boolean idOrdered,
+            Ranking ranking) {
+        this(courses, candidates, maxResults, cost, timeLimit, idOrdered, ranking, 0);
     }
 
     /** Problema sin criterios del estudiante: se ordena por {@code cost}. */

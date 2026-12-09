@@ -41,6 +41,11 @@ import sched.domain.WeekSpans;
  * <p>Con criterios ordenados del estudiante ({@link Problem#ranking()}) la búsqueda es otra,
  * {@link RankedSearch}: vector de costos comparado en orden lexicográfico y desempate exacto por ids.
  *
+ * <p>Tope de minutos de clase por día ({@link Problem#maxDayMinutes()}): con él, {@link DailyLimit} suma por día lo
+ * elegido, rechaza el grupo que pasa del tope y quita de los dominios de los cursos que faltan los grupos que ya no
+ * caben (también falla si lo mínimo que aportarán ya pasa del tope). Los grupos que él solos lo pasan se descartan al
+ * armar. Sin tope no se crea nada y la búsqueda es la de siempre.
+ *
  * <p>Tiempo máximo: si {@link Problem#timeLimit()} vence, la búsqueda se corta y se devuelve lo
  * encontrado con {@code complete = false}. Con costo, entonces, son las mejores combinaciones
  * halladas hasta ese momento y no un top-K garantizado. El reloj se lee cada
@@ -76,9 +81,11 @@ public final class ForwardCheckingSolver implements Solver {
         int[] courseOf = new int[sections.length];
         boolean[] covered = new boolean[n];
         int m = 0;
+        int dailyLimit = problem.maxDayMinutes();
         for (Section s : candidates) {
             Integer c = courseIndex.get(s.course());
-            if (c != null) {
+            // Con tope diario, un grupo que él solo ya lo pasa en algún día no cabe en ninguna combinación.
+            if (c != null && (dailyLimit == 0 || s.weekSpans().maxDayMinutes() <= dailyLimit)) {
                 sections[m] = s;
                 courseOf[m++] = c;
                 covered[c] = true;
@@ -131,6 +138,8 @@ public final class ForwardCheckingSolver implements Solver {
         private final boolean[] assigned;
         private final Stats stats;
         private final Budget budget;
+        /** Tope de minutos de clase por día; null si no hay. */
+        private final DailyLimit daily;
         private final Comparator<Entry> output;
         /** Con costo: las mejores hasta ahora (la peor arriba). */
         private final PriorityQueue<Entry> top;
@@ -193,6 +202,7 @@ public final class ForwardCheckingSolver implements Solver {
             }
             chosen = new int[n];
             assigned = new boolean[n];
+            daily = problem.maxDayMinutes() > 0 ? new DailyLimit(problem.maxDayMinutes(), sections, n) : null;
 
             output = Comparator.comparingLong((Entry e) -> e.cost).thenComparing(this::compareIds);
             top = costed ? new PriorityQueue<>(output.reversed()) : null;
@@ -354,6 +364,9 @@ public final class ForwardCheckingSolver implements Solver {
                 if (full() && (!costed || next + othersMin >= top.peek().cost)) {
                     break;
                 }
+                if (daily != null && !daily.fits(level, g)) {
+                    continue;
+                }
                 if (!filter(level, v, g)) {
                     continue;
                 }
@@ -396,6 +409,9 @@ public final class ForwardCheckingSolver implements Solver {
             if (conf == null) {
                 conf = conflicts[g] = conflictsOf(g);
             }
+            if (daily != null) {
+                daily.begin();
+            }
             for (int c = 0; c < n; c++) {
                 if (assigned[c] || c == v) {
                     continue;
@@ -411,8 +427,11 @@ public final class ForwardCheckingSolver implements Solver {
                 if (any == 0) {
                     return false;
                 }
+                if (daily != null && !daily.restrict(level, to)) {
+                    return false;
+                }
             }
-            return true;
+            return daily == null || daily.feasible(level);
         }
 
         private void record(long cost) {

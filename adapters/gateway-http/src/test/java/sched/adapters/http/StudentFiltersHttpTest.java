@@ -182,6 +182,72 @@ class StudentFiltersHttpTest {
         assertEquals("MAT", none.get("courses_without_options").get(0).asString());
     }
 
+    @Test
+    void freeDaysDropTheGroupsOfThoseDays() throws Exception {
+        JsonNode body = ok("/combinations", "\"free_days\":[\"Friday\"]");
+        assertEquals(2, body.get("schedules").size());
+        assertEquals(List.of("MAT-AM"), sectionIds(body.get("schedules")));
+        assertFalse(body.has("empty_reason"));
+        JsonNode all = ok("/combinations", "\"free_days\":[\"monday\",\"friday\"]");
+        assertEquals(0, all.get("schedules").size());
+        assertEquals("MAT", all.get("courses_without_options").get(0).asString());
+        assertEquals(3, ok("/combinations", "\"free_days\":[]").get("schedules").size());
+    }
+
+    @Test
+    void maxDailyMinutesDiscardsGroupsThatAloneExceedIt() throws Exception {
+        assertEquals(3, ok("/combinations", "\"max_daily_minutes\":120").get("schedules").size());
+        JsonNode body = ok("/combinations", "\"max_daily_minutes\":119");
+        assertEquals(0, body.get("schedules").size());
+        assertEquals("MAT", body.get("courses_without_options").get(0).asString());
+        assertEquals(0, ok("/alternatives", "\"max_daily_minutes\":119").get("alternatives").size());
+    }
+
+    @Test
+    void minCreditsAboveTheTotalGivesAnEmptyAnswerWithEmptyReason() throws Exception {
+        for (String path : new String[] {"/combinations", "/alternatives"}) {
+            JsonNode body = ok(path, "\"min_credits\":4");
+            assertEquals(0, body.get(path.equals("/combinations") ? "schedules" : "alternatives").size());
+            assertEquals("min_credits_not_met", body.get("empty_reason").asString());
+            assertEquals(0, body.get("courses_without_options").size());
+            assertEquals(3, body.get("total_credits").asInt());
+            assertFalse(ok(path, "\"min_credits\":3").has("empty_reason"));
+        }
+    }
+
+    @Test
+    void withoutTheNewFiltersTheResponseHasNoNewFields() throws Exception {
+        JsonNode body = ok("/combinations", "");
+        assertFalse(body.has("empty_reason"));
+        assertFalse(ok("/alternatives", "").has("empty_reason"));
+    }
+
+    @Test
+    void invalidNewFiltersAnswer400() throws Exception {
+        assertTrue(message400("/combinations", "\"free_days\":[\"lunes\"]").contains("free_days[0]: día inválido"));
+        assertTrue(message400("/alternatives", "\"free_days\":[\"monday\",\"MONDAY\"]").contains("repetido"));
+        assertTrue(message400("/combinations", "\"free_days\":[null]").contains("free_days[0]"));
+        assertTrue(message400("/combinations", "\"free_days\":[\"monday\",\"tuesday\",\"wednesday\",\"thursday\","
+                + "\"friday\",\"saturday\",\"sunday\",\"sunday\"]").contains("free_days: 8"));
+        for (String path : new String[] {"/combinations", "/alternatives"}) {
+            for (String value : new String[] {"0", "-5", "1441", "90.5"}) {
+                assertTrue(message400(path, "\"max_daily_minutes\":" + value).contains("max_daily_minutes"), value);
+            }
+            for (String value : new String[] {"0", "-1", "501", "3.5"}) {
+                assertTrue(message400(path, "\"min_credits\":" + value).contains("min_credits"), value);
+            }
+        }
+    }
+
+    @Test
+    void newFiltersCombineWithTheExistingOnesAndCriteria() throws Exception {
+        JsonNode body = ok("/combinations", "\"free_days\":[\"friday\"],\"campuses\":[\"Centro\"],"
+                + "\"max_daily_minutes\":120,\"min_credits\":3,\"criteria\":[\"days\"]");
+        assertEquals(List.of("MAT-PM"), sectionIds(body.get("schedules")));
+        assertEquals(1, body.get("schedules").size());
+        assertTrue(body.get("schedules").get(0).has("scores"));
+    }
+
     private static void assertFalse(boolean value) {
         org.junit.jupiter.api.Assertions.assertFalse(value);
     }

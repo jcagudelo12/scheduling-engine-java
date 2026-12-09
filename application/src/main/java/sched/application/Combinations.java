@@ -16,6 +16,8 @@ import sched.domain.CourseId;
  * @param coursesWithoutOptions cursos pedidos que quedaron sin ningún grupo candidato (sin cupo, sin
  *     grupos en el catálogo o descartados por los filtros del estudiante); vacía si todos tienen
  *     al menos uno. Mientras no esté vacía no puede haber combinaciones
+ * @param emptyReason por qué no hay combinaciones aunque los cursos tienen grupos (por ejemplo, no se alcanza el
+ *     mínimo de créditos pedido); {@code null} en los demás casos
  */
 public record Combinations(
         long catalogSeq,
@@ -24,5 +26,18 @@ public record Combinations(
         int maxCredits,
         List<ScoredSchedule> schedules,
         boolean complete,
-        List<CourseId> coursesWithoutOptions) {
+        List<CourseId> coursesWithoutOptions,
+        EmptyReason emptyReason) {
+
+    /** Sin motivo de respuesta vacía. */
+    public Combinations(
+            long catalogSeq,
+            boolean stale,
+            int totalCredits,
+            int maxCredits,
+            List<ScoredSchedule> schedules,
+            boolean complete,
+            List<CourseId> coursesWithoutOptions) {
+        this(catalogSeq, stale, totalCredits, maxCredits, schedules, complete, coursesWithoutOptions, null);
+    }
 }

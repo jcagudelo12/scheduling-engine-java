@@ -178,3 +178,10 @@ cortadas a 150 ms (`complete=false`).
   alternativas siguen exigiendo todos los cursos y ordenando por distancia, criterios e ids.
 - Un orden por defecto cuando el estudiante no elige (hoy es solo la penalización de `avoid`, para no cambiar a los clientes
   existentes).
+
+## Nota (2026-12-08): filtros de días libres, máximo por día y mínimo de créditos
+
+Los tres filtros que esta tabla dejaba pendientes ya están: ver la
+[nota del ADR 0013](0013-filtros-estrictos-del-estudiante.md#nota-2026-12-08-días-libres-máximo-de-minutos-por-día-y-mínimo-de-créditos).
+El máximo por día es la única restricción entre cursos nueva y la comprueba el solver (con *forward checking*)
+en las dos búsquedas.

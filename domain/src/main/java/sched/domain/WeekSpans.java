@@ -113,6 +113,32 @@ public final class WeekSpans {
         return spans[2 * i + 1];
     }
 
+    /** Día (0 = lunes ... 6 = domingo) de un minuto absoluto de la semana; lo que pasa del domingo cuenta como domingo. */
+    public static int dayOf(int minute) {
+        return Math.min(Math.max(minute, 0) / MINUTES_PER_DAY, 6);
+    }
+
+    /**
+     * Mayor cantidad de minutos de clase que este grupo tiene en un mismo día (cada intervalo cuenta en el día en
+     * que empieza, igual que los criterios del solver). Sin memoria: los intervalos van ordenados, así que los de un
+     * día son contiguos.
+     */
+    public int maxDayMinutes() {
+        int best = 0;
+        int sum = 0;
+        int day = -1;
+        for (int i = 0; i < spans.length; i += 2) {
+            int d = dayOf(spans[i]);
+            if (d != day) {
+                day = d;
+                sum = 0;
+            }
+            sum += spans[i + 1] - spans[i];
+            best = Math.max(best, sum);
+        }
+        return best;
+    }
+
     /** Número de intervalos disjuntos. */
     public int count() {
         return spans.length / 2;

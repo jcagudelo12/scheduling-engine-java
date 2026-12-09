@@ -42,7 +42,8 @@ public class AlternativesController {
      * equivale a sin elecciones) y puede no cubrir todos los cursos pedidos. {@code enrolled}
      * (opcional): grupos de la selección que el estudiante ya tiene inscritos; cuentan como con
      * cupo aunque la réplica marque 0 y quedan exentos de los filtros. {@code shifts},
-     * {@code campuses} y {@code allowed}: filtros estrictos, igual que en {@code /combinations}.
+     * {@code campuses} y {@code allowed}: filtros estrictos, igual que en {@code /combinations}; también
+     * {@code free_days}, {@code max_daily_minutes} y {@code min_credits}.
      */
     public record AlternativesRequestDto(
             String studentId,
@@ -53,7 +54,25 @@ public class AlternativesController {
             List<String> shifts,
             List<String> campuses,
             List<SlotDto> allowed,
-            List<String> criteria) {
+            List<String> criteria,
+            List<String> freeDays,
+            Number maxDailyMinutes,
+            Number minCredits) {
+
+        /** Sin días libres, tope diario ni mínimo de créditos. */
+        public AlternativesRequestDto(
+                String studentId,
+                List<String> eligibleCourses,
+                List<SlotDto> avoid,
+                Map<String, String> selection,
+                List<String> enrolled,
+                List<String> shifts,
+                List<String> campuses,
+                List<SlotDto> allowed,
+                List<String> criteria) {
+            this(studentId, eligibleCourses, avoid, selection, enrolled, shifts, campuses, allowed, criteria,
+                    null, null, null);
+        }
 
         /** Sin criterios de orden. */
         public AlternativesRequestDto(
@@ -88,7 +107,23 @@ public class AlternativesController {
             ConflictsDto conflicts,
             List<AlternativeDto> alternatives,
             boolean complete,
-            List<String> coursesWithoutOptions) {
+            List<String> coursesWithoutOptions,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String emptyReason) {
+
+        /** Sin motivo de respuesta vacía. */
+        public AlternativesResponse(
+                long catalogSeq,
+                boolean stale,
+                int totalCredits,
+                int maxCredits,
+                boolean selectionValid,
+                ConflictsDto conflicts,
+                List<AlternativeDto> alternatives,
+                boolean complete,
+                List<String> coursesWithoutOptions) {
+            this(catalogSeq, stale, totalCredits, maxCredits, selectionValid, conflicts, alternatives, complete,
+                    coursesWithoutOptions, null);
+        }
     }
 
     public record ChoiceDto(String course, String section) {
@@ -149,7 +184,8 @@ public class AlternativesController {
                 RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits)
                         .stream().map(CourseId::new).toList(),
                 new Preferences(CombinationsController.parseAvoid(request.avoid(), limits)),
-                CombinationsController.parseFilters(request.shifts(), request.campuses(), request.allowed(), limits),
+                CombinationsController.parseFilters(request.shifts(), request.campuses(), request.allowed(),
+                        request.freeDays(), request.maxDailyMinutes(), request.minCredits(), limits),
                 CombinationsController.parseCriteria(request.criteria()));
         Alternatives result = suggest.execute(student, parseSelection(request.selection()),
                 parseEnrolled(request.enrolled()));
@@ -166,7 +202,8 @@ public class AlternativesController {
                                 .toList()),
                 result.alternatives().stream().map(AlternativesController::toDto).toList(),
                 result.complete(),
-                result.coursesWithoutOptions().stream().map(CourseId::value).toList());
+                result.coursesWithoutOptions().stream().map(CourseId::value).toList(),
+                CombinationsController.emptyReasonDto(result.emptyReason()));
     }
 
     @ExceptionHandler(InvalidRequestException.class)

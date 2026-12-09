@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import sched.application.AppException;
 import sched.application.Combinations;
+import sched.application.EmptyReason;
 import sched.application.GenerateCombinations;
 import sched.application.ScoredSchedule;
 import sched.domain.CourseId;
@@ -50,6 +51,11 @@ public class CombinationsController {
      * {@code allowed} no se pueden pedir a la vez. {@code criteria} (opcional) ordena las combinaciones por
      * lo que el estudiante prioriza: nombres de {@link Criterion#wireName()} sin repetir, del más al menos
      * importante; ausente o vacío = solo la penalización de {@code avoid}, como siempre.
+     *
+     * <p>Otros tres filtros estrictos, también opcionales: {@code freeDays} (días sin clase, con los mismos nombres de
+     * día que las franjas: {@code monday} ... {@code sunday}), {@code maxDailyMinutes} (tope de minutos de clase en un
+     * mismo día, de 1 a 1440) y {@code minCredits} (créditos mínimos que deben sumar los cursos pedidos). Los dos
+     * números son enteros: un decimal es un 400.
      */
     public record StudentContextDto(
             String studentId,
@@ -58,7 +64,22 @@ public class CombinationsController {
             List<String> shifts,
             List<String> campuses,
             List<SlotDto> allowed,
-            List<String> criteria) {
+            List<String> criteria,
+            List<String> freeDays,
+            Number maxDailyMinutes,
+            Number minCredits) {
+
+        /** Sin días libres, tope diario ni mínimo de créditos. */
+        public StudentContextDto(
+                String studentId,
+                List<String> eligibleCourses,
+                List<SlotDto> avoid,
+                List<String> shifts,
+                List<String> campuses,
+                List<SlotDto> allowed,
+                List<String> criteria) {
+            this(studentId, eligibleCourses, avoid, shifts, campuses, allowed, criteria, null, null, null);
+        }
 
         /** Sin criterios de orden. */
         public StudentContextDto(
@@ -81,6 +102,8 @@ public class CombinationsController {
      * {@code maxCredits} es 0 cuando el periodo no tiene tope de créditos. {@code complete} es
      * {@code false} si la búsqueda se cortó por el tiempo máximo. {@code coursesWithoutOptions}:
      * cursos pedidos que se quedaron sin ningún grupo (por cupo o por los filtros); vacía si no hay.
+     * {@code emptyReason} solo aparece cuando la respuesta está vacía por algo que no son los grupos
+     * ({@code "min_credits_not_met"}: los cursos pedidos no suman el mínimo de créditos); sin él, el JSON es el de siempre.
      */
     public record CombinationsResponse(
             long catalogSeq,
@@ -89,7 +112,20 @@ public class CombinationsController {
             int maxCredits,
             List<ScheduleDto> schedules,
             boolean complete,
-            List<String> coursesWithoutOptions) {
+            List<String> coursesWithoutOptions,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String emptyReason) {
+
+        /** Sin motivo de respuesta vacía. */
+        public CombinationsResponse(
+                long catalogSeq,
+                boolean stale,
+                int totalCredits,
+                int maxCredits,
+                List<ScheduleDto> schedules,
+                boolean complete,
+                List<String> coursesWithoutOptions) {
+            this(catalogSeq, stale, totalCredits, maxCredits, schedules, complete, coursesWithoutOptions, null);
+        }
     }
 
     /** Cuerpo del 422 cuando los cursos pedidos superan el tope de créditos. */
@@ -165,7 +201,8 @@ public class CombinationsController {
                 RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits)
                         .stream().map(CourseId::new).toList(),
                 new Preferences(parseAvoid(request.avoid(), limits)),
-                parseFilters(request.shifts(), request.campuses(), request.allowed(), limits),
+                parseFilters(request.shifts(), request.campuses(), request.allowed(), request.freeDays(),
+                        request.maxDailyMinutes(), request.minCredits(), limits),
                 parseCriteria(request.criteria()));
         Combinations result = generate.execute(student);
         return new CombinationsResponse(
@@ -175,7 +212,13 @@ public class CombinationsController {
                 result.maxCredits(),
                 result.schedules().stream().map(CombinationsController::toDto).toList(),
                 result.complete(),
-                result.coursesWithoutOptions().stream().map(CourseId::value).toList());
+                result.coursesWithoutOptions().stream().map(CourseId::value).toList(),
+                emptyReasonDto(result.emptyReason()));
+    }
+
+    /** Nombre en la API del motivo de respuesta vacía; {@code null} si no hay (el campo se omite). */
+    static String emptyReasonDto(EmptyReason reason) {
+        return reason == null ? null : reason.wireName();
     }
 
     @ExceptionHandler(InvalidRequestException.class)
@@ -200,6 +243,21 @@ public class CombinationsController {
      */
     static StudentFilters parseFilters(
             List<String> shifts, List<String> campuses, List<SlotDto> allowed, RequestLimits limits) {
+        return parseFilters(shifts, campuses, allowed, null, null, null, limits);
+    }
+
+    /**
+     * Como el anterior, más {@code free_days} (nombres de día sin repetir), {@code max_daily_minutes} (entero de 1 a
+     * 1440) y {@code min_credits} (entero de 1 a {@value #MAX_MIN_CREDITS}); ausentes = sin ese filtro.
+     */
+    static StudentFilters parseFilters(
+            List<String> shifts,
+            List<String> campuses,
+            List<SlotDto> allowed,
+            List<String> freeDays,
+            Number maxDailyMinutes,
+            Number minCredits,
+            RequestLimits limits) {
         Set<String> parsedShifts = new LinkedHashSet<>(RequestValidation.optionalTextList(
                 "shifts", shifts, limits.maxShifts(), limits.maxFilterTextLength()));
         Set<String> parsedCampuses = new LinkedHashSet<>(RequestValidation.optionalTextList(
@@ -209,7 +267,38 @@ public class CombinationsController {
             throw new InvalidRequestException("shifts y allowed no se pueden usar a la vez: "
                     + "filtre por jornada o por franjas permitidas, no por las dos");
         }
-        return new StudentFilters(parsedShifts, parsedCampuses, windows);
+        return new StudentFilters(parsedShifts, parsedCampuses, windows, parseFreeDays(freeDays),
+                RequestValidation.optionalInt("max_daily_minutes", maxDailyMinutes, 1, 24 * 60),
+                RequestValidation.optionalInt("min_credits", minCredits, 1, MAX_MIN_CREDITS));
+    }
+
+    /** Tope razonable de {@code min_credits}: ningún periodo real se acerca. */
+    static final int MAX_MIN_CREDITS = 500;
+
+    /** Días libres: nombres de día ({@code monday} ... {@code sunday}, sin distinguir mayúsculas) sin repetir. */
+    static Set<Weekday> parseFreeDays(List<String> freeDays) {
+        Set<Weekday> parsed = new LinkedHashSet<>();
+        if (freeDays == null) {
+            return parsed;
+        }
+        RequestValidation.checkSize("free_days", freeDays.size(), Weekday.values().length);
+        for (int i = 0; i < freeDays.size(); i++) {
+            String name = freeDays.get(i);
+            if (name == null || name.isBlank()) {
+                throw new InvalidRequestException("free_days[" + i + "]: falta el día");
+            }
+            Weekday day;
+            try {
+                day = Weekday.valueOf(name.strip().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new InvalidRequestException(
+                        "free_days[" + i + "]: día inválido '" + name + "' (monday ... sunday)");
+            }
+            if (!parsed.add(day)) {
+                throw new InvalidRequestException("free_days: '" + name + "' está repetido");
+            }
+        }
+        return parsed;
     }
 
     /**
