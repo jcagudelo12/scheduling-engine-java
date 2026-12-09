@@ -19,6 +19,9 @@ class Config:
     jwt_iss: str
     jwt_aud: str
     jwt_ttl: int = 600  # el motor acepta como máximo 900 s
+    db_pool_max: int = 10        # conexiones del pool de cada proceso (y solicitudes que usan la base a la vez)
+    db_pool_timeout: float = 30  # segundos que se espera una conexión antes de fallar
+    login_simultaneos: int = 0   # verificaciones de clave (bcrypt) a la vez; 0 = los núcleos que el proceso puede usar
 
     @property
     def conninfo(self) -> str:
@@ -42,4 +45,7 @@ def desde_entorno() -> Config:
         jwt_kid=env.get("UNIVERSIDAD_JWT_KID", "dev-1"),
         jwt_iss=env.get("UNIVERSIDAD_JWT_ISS", "institucion-dev"),
         jwt_aud=env.get("UNIVERSIDAD_JWT_AUD", "sched-engine"),
+        db_pool_max=int(env.get("UNIVERSIDAD_DB_POOL", "10")),
+        db_pool_timeout=float(env.get("UNIVERSIDAD_DB_POOL_TIMEOUT", "30")),
+        login_simultaneos=int(env.get("UNIVERSIDAD_LOGIN_SIMULTANEOS", "0")),
     )

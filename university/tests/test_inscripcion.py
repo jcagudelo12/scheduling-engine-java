@@ -41,6 +41,85 @@ def test_login_token_y_claves(api):
     assert api.get("/salud").json() == {"estado": "ok"}
 
 
+def test_login_no_retiene_una_conexion_mientras_verifica_la_clave(mini, monkeypatch):
+    """Antes el inicio de sesión mantenía una conexión del pool durante bcrypt (~0,25 s): 10 inicios a la vez lo agotaban."""
+    from app import main as principal
+    real = principal.bcrypt.checkpw
+    en_uso = []
+
+    with TestClient(crear_app(mini)) as api:
+        def espia(clave, hash_):
+            st = api.app.state.pool.get_stats()
+            en_uso.append(st["pool_size"] - st["pool_available"])
+            return real(clave, hash_)
+
+        monkeypatch.setattr(principal.bcrypt, "checkpw", espia)
+        assert api.post("/auth/login", json={"codigo": "E000001", "clave": "clave-demo-prueba"}).status_code == 200
+    assert en_uso == [0]
+
+
+def test_una_avalancha_de_inicios_de_sesion_no_bloquea_el_resto(mini, monkeypatch):
+    """Con bcrypt lento y más inicios de sesión que conexiones (pool de 10), la API sigue contestando lo demás y no hay más
+    verificaciones simultáneas que el límite configurado."""
+    import dataclasses
+    import time as reloj
+    from app import main as principal
+    real = principal.bcrypt.checkpw
+    candado, ahora, maximo = threading.Lock(), [0], [0]
+
+    def lento(clave, hash_):
+        with candado:
+            ahora[0] += 1
+            maximo[0] = max(maximo[0], ahora[0])
+        reloj.sleep(0.6)
+        with candado:
+            ahora[0] -= 1
+        return real(clave, hash_)
+
+    monkeypatch.setattr(principal.bcrypt, "checkpw", lento)
+    estados = []
+    with TestClient(crear_app(dataclasses.replace(mini, login_simultaneos=3))) as api:
+        hilos = [threading.Thread(target=lambda: estados.append(
+            api.post("/auth/login", json={"codigo": "E000001", "clave": "clave-demo-prueba"}).status_code)) for _ in range(14)]
+        for h in hilos:
+            h.start()
+        reloj.sleep(0.3)
+        inicio = reloj.monotonic()
+        assert api.get("/salud").status_code == 200   # necesita una conexión del pool y un hilo: no deben estar ocupados
+        assert reloj.monotonic() - inicio < 0.5
+        for h in hilos:
+            h.join()
+    assert estados == [200] * 14
+    assert maximo[0] <= 3
+
+
+def test_muchas_solicitudes_a_la_vez_no_bloquean_el_pool_de_conexiones(mini, monkeypatch):
+    """Con más solicitudes simultáneas (70) que hilos (40) y que conexiones (2), todas terminan. Antes, los hilos se quedaban
+    esperando conexión dentro de la dependencia y los que ya la tenían no conseguían un hilo: todo esperaba hasta `PoolTimeout`."""
+    import dataclasses
+    import time as reloj
+    real = reglas.asignaturas_habilitadas
+
+    def lenta(con, estudiante):
+        reloj.sleep(0.05)
+        return real(con, estudiante)
+
+    monkeypatch.setattr(reglas, "asignaturas_habilitadas", lenta)
+    with TestClient(crear_app(dataclasses.replace(mini, db_pool_max=2, db_pool_timeout=8))) as api:
+        h = entrar(api)
+        estados = []
+        hilos = [threading.Thread(target=lambda: estados.append(api.get("/estudiantes/me/asignaturas", headers=h).status_code))
+                 for _ in range(70)]
+        inicio = reloj.monotonic()
+        for t in hilos:
+            t.start()
+        for t in hilos:
+            t.join()
+        duracion = reloj.monotonic() - inicio
+    assert estados == [200] * 70
+    assert duracion < 6, f"tardó {duracion:.1f} s: las solicitudes se bloquearon entre sí"
+
+
 def test_consultas_del_estudiante(api):
     h = entrar(api)
     assert api.get("/estudiantes/me", headers=h).json()["programa"] == "prog"

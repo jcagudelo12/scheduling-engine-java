@@ -1,0 +1,364 @@
+{
+ "nivel": "8000",
+ "estudiantes_pedidos": 8000,
+ "estudiantes_con_registro": 7537,
+ "k6": {
+  "estudiantes_pedidos": 8000,
+  "tasa_pico_estudiantes_s": 108.84353741496597,
+  "iteraciones": 7537,
+  "descartadas_sin_vus": 472,
+  "vus_max": 771,
+  "http_reqs": 29983,
+  "http_req_failed_rate": 0.31364439849247905,
+  "por_paso": {
+   "combinaciones": {
+    "med": 1.8880995,
+    "p(95)": 2.99053435,
+    "p(99)": 5.221587150000022,
+    "max": 20.33472,
+    "avg": 1.980373026861887
+   },
+   "login": {
+    "avg": 0,
+    "med": 0,
+    "p(95)": 0,
+    "p(99)": 0,
+    "max": 0
+   },
+   "inscripcion": {
+    "p(99)": 1441.5859886199996,
+    "max": 2058.743942,
+    "avg": 467.38431922657674,
+    "med": 394.0155235,
+    "p(95)": 1159.5118804999993
+   },
+   "alternativas": {
+    "avg": 2.149290004642157,
+    "med": 2.039318,
+    "p(95)": 3.3624889999999996,
+    "p(99)": 5.291562380000001,
+    "max": 18.292146
+   }
+  }
+ },
+ "pico_estudiantes_s": 108.8,
+ "segundos_hasta_catalogo_consistente": 6.6,
+ "segundos_de_cola_en_la_api": 0.5,
+ "resultados": {
+  "agoto_intentos": 1649,
+  "inscrito": 4150,
+  "sin_opciones": 1738
+ },
+ "tasa_exito_pct": 55.1,
+ "exito_entre_quienes_llegaron_a_inscribir_pct": 66.2,
+ "intentos_por_estudiante": {
+  "media": 2.16,
+  "p95": 4.0,
+  "max": 4,
+  "distribucion": {
+   "1": 3166,
+   "2": 801,
+   "3": 422,
+   "4": 1880
+  }
+ },
+ "intentos_totales": 13554,
+ "duracion_jornada_s": {
+  "p50": 3.0,
+  "p95": 13.6
+ },
+ "pasos": {
+  "login": {
+   "n": 0,
+   "p50": null,
+   "p95": null,
+   "p99": null,
+   "max": null,
+   "estados": {},
+   "rps_pico_5s": 0
+  },
+  "combinaciones": {
+   "n": 8674,
+   "p50": 2.0,
+   "p95": 3.0,
+   "p99": 5.0,
+   "max": 20,
+   "estados": {
+    "200": 8674
+   },
+   "rps_pico_5s": 125.8
+  },
+  "inscripcion": {
+   "n": 13554,
+   "p50": 394.0,
+   "p95": 1159.4,
+   "p99": 1441.5,
+   "max": 2059,
+   "estados": {
+    "201": 4150,
+    "409": 9404
+   },
+   "rps_pico_5s": 232.4
+  },
+  "alternativas": {
+   "n": 7755,
+   "p50": 2.0,
+   "p95": 3.0,
+   "p99": 5.0,
+   "max": 18,
+   "estados": {
+    "200": 7755
+   },
+   "rps_pico_5s": 158.2
+  }
+ },
+ "p95_login_por_10s": {},
+ "p95_inscripcion_por_10s": {
+  "0": [
+   264,
+   107.7
+  ],
+  "10": [
+   1206,
+   118.0
+  ],
+  "20": [
+   1820,
+   231.0
+  ],
+  "30": [
+   2079,
+   584.1
+  ],
+  "40": [
+   2140,
+   973.0
+  ],
+  "50": [
+   2203,
+   1459.0
+  ],
+  "60": [
+   2069,
+   954.6
+  ],
+  "70": [
+   1109,
+   140.6
+  ],
+  "80": [
+   469,
+   115.6
+  ],
+  "90": [
+   170,
+   107.0
+  ],
+  "100": [
+   25,
+   79.4
+  ]
+ },
+ "errores_http": {
+  "5xx": 0,
+  "red_o_timeout": 0,
+  "429": 0,
+  "401": 0
+ },
+ "recursos": {
+  "api": {
+   "cpu_media": 127.7,
+   "cpu_p95": 220.8,
+   "cpu_max": 237.8,
+   "mem_max_mib": 156.0
+  },
+  "db": {
+   "cpu_media": 231.2,
+   "cpu_p95": 397.7,
+   "cpu_max": 402.2,
+   "mem_max_mib": 109.0
+  },
+  "engine-1": {
+   "cpu_media": 15.0,
+   "cpu_p95": 27.0,
+   "cpu_max": 67.5,
+   "mem_max_mib": 369.0
+  },
+  "engine-2": {
+   "cpu_media": 15.8,
+   "cpu_p95": 32.2,
+   "cpu_max": 76.0,
+   "mem_max_mib": 367.0
+  },
+  "ingest": {
+   "cpu_media": 9.4,
+   "cpu_p95": 31.6,
+   "cpu_max": 70.7,
+   "mem_max_mib": 365.0
+  },
+  "k6": {
+   "cpu_media": 42.3,
+   "cpu_p95": 90.2,
+   "cpu_max": 95.8,
+   "mem_max_mib": 493.0
+  },
+  "lb": {
+   "cpu_media": 26.9,
+   "cpu_p95": 46.7,
+   "cpu_max": 52.2,
+   "mem_max_mib": 155.0
+  },
+  "nats": {
+   "cpu_media": 5.0,
+   "cpu_p95": 19.4,
+   "cpu_max": 22.0,
+   "mem_max_mib": 17.0
+  },
+  "prometheus": {
+   "cpu_media": 0.5,
+   "cpu_p95": 1.0,
+   "cpu_max": 2.7,
+   "mem_max_mib": 34.0
+  },
+  "sdk": {
+   "cpu_media": 12.4,
+   "cpu_p95": 48.8,
+   "cpu_max": 54.6,
+   "mem_max_mib": 242.0
+  }
+ },
+ "prometheus": {
+  "sdk_retraso_p50_s": 1.6167664670658681,
+  "sdk_retraso_p95_s": 3.0805164319248783,
+  "sdk_retraso_p99_s": 4.616103286384975,
+  "sdk_retraso_medio_s": 1.651285301102772,
+  "sdk_cambios_publicados": 17772.523076923077,
+  "sdk_filas_leidas": 85747.63076923076,
+  "sdk_ciclos": 55.661538461538456,
+  "sdk_errores": 0.0,
+  "sdk_cargas_completas": 0.0,
+  "sdk_reconexiones_jdbc": 0.0,
+  "sdk_lectura_p95_s": 0.04927083333333333,
+  "motor_combinations_servidor_p95_s": null,
+  "motor_combinations_servidor_medio_s": 0.0007818493050495732,
+  "motor_combinations_5xx": 0,
+  "motor_alternatives_servidor_p95_s": null,
+  "motor_alternatives_servidor_medio_s": 0.0007360509407371328,
+  "motor_alternatives_5xx": 0
+ },
+ "sin_cupo": {
+  "sin_cupo": 9404,
+  "vieja": 3850,
+  "en_vuelo": 3,
+  "carrera": 5551,
+  "sin_dato": 0,
+  "edad_sugerencia_vieja_ms": {
+   "p50": 918.0,
+   "p95": 2338.0,
+   "max": 3320
+  },
+  "motor_seguia_ofreciendolo_al_pedir_alternativas": 2013,
+  "alternativas_evaluadas": 7755,
+  "reintentos_con_los_mismos_grupos": 7,
+  "otros_conflictos": {}
+ },
+ "consistencia": {
+  "grupos_sobreinscritos": [],
+  "cupo_fuera_de_rango": [],
+  "cupo_libre_no_cuadra_con_inscritos": [],
+  "estudiantes_con_choque_de_horario": [],
+  "estudiantes_sobre_el_tope_de_creditos": [],
+  "asignatura_repetida_en_un_estudiante": [],
+  "inscripcion_de_asignatura_no_habilitada": [],
+  "inscripciones_a_medias_o_inesperadas": [],
+  "inscripciones_de_estudiantes_que_no_corrieron": [],
+  "lotes_dudosos_que_si_quedaron_completos": 0,
+  "resumen_base": {
+   "inscripciones": 22961,
+   "estudiantes_con_inscripcion": 4150,
+   "grupos": 2183,
+   "grupos_llenos": 622,
+   "cupos_totales": 40977,
+   "cupos_ocupados": 22961
+  },
+  "catalogo_motor_vs_base": {
+   "grupos_comparados": 2183,
+   "pasadas": 3,
+   "discrepancias": 0,
+   "ejemplos": [],
+   "catalog_seq": 33258,
+   "stale": false
+  }
+ },
+ "consistencia_fallos": [],
+ "pg_consultas_top": [
+  {
+   "consulta": "SELECT g.codigo, g.asignatura, g.periodo, g.cupo_libre, a.creditos FROM grupos g JOIN asig",
+   "llamadas": 46231,
+   "total_ms": 318862.0,
+   "medio_ms": 6.9
+  },
+  {
+   "consulta": "UPDATE grupos SET cupo_libre = cupo_libre - $2, actualizado_en = now() WHERE codigo = $1",
+   "llamadas": 36827,
+   "total_ms": 9625.0,
+   "medio_ms": 0.26
+  },
+  {
+   "consulta": "INSERT INTO inscripciones (estudiante, grupo) VALUES ($1, $2)",
+   "llamadas": 36827,
+   "total_ms": 9158.0,
+   "medio_ms": 0.25
+  },
+  {
+   "consulta": "SELECT COALESCE(SUM(a.creditos), $3) AS total FROM inscripciones i JOIN grupos x ON x.codi",
+   "llamadas": 46231,
+   "total_ms": 5042.0,
+   "medio_ms": 0.11
+  },
+  {
+   "consulta": "SELECT DISTINCT h.grupo FROM horarios n JOIN horarios h ON h.dia = n.dia AND n.hora_inicio",
+   "llamadas": 46231,
+   "total_ms": 3857.0,
+   "medio_ms": 0.08
+  },
+  {
+   "consulta": "SELECT 1 FROM ONLY \"public\".\"estudiantes\" x WHERE \"codigo\" OPERATOR(pg_catalog.=) $1 FOR K",
+   "llamadas": 36827,
+   "total_ms": 3374.0,
+   "medio_ms": 0.09
+  }
+ ],
+ "pg_contadores": {
+  "deadlocks": 0,
+  "xact_commit": 7036,
+  "xact_rollback": 9404,
+  "temp_files": 0
+ },
+ "registros": {
+  "api": {
+   "lineas": 13591,
+   "traceback": 0,
+   "pool_timeout": 0,
+   "deadlock": 0,
+   "error": 0,
+   "muestra": []
+  },
+  "motor": {
+   "lineas": 0,
+   "traceback": 0,
+   "pool_timeout": 0,
+   "deadlock": 0,
+   "error": 0,
+   "muestra": []
+  },
+  "sdk": {
+   "lineas": 44,
+   "traceback": 0,
+   "pool_timeout": 0,
+   "deadlock": 0,
+   "error": 0,
+   "muestra": []
+  }
+ }
+}

@@ -60,3 +60,6 @@ university/.venv/
 
 # Worktrees temporales de los agentes de Claude Code
 .claude/worktrees/
+
+# Registros crudos de bench/dia-de-matricula.sh (un archivo por estudiante y por nivel; se regeneran al correrlo)
+bench/results/dia-de-matricula/crudos/

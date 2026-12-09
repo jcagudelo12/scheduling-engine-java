@@ -39,6 +39,17 @@ services:
       UNIVERSIDAD_JWT_KID: ${UNIVERSIDAD_JWT_KID:-dev-1}
       UNIVERSIDAD_JWT_ISS: ${UNIVERSIDAD_JWT_ISS:-institucion-dev}
       UNIVERSIDAD_JWT_AUD: ${UNIVERSIDAD_JWT_AUD:-sched-engine}
+      # Conexiones a la base por proceso (y solicitudes que usan la base a la vez), espera máxima por una conexión (s) y cuántas claves
+      # (bcrypt) se verifican a la vez (0 = los núcleos que el proceso puede usar). Ver university/README.md.
+      UNIVERSIDAD_DB_POOL: ${UNIVERSIDAD_DB_POOL:-10}
+      UNIVERSIDAD_DB_POOL_TIMEOUT: ${UNIVERSIDAD_DB_POOL_TIMEOUT:-30}
+      UNIVERSIDAD_LOGIN_SIMULTANEOS: ${UNIVERSIDAD_LOGIN_SIMULTANEOS:-0}
+    # Docker deja en 1024 los archivos abiertos de un proceso: con más de ~1000 conexiones simultáneas (una avalancha de matrícula,
+    # con el motor y su balanceador delante) la API dejaba de aceptar conexiones ("Too many open files") y llenaba el registro de errores.
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     volumes:
       - ../deploy/keys/private/dev-1.key:/run/secrets/jwt.key:ro
       - ../bench:/bench:ro

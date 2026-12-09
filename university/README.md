@@ -192,6 +192,25 @@ Tamaño por defecto (`--estudiantes 2000`, semilla 42): **31 programas, 909 asig
 periodo `2027-1` con tope de 22 créditos. Para algo parecido a la prueba de carga:
 `university/start.sh seed --estudiantes 30000 --reiniciar` (unos 4 400 grupos; tarda algo más en cargar).
 
+Para simular un **día de matrícula** ([bench/dia-de-matricula.sh](../bench/dia-de-matricula.sh)) el sembrado tiene dos opciones más:
+`--apertura` deja **todos** los grupos con el cupo completo libre y sin inscripciones previas (así `cupo_libre = cupo_total - inscritos`
+se cumple desde el primer momento y se puede comprobar al final) y `--factor-cupo 0.5` multiplica los cupos (0,5 = la mitad: más competencia).
+Sin ellas, los datos son exactamente los de siempre (misma huella).
+
+## Ajustes de rendimiento
+
+Se leen de variables de entorno y `docker-compose.yml` las pasa al contenedor (los valores por defecto sirven para casi todo):
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `UNIVERSIDAD_DB_POOL` | 10 | Conexiones a la base **por proceso** y, a la vez, cuántas solicitudes usan la base al mismo tiempo (las demás esperan sin ocupar un hilo) |
+| `UNIVERSIDAD_DB_POOL_TIMEOUT` | 30 | Segundos que se espera una conexión antes de fallar |
+| `UNIVERSIDAD_LOGIN_SIMULTANEOS` | 0 | Cuántas claves (bcrypt, ~0,25 s de CPU cada una) se verifican a la vez; 0 = los núcleos que el proceso puede usar |
+
+El inicio de sesión es **lo más caro de la API**: una clave bcrypt cuesta ~0,25 s de CPU, así que un solo núcleo atiende unos 5 inicios de sesión por
+segundo (medido en [bench/results/dia-de-matricula.md](../bench/results/dia-de-matricula.md)). Una universidad real delegaría esto en su sistema
+de identidad. La imagen arranca con un solo proceso de uvicorn; para usar más núcleos hay que añadir `--workers N` al comando.
+
 ## Generar tráfico de matrícula y medir
 
 [tools/](tools/) tiene tres programas de Python **sin dependencias** (solo hace falta `python3` en su máquina), que leen las

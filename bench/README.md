@@ -139,6 +139,36 @@ Resultado resumido (2026-11-22, **sin token y con la JVM fría**, perfil `itm`, 
 Los datos crudos (`bench/results/pico_*`, `worst_*`) están en `.gitignore`: solo se versionan los resúmenes,
 en [`results/report-pico.md`](results/report-pico.md).
 
+## Día de matrícula de punta a punta (universidad + SDK + motor)
+
+Las pruebas de arriba miden **el motor** con solicitudes sueltas. Esta simula a **miles de estudiantes** que hacen lo que hace la página `/app/`:
+entran a la universidad simulada, piden combinaciones al motor, "piensan" unos segundos, se inscriben (todo o nada) y, si un grupo se llenó, piden
+alternativas y reintentan. Levanta la pila completa (universidad con PostgreSQL, SDK, motor con Traefik y Prometheus) en proyectos de Compose propios
+(`dm-motor`, `dm-universidad`, `dm-sdk`; no toca la demo ni tus datos), corre varios niveles de carga y, al terminar cada uno, **comprueba la consistencia
+consultando PostgreSQL y el motor** (nadie sobreinscrito, nada a medias, sin choques de horario, el catálogo del motor igual al cupo de la base).
+
+```sh
+bench/dia-de-matricula.sh                                   # niveles de 1.000 a 8.000 estudiantes (unos 20 minutos)
+DM_NIVELES="500 2000" DM_DURACION=60 bench/dia-de-matricula.sh   # más pequeña
+DM_LOGIN=omitir bench/dia-de-matricula.sh                    # estudiantes con la sesión ya abierta (sin el costo de bcrypt del login)
+bench/dia-de-matricula.sh limpiar                           # si se interrumpió muy mal: apaga y borra todo lo de la prueba
+```
+
+Necesita Docker (con Compose v2), `openssl`, `python3` con `cryptography` (`pip install -r bench/requirements.txt`) y las imágenes
+`sched-engine-java:dev`, `sched-sdk-java:dev` y `universidad-api:dev` (las construye si faltan; `DM_CONSTRUIR=1` las reconstruye). **Apaga y borra todo al
+terminar**, incluso si falla. Las variables (estudiantes por nivel, duración, cupos, reintentos, réplicas, trabajadores de la API, núcleos de cada servicio)
+están descritas en el encabezado de [`dia-de-matricula.sh`](dia-de-matricula.sh).
+
+| Archivo | Qué es |
+|---|---|
+| [`dia-de-matricula.sh`](dia-de-matricula.sh) | Orquesta la corrida: levanta la pila, siembra la universidad, corre cada nivel, muestrea CPU y memoria (`docker stats`) y limpia |
+| [`load-matricula.js`](load-matricula.js) | El script de k6: un estudiante por iteración, con llegadas en pico (rampa, meseta y descenso) |
+| [`matricula_resumen.py`](matricula_resumen.py) | Percentiles por paso, `sin_cupo` y "sugerencia vieja", métricas de Prometheus y la verificación de consistencia (solo biblioteca estándar y `cryptography`) |
+| [`matricula/`](matricula/) | Complementos de Compose: núcleos fijos por servicio y puertos propios |
+
+Los resultados, la explicación para principiantes, el cuello de botella y los errores que encontró están en
+[`results/dia-de-matricula.md`](results/dia-de-matricula.md). Los registros crudos (`results/dia-de-matricula/crudos/`) no se versionan.
+
 ## Seguir una prueba en vivo
 
 Mientras corre una prueba de carga puedes verla desde el navegador, con dos herramientas que se

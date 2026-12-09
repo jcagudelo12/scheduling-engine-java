@@ -136,3 +136,12 @@ secretos al vuelo, sin tocar la demo) y comprueba: el catálogo llega al motor; 
 reflejan en segundos; el flujo login, combinaciones e inscripción deja el cupo en cero a la vista del motor, y un segundo estudiante recibe
 `sin_cupo` sin quedar a medias. Es un trabajo (`e2e`) de la integración continua. Ver el
 [README de la raíz](../../README.md#prueba-de-punta-a-punta-universidad--sdk--motor).
+
+## Nota (2026-12-09): el día de matrícula, medido
+
+[`bench/dia-de-matricula.sh`](../../bench/dia-de-matricula.sh) simula miles de estudiantes con el flujo de `/app/` sobre la pila completa
+([resultados](../../bench/results/dia-de-matricula.md)). Encontró y corrigió dos defectos **de la universidad simulada** (el motor y el SDK no
+cambiaron): el pool de conexiones se bloqueaba con más de 40 solicitudes simultáneas (`PoolTimeout`, error 500, con la base casi ociosa; el inicio de sesión
+mantenía una conexión durante bcrypt) y el proceso se quedaba sin descriptores de archivo (límite de 1.024 de Docker). Con eso, el cuello de botella
+es el inicio de sesión (bcrypt, ~5 por segundo por núcleo) y, sin él, la CPU de PostgreSQL por la cola de los grupos populares. La consistencia
+(sin sobreinscripción, sin inscripciones a medias, catálogo del motor igual a la base) se cumplió en todos los niveles.
