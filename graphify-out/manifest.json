@@ -1560,50 +1560,50 @@
     "semantic_hash": "fc07b7bfaf44b27816f393f0ed1c2350"
   },
   "solver/src/main/java/sched/solver/BacktrackingSolver.java": {
-    "mtime": 1796779485.5971515,
-    "seen": 1796779503.4396675,
+    "mtime": 1796789755.5847526,
+    "seen": 1796816614.289912,
     "ast_hash": "08682cbf6c8a112f79fd546303098aa0",
     "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/Budget.java": {
-    "mtime": 1795483880.9958394,
-    "seen": 1796779503.439677,
+    "mtime": 1796789755.584882,
+    "seen": 1796816614.2899163,
     "ast_hash": "7052cb8e98eb828678ad180d2a262f2a",
     "semantic_hash": "7052cb8e98eb828678ad180d2a262f2a"
   },
   "solver/src/main/java/sched/solver/ForwardCheckingSolver.java": {
-    "mtime": 1796779485.5972292,
-    "seen": 1796779503.439695,
-    "ast_hash": "d3fab75d3c279b960b115d00a13e2450",
+    "mtime": 1796816596.867481,
+    "seen": 1796816614.2899277,
+    "ast_hash": "4121b4d0f6e1cf9062b68e24da626096",
     "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/Problem.java": {
-    "mtime": 1796779485.5975199,
-    "seen": 1796779503.439713,
+    "mtime": 1796789755.5854273,
+    "seen": 1796816614.2899346,
     "ast_hash": "9f3b728b50d1cf1e85ed04e948fd21cd",
     "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/Scored.java": {
-    "mtime": 1796773841.20459,
-    "seen": 1796779503.4397407,
+    "mtime": 1796789755.5857556,
+    "seen": 1796816614.2899454,
     "ast_hash": "569d835184e7f80d1ec7b86521a97568",
     "semantic_hash": "569d835184e7f80d1ec7b86521a97568"
   },
   "solver/src/main/java/sched/solver/SearchResult.java": {
-    "mtime": 1796773841.241166,
-    "seen": 1796779503.4397497,
+    "mtime": 1796789755.585844,
+    "seen": 1796816614.289949,
     "ast_hash": "c4ba45e83cc844015ec5fb1a0d886af1",
     "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/SectionCost.java": {
-    "mtime": 1795483880.9963372,
-    "seen": 1796779503.4397588,
+    "mtime": 1796789755.585932,
+    "seen": 1796816614.2899525,
     "ast_hash": "8e5a628e6fe5a65280c3927ab303f08d",
     "semantic_hash": "8e5a628e6fe5a65280c3927ab303f08d"
   },
   "solver/src/main/java/sched/solver/Solver.java": {
-    "mtime": 1795483880.996543,
-    "seen": 1796779503.4397678,
+    "mtime": 1796789755.586019,
+    "seen": 1796816614.2899559,
     "ast_hash": "9623b72ea0d89d359b3869a44e4de39f",
     "semantic_hash": "9623b72ea0d89d359b3869a44e4de39f"
   },
@@ -1962,9 +1962,9 @@
     "semantic_hash": "55c4cb68fc256b2801a83824bbd5b0c9"
   },
   "solver/README.md": {
-    "mtime": 1796779485.5970085,
-    "seen": 1796779503.4410512,
-    "ast_hash": "93642e2f42232d630b620fe1e8567539",
+    "mtime": 1796816596.867096,
+    "seen": 1796816614.3004773,
+    "ast_hash": "7ea12de0eef263079313def8f73d0cf6",
     "semantic_hash": ""
   },
   "bench/results/cpu.png": {
@@ -1986,9 +1986,9 @@
     "semantic_hash": ""
   },
   "docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md": {
-    "mtime": 1796779485.5956943,
-    "seen": 1796779503.44051,
-    "ast_hash": "c8ad7ed5f524339f709fdaf4436c19bc",
+    "mtime": 1796816596.8669572,
+    "seen": 1796816614.2959964,
+    "ast_hash": "f6e9c85431bc77cabae1439a1c6a151a",
     "semantic_hash": ""
   },
   "lab/experiment_tab.py": {
@@ -2898,20 +2898,20 @@
     "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/Metrics.java": {
-    "mtime": 1796770782.359892,
-    "seen": 1796779503.4397042,
+    "mtime": 1796789755.5853179,
+    "seen": 1796816614.2899313,
     "ast_hash": "0b6831924ee610862bd3ee9a12ed63c8",
     "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/RankedSearch.java": {
-    "mtime": 1796779485.5976787,
-    "seen": 1796779503.4397223,
-    "ast_hash": "2d421cb7cc956e4d25c146fed91748c0",
+    "mtime": 1796816596.8678677,
+    "seen": 1796816614.2899382,
+    "ast_hash": "022325436fe2d20210e5fbf6619ec9b7",
     "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/Ranking.java": {
-    "mtime": 1796770782.3531015,
-    "seen": 1796779503.4397316,
+    "mtime": 1796789755.5856674,
+    "seen": 1796816614.2899418,
     "ast_hash": "25aae100e206b01163c8ab6408debe8c",
     "semantic_hash": ""
   },
@@ -2946,9 +2946,9 @@
     "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/DailyLimit.java": {
-    "mtime": 1796779485.5971515,
-    "seen": 1796779503.4396856,
-    "ast_hash": "a5a8e30bdf4026f6207095e0c832cf21",
+    "mtime": 1796816596.867096,
+    "seen": 1796816614.28992,
+    "ast_hash": "eb3004d7ef2ee9b2c708e1845375f082",
     "semantic_hash": ""
   },
   "solver/src/test/java/sched/solver/DailyLimitTest.java": {
@@ -2961,6 +2961,24 @@
     "mtime": 1796779485.5955296,
     "seen": 1796779503.4402304,
     "ast_hash": "46b81fa2e3d8e914426cb2433e7136f6",
+    "semantic_hash": ""
+  },
+  "solver/src/main/java/sched/solver/Equivalence.java": {
+    "mtime": 1796816596.867096,
+    "seen": 1796816614.289924,
+    "ast_hash": "d7ae8e239568c11d964f61486370fabe",
+    "semantic_hash": ""
+  },
+  "solver/src/test/java/sched/solver/TailPruningTest.java": {
+    "mtime": 1796816596.8681824,
+    "seen": 1796816614.290642,
+    "ast_hash": "3f9c1a945e4133682ce93702f4a4212f",
+    "semantic_hash": ""
+  },
+  "bench/results/cola-de-busqueda.md": {
+    "mtime": 1796816596.8661823,
+    "seen": 1796816614.2936661,
+    "ast_hash": "f35e9fca88aa72e7afc9a02c93145bd3",
     "semantic_hash": ""
   }
 }
