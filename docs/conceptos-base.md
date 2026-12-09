@@ -1118,7 +1118,13 @@ filtros estrictos como la jornada, la sede o las franjas permitidas **no** son p
 grupos antes de buscar, ver el [ADR 0013](adr/0013-filtros-estrictos-del-estudiante.md)): devuelve
 las `SCHED_MAX_COMBINATIONS` combinaciones de menor **penalización** (franjas elegidas que caen en lo que
 quería evitar). En las **alternativas**, el costo es primero cuántos grupos cambian y luego la
-penalización. Si la búsqueda tarda más que `SCHED_SEARCH_TIMEOUT_MS`, se corta y se responde con lo
+penalización. Si el estudiante además **elige y ordena criterios** (menos días con clase, menos huecos, más
+cupo, menos cambios de sede, `avoid`), el "costo" deja de ser un solo número y pasa a ser una lista (una
+posición por criterio) que se compara como en un diccionario: se mira el primer valor y, solo si empatan,
+el siguiente. La poda funciona igual, con una cota por criterio: algunos nunca mejoran al agregar grupos
+(días, cambios de sede, menor cupo) y se usan tal cual; los huecos sí pueden bajar (una clase nueva puede
+llenar un hueco), así que su cota es más prudente. Ver el
+[ADR 0006](adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-2026-12-08-criterios-ordenados-del-estudiante). Si la búsqueda tarda más que `SCHED_SEARCH_TIMEOUT_MS`, se corta y se responde con lo
 encontrado y `"complete": false`. [ADR 0006](adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md),
 [ADR 0009](adr/0009-tiempo-maximo-de-la-busqueda.md) y [arquitectura](arquitectura.md#qué-clase-hace-qué).
 

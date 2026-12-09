@@ -155,13 +155,67 @@ export function filtersFrom({ mode, shiftsText, campusesText, allowedCells }) {
 export const hasFilters = ({ shifts, campuses, allowed }) =>
   (shifts?.length ?? 0) > 0 || (campuses?.length ?? 0) > 0 || (allowed?.length ?? 0) > 0;
 
+// Criterios para ordenar las combinaciones (ADR 0006)
+
+/** Los criterios que entiende el motor (`criteria` en la solicitud), con el texto para elegirlos. */
+export const CRITERIA = [
+  { key: 'days', label: 'Menos días con clase' },
+  { key: 'gaps', label: 'Menos huecos entre clases' },
+  { key: 'seats', label: 'Más cupo disponible' },
+  { key: 'campus_changes', label: 'Menos cambios de sede' },
+  { key: 'avoid', label: 'Menos clases en las franjas a evitar' },
+];
+export const MAX_CRITERIA = CRITERIA.length;
+const criterionLabel = new Map(CRITERIA.map((c) => [c.key, c.label]));
+
+/**
+ * Lo elegido en los selectores "1.º, 2.º, ..." (un criterio por selector; '' = ninguno) a la lista
+ * `criteria` de la solicitud, en ese orden. Los selectores vacíos se ignoran. Devuelve
+ * { criteria, error }; `error` es un texto para el estudiante (criterio repetido o desconocido) o null.
+ */
+export function criteriaFrom(values) {
+  const criteria = [];
+  for (const raw of values ?? []) {
+    const key = String(raw ?? '').trim();
+    if (!key) continue;
+    if (!criterionLabel.has(key)) return { criteria: [], error: `Criterio desconocido: ${key}.` };
+    if (criteria.includes(key)) {
+      return { criteria: [], error: `No repitas "${criterionLabel.get(key)}": cada criterio se elige una sola vez.` };
+    }
+    criteria.push(key);
+  }
+  return { criteria, error: null };
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Los valores de una combinación en los criterios que pidió el estudiante (`scores`, en el orden
+ * pedido) como frases cortas: "2 días con clase · sin huecos · cupo mínimo 5". Vacío si no pidió ninguno.
+ */
+export function scoresText(scores) {
+  const parts = [];
+  for (const [key, value] of Object.entries(scores ?? {})) {
+    switch (key) {
+      case 'days': parts.push(`${plural(value, 'día', 'días')} con clase`); break;
+      case 'gaps': parts.push(value === 0 ? 'sin huecos entre clases' : `${value} min de huecos entre clases`); break;
+      case 'seats': parts.push(`cupo mínimo ${value}`); break;
+      case 'campus_changes': parts.push(value === 0 ? 'sin cambios de sede' : plural(value, 'cambio de sede', 'cambios de sede')); break;
+      case 'avoid': parts.push(`franjas a evitar: ${value}`); break;
+      default: parts.push(`${key}: ${value}`);
+    }
+  }
+  return parts.join(' · ');
+}
+
 // Solicitudes
 
 /**
  * Cuerpo de /combinations. Con token, el estudiante y los cursos salen del token firmado: no se
- * envían. Sin token (SCHED_AUTH=none) van en el cuerpo.
+ * envían. Sin token (SCHED_AUTH=none) van en el cuerpo. `criteria` solo se envía si el estudiante
+ * eligió alguno: sin él el motor ordena únicamente por las franjas a evitar.
  */
-export function buildCombinationsRequest({ studentId, courses, avoid, withToken, shifts, campuses, allowed }) {
+export function buildCombinationsRequest({ studentId, courses, avoid, withToken, shifts, campuses, allowed, criteria }) {
   const body = {};
   if (!withToken) {
     body.student_id = studentId;
@@ -171,14 +225,15 @@ export function buildCombinationsRequest({ studentId, courses, avoid, withToken,
   if (shifts && shifts.length > 0) body.shifts = shifts;
   if (campuses && campuses.length > 0) body.campuses = campuses;
   if (allowed && allowed.length > 0) body.allowed = allowed;
+  if (criteria && criteria.length > 0) body.criteria = criteria;
   return body;
 }
 
 /** `selection` es { curso: grupo }; `enrolled`, lista de grupos que deben estar en `selection`. */
 export function buildAlternativesRequest({
-  studentId, courses, avoid, withToken, selection, enrolled, shifts, campuses, allowed,
+  studentId, courses, avoid, withToken, selection, enrolled, shifts, campuses, allowed, criteria,
 }) {
-  const body = buildCombinationsRequest({ studentId, courses, avoid, withToken, shifts, campuses, allowed });
+  const body = buildCombinationsRequest({ studentId, courses, avoid, withToken, shifts, campuses, allowed, criteria });
   body.selection = { ...selection };
   const chosen = new Set(Object.values(selection));
   const kept = (enrolled ?? []).filter((section) => chosen.has(section));

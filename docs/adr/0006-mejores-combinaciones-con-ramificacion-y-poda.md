@@ -1,6 +1,6 @@
 # 0006. Devolver las 5 mejores combinaciones con ramificación y poda y filtros del estudiante
 
-- **Estado:** Aceptado (implementación parcial: ver la [nota del 2026-11-23](#nota-de-implementación-2026-11-23))
+- **Estado:** Aceptado (implementación parcial: ver las notas del [2026-11-23](#nota-de-implementación-2026-11-23) y del [2026-12-08](#nota-2026-12-08-criterios-ordenados-del-estudiante))
 - **Fecha:** 2026-09-29
 
 ## Contexto
@@ -118,3 +118,63 @@ libre que la institución informa por grupo, y el catálogo ya trae la sede de c
 valor por defecto de `SCHED_MAX_COMBINATIONS` pasó a **5**, porque con filtros estrictos el estudiante
 puede acotar el espacio; los criterios ordenados siguen pendientes.
 
+
+## Nota (2026-12-08): criterios ordenados del estudiante
+
+La decisión no se cambia. Se implementa la parte pendiente "qué es mejor": el estudiante envía `criteria` en
+`POST /combinations` y `POST /alternatives` ([API](../api-http.md#criterios-de-orden)). Mediciones en
+[`bench/results/criterios-de-orden.md`](../../bench/results/criterios-de-orden.md).
+
+**Qué se decidió donde el ADR dejaba libertad**
+
+- **Huecos** = minutos libres entre clases consecutivas de un mismo día, sumados en la semana (no la cantidad de huecos: un
+  hueco de 15 minutos y uno de 4 horas no pesan igual).
+- **Más cupo** = maximizar el **menor** cupo disponible entre los grupos elegidos (el riesgo lo marca el grupo más escaso). El costo
+  es el cupo negado, que es monótono: agregar grupos solo puede bajar el mínimo.
+- **Cambios de sede** = pares de clases consecutivas de un mismo día con sede distinta. Un grupo sin sede cuenta como una sede propia
+  ("sin sede"). Alternativa descartada: ignorar los grupos sin sede (como si fueran comodines): rompe la monotonía (A-Norte, ?, B-Sur
+  cuenta 0 cambios y sin el comodín contaría 1) y con ella la cota.
+- Si `criteria` falta, la ruta es **la de antes, byte a byte**; con `criteria`, además de la lista ordenada, el empate total se rompe por
+  ids de grupo en el orden de los cursos, así que el resultado es único (la ruta de un solo costo deja ese empate a la búsqueda).
+- En `/alternatives` el orden es: distancia, **criterios del estudiante** (en lugar de solo la penalización), ids.
+
+**Cómo funciona** (`solver/.../RankedSearch.java`). Cada combinación tiene un vector de costos (menor es mejor) que se compara
+lexicográficamente. La búsqueda es la misma (MRV, forward checking, heap con la peor arriba) pero poda cuando la **cota inferior
+del vector** del nodo es mayor o igual que la peor de las k mejores: se compara componente a componente y cada cota solo se calcula
+si los anteriores empatan. Cotas, todas admisibles (nunca superan el valor final de ninguna combinación del nodo):
+
+| Criterio | Valor parcial | Cota inferior | Por qué es admisible |
+|---|---|---|---|
+| `avoid` (y la distancia de `/alternatives`) | suma de lo elegido | parcial + menor costo del dominio de cada curso restante | cada curso restante aporta al menos su menor costo |
+| `days` | días ya usados | mayor entre los usados y el mayor "mínimo de días de un grupo" de un curso restante | un día con clase no se pierde al agregar grupos; el total es al menos los días del grupo que elija cada curso restante |
+| `seats` | menos el menor cupo elegido | menos el menor entre ese cupo y el mayor cupo del dominio de cada curso restante | el mínimo solo baja al agregar grupos; el de cada curso restante es a lo sumo el mayor de su dominio |
+| `campus_changes` | pares consecutivos de sede distinta | el valor parcial | es monótono (ver abajo) |
+| `gaps` | minutos libres actuales | para cada día, `max(0, hueco actual - minutos que los cursos restantes pueden aportar ese día)`, sumado | una clase nueva de L minutos no encoge el rango del día y suma L de clase, así que baja el hueco a lo sumo L; cada curso restante aporta a lo sumo los minutos de su grupo con más clase ese día |
+
+*Monotonía de los cambios de sede.* Con la métrica discreta `c(X, Y) = 0` si la sede es igual y `1` si no, insertar una clase X
+entre dos clases consecutivas A y B del día cambia el conteo en `c(A,X) + c(X,B) - c(A,B) >= 0`, por la desigualdad triangular de
+esa métrica; insertar antes de la primera o después de la última solo suma. Por eso el valor parcial nunca baja y es cota.
+Por eso también "sin sede" tiene que ser una sede más y no un comodín.
+
+**Orden de los grupos de cada curso:** por el valor propio de cada grupo en cada criterio, en el orden del estudiante (días del grupo,
+huecos internos, penalización, menos cupo), y luego por id. Si el primer criterio es aditivo o el cupo, esa cota solo crece a lo
+largo de la lista y se corta el recorrido del curso en cuanto supera a la peor.
+
+**Desempate exacto por ids.** Con el vector empatado en todo, la cota usa los ids: el id elegido en cada curso asignado y el menor id
+del dominio en cada curso restante, comparados en el orden de los cursos. Mientras el heap no está lleno se usa MRV; cuando ya
+está lleno y la mejor cota del nodo empata con la peor, el resto es decidir por ids y se asigna el curso de menor posición de la
+solicitud, con lo que esa cota es exacta y poda mucho (sin esto la búsqueda exploraba entre 1,1 y 6 veces más nodos, según el criterio).
+
+**Costo.** Con criterios la búsqueda explora más nodos que la de un solo costo (con materias reales, de 4 a 23 veces los nodos medios y
+de 90 a 1.350 us de solver contra 17 us; ver [`bench/results/criterios-de-orden.md`](../../bench/results/criterios-de-orden.md)), porque la ruta anterior descartaba los empates y paraba en las primeras k cuando no había
+preferencias, y esta debe devolver las k mejores exactas con desempate por ids. Sin `criteria` no cambia nada: el volcado diferencial
+(sha256) es idéntico al de la versión anterior. Los huecos son el criterio más caro, porque su cota es la más débil: con materias reales, p99 de 16-21 ms y 0,03-0,08 % de solicitudes
+cortadas a 150 ms (`complete=false`).
+
+**Pendiente**
+
+- Los filtros estrictos de mínimo de créditos, días libres y máximo de horas por día (ver la nota del 2026-11-23).
+- La **prioridad por materia** en `/alternatives` (qué materia sacrificar primero cuando no hay solución con todas): no se hizo; las
+  alternativas siguen exigiendo todos los cursos y ordenando por distancia, criterios e ids.
+- Un orden por defecto cuando el estudiante no elige (hoy es solo la penalización de `avoid`, para no cambiar a los clientes
+  existentes).

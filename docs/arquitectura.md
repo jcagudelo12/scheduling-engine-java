@@ -190,7 +190,7 @@ Cada carpeta tiene su propio README con qué contiene, de qué depende y cómo p
 | Módulo | Qué contiene | Depende de |
 |---|---|---|
 | `domain` | Modelo puro: `Catalog`, `Section`, `TimeSlot`, `CatalogEvent`. Sin dependencias externas | nada |
-| `solver` | `ForwardCheckingSolver` y `BacktrackingSolver`: búsqueda de combinaciones sin cruces | `domain` |
+| `solver` | `ForwardCheckingSolver` y `BacktrackingSolver`: búsqueda de combinaciones sin cruces; con criterios ordenados del estudiante, `RankedSearch` (ramificación y poda con vector de costos) | `domain` |
 | `application` | Casos de uso, `CatalogReplica` y los puertos `CatalogLog` y `EngineMetrics` | `domain`, `solver` |
 | `proto` | Los `.proto` y `Convert`, que traduce entre protobuf y el dominio | `domain` |
 | `adapters/*` | Traducen el mundo exterior (HTTP, gRPC, NATS) a llamadas a los casos de uso | `application`, `proto` |

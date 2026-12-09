@@ -1,7 +1,7 @@
 // Cliente de demostración del motor de horarios. Solo DOM y red del navegador; la lógica pura
 // (solicitudes, textos, token, tiempo máximo) está en logic.js y se prueba con `node --test`.
 import {
-  DAYS, START_HOUR, END_HOUR, TIMEOUT_MESSAGE,
+  DAYS, START_HOUR, END_HOUR, TIMEOUT_MESSAGE, CRITERIA, MAX_CRITERIA, criteriaFrom, scoresText,
   FILTER_MODES, buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToWindows,
   conflictsText, courseColors, creditsText, decodeTokenPayload, errorMessage, filtersFrom, hasFilters,
   minutesToHHMM, newRequestId, noOptionsText, parseCourses, reasonText, sectionExtraText, selectionFrom,
@@ -252,6 +252,29 @@ function readFilters() {
   return filters;
 }
 
+// Criterios de orden: hasta MAX_CRITERIA selectores "1.º, 2.º, ..."; cada criterio se puede elegir una vez.
+
+function setupCriteria() {
+  const list = $('criterios');
+  for (let i = 0; i < MAX_CRITERIA; i++) {
+    const select = el('select', { attrs: { id: `criterio-${i}`, 'aria-label': `Criterio ${i + 1}` } },
+      el('option', { text: '(ninguno)', attrs: { value: '' } }),
+      ...CRITERIA.map((c) => el('option', { text: c.label, attrs: { value: c.key } })));
+    list.append(el('li', {}, el('label', { text: `${i + 1}.º `, attrs: { for: `criterio-${i}` } }), select));
+  }
+  $('limpiar-criterios').addEventListener('click', () => {
+    list.querySelectorAll('select').forEach((select) => { select.value = ''; });
+  });
+}
+
+/** Criterios listos para la solicitud, o null (y un aviso) si hay uno repetido. */
+function readCriteria() {
+  const values = [...$('criterios').querySelectorAll('select')].map((select) => select.value);
+  const result = criteriaFrom(values);
+  if (result.error) return fail(result.error);
+  return result.criteria;
+}
+
 // Calendario semanal de una combinación
 
 function renderCalendar(sections) {
@@ -347,12 +370,14 @@ async function seeCombinations() {
   if (tooManyWindows(windows)) return void showNotice('Marcaste demasiadas ventanas separadas; agrúpalas o quita algunas.', 'error');
   const filters = readFilters();
   if (!filters) return;
+  const criteria = readCriteria();
+  if (!criteria) return;
   clearNotice();
   const generation = ++state.generation.combinations;
   const button = $('ver-combinaciones');
   const container = $('resultado-combinaciones');
   setBusy(button, true);
-  const result = await ask('/combinations', buildCombinationsRequest({ ...who, avoid: windows, ...filters }));
+  const result = await ask('/combinations', buildCombinationsRequest({ ...who, avoid: windows, ...filters, criteria }));
   if (generation !== state.generation.combinations) return;
   setBusy(button, false, 'Ver combinaciones');
   if (result.kind !== 'ok') return showFailure(container, result);
@@ -368,14 +393,15 @@ async function seeCombinations() {
       ? 'Con los filtros elegidos no hay ninguna combinación completa sin cruces con cupo para esas asignaturas.'
       : 'No hay ninguna combinación completa sin cruces con cupo para esas asignaturas.') }));
   } else {
-    box.append(el('p', { text: `${data.schedules.length} ${data.schedules.length === 1 ? 'combinación' : 'combinaciones'}, de menor a mayor penalización.` }));
+    const orderedBy = criteria.length > 0 ? 'según los criterios que elegiste' : 'de menor a mayor penalización';
+    box.append(el('p', { text: `${data.schedules.length} ${data.schedules.length === 1 ? 'combinación' : 'combinaciones'}, ${orderedBy}.` }));
     const cards = el('ol', { cls: 'cards' });
     data.schedules.slice(0, 12).forEach((schedule, i) => {
       const choose = el('button', { text: 'Elegir esta combinación', attrs: { type: 'button' } });
       choose.addEventListener('click', () => chooseSections(schedule.sections));
       cards.append(el('li', { cls: 'card' },
         el('h3', { text: `Combinación ${i + 1}` }),
-        el('p', { cls: 'meta', text: `Penalización: ${schedule.penalty}` }),
+        el('p', { cls: 'meta', text: scoresText(schedule.scores) || `Penalización: ${schedule.penalty}` }),
         renderCalendar(schedule.sections), sectionList(schedule.sections), choose));
     });
     box.append(cards);
@@ -439,6 +465,8 @@ async function requestAlternatives() {
   if (!who) return;
   const filters = readFilters();
   if (!filters) return;
+  const criteria = readCriteria();
+  if (!criteria) return;
   clearNotice();
   const generation = ++state.generation.alternatives;
   const container = $('resultado-alternativas');
@@ -450,6 +478,7 @@ async function requestAlternatives() {
     selection: state.selection,
     enrolled: [...state.enrolled],
     ...filters,
+    criteria,
   });
   const result = await ask('/alternatives', body);
   if (generation !== state.generation.alternatives) return;
@@ -495,7 +524,7 @@ async function requestAlternatives() {
         : el('ul', { cls: 'changes' }, ...alt.changes.map((c) => el('li', { text: reasonText(c) })));
       cards.append(el('li', { cls: 'card' },
         el('h3', { text: `Alternativa ${i + 1}` }),
-        el('p', { cls: 'meta', text: `Distancia: ${alt.distance} · Penalización: ${alt.penalty}` }),
+        el('p', { cls: 'meta', text: `Distancia: ${alt.distance} · ${scoresText(alt.scores) || `Penalización: ${alt.penalty}`}` }),
         changes, renderCalendar(alt.sections), sectionList(alt.sections), choose));
     });
     box.append(cards);
@@ -511,6 +540,7 @@ $('limpiar-franjas').addEventListener('click', clearAvoid);
 $('limpiar-permitidas').addEventListener('click', clearAllowed);
 document.querySelectorAll('input[name="modo-filtro"]').forEach((radio) => radio.addEventListener('change', applyFilterMode));
 applyFilterMode();
+setupCriteria();
 updateAvoidSummary();
 updateAllowedSummary();
 loadToken();

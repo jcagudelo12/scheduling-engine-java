@@ -1,10 +1,15 @@
 package sched.adapters.http;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +21,7 @@ import sched.application.Combinations;
 import sched.application.GenerateCombinations;
 import sched.application.ScoredSchedule;
 import sched.domain.CourseId;
+import sched.domain.Criterion;
 import sched.domain.Preferences;
 import sched.domain.Schedule;
 import sched.domain.Section;
@@ -41,7 +47,9 @@ public class CombinationsController {
      * {@code avoid} es opcional: ventanas que el estudiante prefiere evitar (restricción suave).
      * Los filtros estrictos también lo son: {@code shifts} (jornadas aceptadas), {@code campuses}
      * (sedes aceptadas) y {@code allowed} (ventanas en que puede asistir); {@code shifts} y
-     * {@code allowed} no se pueden pedir a la vez.
+     * {@code allowed} no se pueden pedir a la vez. {@code criteria} (opcional) ordena las combinaciones por
+     * lo que el estudiante prioriza: nombres de {@link Criterion#wireName()} sin repetir, del más al menos
+     * importante; ausente o vacío = solo la penalización de {@code avoid}, como siempre.
      */
     public record StudentContextDto(
             String studentId,
@@ -49,11 +57,23 @@ public class CombinationsController {
             List<SlotDto> avoid,
             List<String> shifts,
             List<String> campuses,
-            List<SlotDto> allowed) {
+            List<SlotDto> allowed,
+            List<String> criteria) {
 
-        /** Sin filtros estrictos. */
+        /** Sin criterios de orden. */
+        public StudentContextDto(
+                String studentId,
+                List<String> eligibleCourses,
+                List<SlotDto> avoid,
+                List<String> shifts,
+                List<String> campuses,
+                List<SlotDto> allowed) {
+            this(studentId, eligibleCourses, avoid, shifts, campuses, allowed, null);
+        }
+
+        /** Sin filtros estrictos ni criterios de orden. */
         public StudentContextDto(String studentId, List<String> eligibleCourses, List<SlotDto> avoid) {
-            this(studentId, eligibleCourses, avoid, null, null, null);
+            this(studentId, eligibleCourses, avoid, null, null, null, null);
         }
     }
 
@@ -76,7 +96,19 @@ public class CombinationsController {
     public record CreditLimitErrorDto(String error, int totalCredits, int maxCredits) {
     }
 
-    public record ScheduleDto(long penalty, List<SectionDto> sections) {
+    /**
+     * {@code scores}: el valor de cada criterio pedido en {@code criteria}, por nombre y en ese orden; se omite
+     * cuando el estudiante no pidió criterios, así la respuesta es idéntica a la de siempre.
+     */
+    public record ScheduleDto(
+            long penalty,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, Long> scores,
+            List<SectionDto> sections) {
+
+        /** Sin puntajes por criterio. */
+        public ScheduleDto(long penalty, List<SectionDto> sections) {
+            this(penalty, null, sections);
+        }
     }
 
     /** {@code shift} y {@code campus} son nulos cuando la institución no informó jornada o sede. */
@@ -133,7 +165,8 @@ public class CombinationsController {
                 RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits)
                         .stream().map(CourseId::new).toList(),
                 new Preferences(parseAvoid(request.avoid(), limits)),
-                parseFilters(request.shifts(), request.campuses(), request.allowed(), limits));
+                parseFilters(request.shifts(), request.campuses(), request.allowed(), limits),
+                parseCriteria(request.criteria()));
         Combinations result = generate.execute(student);
         return new CombinationsResponse(
                 result.catalogSeq(),
@@ -179,6 +212,30 @@ public class CombinationsController {
         return new StudentFilters(parsedShifts, parsedCampuses, windows);
     }
 
+    /**
+     * Criterios de orden del estudiante: nombres conocidos ({@link Criterion#wireName()}), sin repetir y, a lo
+     * sumo, tantos como criterios existen. Ausente o vacío = ninguno. Cualquier otra cosa es un 400.
+     */
+    static List<Criterion> parseCriteria(List<String> criteria) {
+        if (criteria == null) {
+            return List.of();
+        }
+        RequestValidation.checkSize("criteria", criteria.size(), Criterion.values().length);
+        List<Criterion> parsed = new ArrayList<>();
+        for (int i = 0; i < criteria.size(); i++) {
+            String name = criteria.get(i);
+            Criterion criterion = Criterion.fromWireName(name).orElseThrow(() -> new InvalidRequestException(
+                    "criteria: criterio desconocido '" + name + "' (use "
+                            + Arrays.stream(Criterion.values()).map(Criterion::wireName)
+                                    .collect(Collectors.joining(", ")) + ")"));
+            if (parsed.contains(criterion)) {
+                throw new InvalidRequestException("criteria: '" + name + "' está repetido");
+            }
+            parsed.add(criterion);
+        }
+        return parsed;
+    }
+
     static List<TimeSlot> parseAvoid(List<SlotDto> avoid, RequestLimits limits) {
         return parseWindows("avoid", avoid, limits);
     }
@@ -211,9 +268,19 @@ public class CombinationsController {
 
     private static ScheduleDto toDto(ScoredSchedule scored) {
         Schedule schedule = scored.schedule();
-        return new ScheduleDto(scored.penalty(), schedule.sections().stream()
+        return new ScheduleDto(scored.penalty(), scoresDto(scored.scores()), schedule.sections().stream()
                 .map(CombinationsController::toDto)
                 .toList());
+    }
+
+    /** Puntajes por nombre de criterio, en el orden pedido; {@code null} si no hay. */
+    static Map<String, Long> scoresDto(Map<Criterion, Long> scores) {
+        if (scores.isEmpty()) {
+            return null;
+        }
+        Map<String, Long> dto = new LinkedHashMap<>();
+        scores.forEach((criterion, value) -> dto.put(criterion.wireName(), value));
+        return dto;
     }
 
     /** El grupo con sus franjas; jornada y sede van nulas si la institución no las informó. */

@@ -1,0 +1,814 @@
+package sched.solver;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.PriorityQueue;
+import sched.domain.Criterion;
+import sched.domain.Schedule;
+import sched.domain.Section;
+import sched.domain.WeekSpans;
+
+/**
+ * La búsqueda de {@link ForwardCheckingSolver} cuando el estudiante eligió criterios de orden
+ * ({@link Problem#ranking()}): las {@code maxResults} mejores combinaciones en orden lexicográfico, exactas,
+ * con ramificación y poda. Comparte con la búsqueda de un solo costo las ideas (MRV, forward checking con
+ * dominios en bitsets, filas de cruces perezosas, reloj de {@link Budget}) pero cambia el costo.
+ *
+ * <p><b>Vector de costos.</b> Cada combinación tiene un vector (menor es mejor, comparado
+ * lexicográficamente): el criterio previo opcional ({@link Ranking#lead()}) y los criterios del estudiante.
+ * Los empates se rompen por los ids de grupo en el orden de los cursos de la solicitud, así que el resultado
+ * es único y no depende del orden de búsqueda (a diferencia de la ruta de un solo costo).
+ *
+ * <p><b>Cota inferior por componente</b> (para un nodo con algunos grupos ya elegidos; "restantes" son los
+ * cursos sin asignar, con sus dominios actuales):
+ *
+ * <ul>
+ *   <li><b>Aditivos</b> ({@code avoid}, criterio previo): suma de lo elegido más, por cada curso restante, el
+ *       menor costo de su dominio. Exacta en el sentido clásico: cada curso aportará al menos eso.
+ *   <li><b>Días</b>: un día con clase no deja de tenerla al agregar grupos, así que los días ya usados son
+ *       cota; además cada curso restante aportará al menos los días de su grupo con menos días, y el total
+ *       no puede ser menor que el mayor de esos mínimos.
+ *   <li><b>Cupo</b>: el menor cupo del conjunto solo puede bajar al agregar grupos; el valor final es a lo
+ *       sumo el menor entre el cupo mínimo ya elegido y, por cada curso restante, el mayor cupo de su
+ *       dominio. El costo es el cupo negado, así que esa cota superior del cupo es cota inferior del costo.
+ *   <li><b>Cambios de sede</b>: monótono. Insertar una clase X entre dos consecutivas A y B del día cambia
+ *       el conteo en c(A,X) + c(X,B) - c(A,B) &gt;= 0, porque c es la métrica discreta (0 si misma sede, 1 si
+ *       no) y cumple la desigualdad triangular c(A,B) &lt;= c(A,X) + c(X,B); insertar al inicio o al final
+ *       solo suma. Por eso el valor parcial es cota inferior.
+ *   <li><b>Huecos</b>: no son monótonos, una clase nueva puede llenar un hueco. Con {@code hueco(d)} = fin de
+ *       la última clase - inicio de la primera - minutos de clase del día {@code d}, agregar una clase de
+ *       {@code L} minutos al día {@code d} no encoge el rango (el rango solo crece) y suma {@code L} a los
+ *       minutos de clase, así que el hueco baja a lo sumo {@code L}. Los cursos restantes agregan, cada uno,
+ *       a lo sumo los minutos que más dicta cualquiera de sus grupos ese día; por lo tanto el hueco final de
+ *       cada día es al menos {@code max(0, hueco actual - minutos restantes posibles de ese día)}.
+ * </ul>
+ *
+ * <p>Se poda un nodo cuando su vector de cotas es mayor o igual (lexicográfico, y luego por una cota de los
+ * ids) que la peor de las {@code k} mejores halladas. Un componente de la cota se calcula solo si los
+ * anteriores empatan con la peor. Los grupos de cada curso se prueban por la heurística de los criterios (el
+ * mismo orden de los criterios, cada uno con su valor propio del grupo) y luego por id; si el primero es
+ * aditivo o el cupo, la cota de ese primer componente solo crece a lo largo de esa lista y se corta el
+ * recorrido en cuanto supera a la peor.
+ *
+ * <p>Estado incremental por nivel (sin asignar memoria en el bucle): valores parciales, máscara de días y
+ * cupo mínimo por nivel; y, si hay huecos o cambios de sede, las clases elegidas de cada día en arreglos
+ * ordenados que se actualizan al probar un grupo y se deshacen al volver.
+ */
+final class RankedSearch {
+
+    private static final int DAYS = 7;
+
+    private static final int LEAD = 0;
+    private static final int AVOID = 1;
+    private static final int DAYS_KIND = 2;
+    private static final int GAPS = 3;
+    private static final int SEATS = 4;
+    private static final int CAMPUS = 5;
+
+    private final int n;
+    private final int words;
+    private final int k;
+    private final int nv;
+    private final Ranking ranking;
+    private final Section[] sections;
+    private final int[] courseOf;
+    private final WeekSpans[] spans;
+    private final long[][] conflicts;
+    private final int[] rank;
+    private final int[][] order;
+    private final int[][] byRank;
+    private final long[][][] domains;
+    private final int[] chosen;
+    private final boolean[] assigned;
+    private final ForwardCheckingSolver.Stats stats;
+    private final Budget budget;
+
+    /** Tipo de cada componente del vector. */
+    private final int[] kind;
+    /** Costo de cada grupo en los componentes aditivos (null en los demás). */
+    private final long[][] cost;
+    /** Valor de ordenación de cada grupo por componente (menor primero). */
+    private final long[][] heuristic;
+    private final long[] avoidOf;
+    private final int[] seats;
+    private final int[] dayMask;
+    private final int[] campus;
+    /** Minutos de clase por día que más dicta cualquier grupo del curso. */
+    private final long[][] maxDayMinutes;
+    private final int[] additive;
+    private final int daysAt;
+    private final int gapsAt;
+    private final int seatsAt;
+    private final int campusAt;
+    private final boolean needStruct;
+    private final boolean needRemaining;
+
+    // Estado por nivel.
+    private final long[][] value;
+    private final int[] mask;
+    private final int[] minSeats;
+    private final long[][] remaining;
+    private final long[][] fill;
+
+    // Clases elegidas por día, ordenadas por inicio (solo con huecos o cambios de sede).
+    private final int[][] starts;
+    private final int[][] ends;
+    private final int[][] campuses;
+    private final int[] count = new int[DAYS];
+    private final long[] busy = new long[DAYS];
+    private long gapDelta;
+    private long changeDelta;
+    private final long[][] minAdd;
+    private final long[] bestSeats;
+    private final long[] fewestDays;
+
+    private static final class Entry {
+        final long[] vector;
+        final int[] chosen;
+
+        Entry(long[] vector, int[] chosen) {
+            this.vector = vector;
+            this.chosen = chosen;
+        }
+    }
+
+    private final Comparator<Entry> output;
+    private final PriorityQueue<Entry> top;
+
+    RankedSearch(
+            Problem problem,
+            Section[] sections,
+            int[] courseOf,
+            ForwardCheckingSolver.Stats stats,
+            Budget budget) {
+        this.ranking = problem.ranking();
+        this.n = problem.courses().size();
+        this.k = problem.maxResults();
+        this.sections = sections;
+        this.courseOf = courseOf;
+        this.stats = stats;
+        this.budget = budget;
+        int m = sections.length;
+        this.words = Math.max((m + 63) >>> 6, 1);
+        this.nv = ranking.size();
+
+        // Componentes del vector.
+        kind = new int[nv];
+        int at = 0;
+        if (ranking.lead() != null) {
+            kind[at++] = LEAD;
+        }
+        for (Criterion c : ranking.order()) {
+            kind[at++] = switch (c) {
+                case DAYS -> DAYS_KIND;
+                case GAPS -> GAPS;
+                case AVOID -> AVOID;
+                case SEATS -> SEATS;
+                case CAMPUS_CHANGES -> CAMPUS;
+            };
+        }
+        int additives = 0;
+        int d = -1;
+        int g0 = -1;
+        int s0 = -1;
+        int c0 = -1;
+        for (int i = 0; i < nv; i++) {
+            switch (kind[i]) {
+                case LEAD, AVOID -> additives++;
+                case DAYS_KIND -> d = i;
+                case GAPS -> g0 = i;
+                case SEATS -> s0 = i;
+                default -> c0 = i;
+            }
+        }
+        additive = new int[additives];
+        additives = 0;
+        for (int i = 0; i < nv; i++) {
+            if (kind[i] == LEAD || kind[i] == AVOID) {
+                additive[additives++] = i;
+            }
+        }
+        daysAt = d;
+        gapsAt = g0;
+        seatsAt = s0;
+        campusAt = c0;
+        needStruct = gapsAt >= 0 || campusAt >= 0;
+        needRemaining = additives > 0 || daysAt >= 0 || seatsAt >= 0 || gapsAt >= 0;
+
+        // Datos estáticos por grupo.
+        cost = new long[nv][];
+        heuristic = new long[nv][];
+        avoidOf = new long[m];
+        seats = new int[m];
+        dayMask = new int[m];
+        campus = new int[m];
+        long[] ownGap = new long[m];
+        maxDayMinutes = new long[n][DAYS];
+        int[] maxSpans = new int[n];
+        java.util.Map<String, Integer> campusIds = new java.util.HashMap<>();
+        long[] dayBusy = new long[DAYS];
+        for (int g = 0; g < m; g++) {
+            Section s = sections[g];
+            avoidOf[g] = ranking.avoid().of(s);
+            if (avoidOf[g] < 0) {
+                throw new IllegalArgumentException("El costo de un grupo no puede ser negativo: " + s.id());
+            }
+            if (seatsAt >= 0) {
+                seats[g] = ranking.seats().applyAsInt(s);
+            }
+            campus[g] = campusIds.computeIfAbsent(s.campus(), key -> campusIds.size());
+            WeekSpans w = s.weekSpans();
+            Arrays.fill(dayBusy, 0);
+            int lastDay = -1;
+            int lastEnd = 0;
+            for (int i = 0; i < w.count(); i++) {
+                int day = Metrics.dayOf(w.start(i));
+                dayMask[g] |= 1 << day;
+                dayBusy[day] += w.end(i) - w.start(i);
+                if (day == lastDay) {
+                    ownGap[g] += w.start(i) - lastEnd;
+                }
+                lastDay = day;
+                lastEnd = w.end(i);
+            }
+            for (int day = 0; day < DAYS; day++) {
+                maxDayMinutes[courseOf[g]][day] = Math.max(maxDayMinutes[courseOf[g]][day], dayBusy[day]);
+            }
+            maxSpans[courseOf[g]] = Math.max(maxSpans[courseOf[g]], w.count());
+        }
+        for (int i = 0; i < nv; i++) {
+            heuristic[i] = new long[m];
+            switch (kind[i]) {
+                case LEAD -> {
+                    cost[i] = new long[m];
+                    for (int g = 0; g < m; g++) {
+                        cost[i][g] = ranking.lead().of(sections[g]);
+                        if (cost[i][g] < 0) {
+                            throw new IllegalArgumentException(
+                                    "El costo de un grupo no puede ser negativo: " + sections[g].id());
+                        }
+                        heuristic[i][g] = cost[i][g];
+                    }
+                }
+                case AVOID -> {
+                    cost[i] = avoidOf;
+                    heuristic[i] = avoidOf;
+                }
+                case DAYS_KIND -> {
+                    for (int g = 0; g < m; g++) {
+                        heuristic[i][g] = Integer.bitCount(dayMask[g]);
+                    }
+                }
+                case GAPS -> heuristic[i] = ownGap;
+                case SEATS -> {
+                    for (int g = 0; g < m; g++) {
+                        heuristic[i][g] = -(long) seats[g];
+                    }
+                }
+                default -> {
+                    // Sin valor propio útil: empata y decide el siguiente criterio o el id.
+                }
+            }
+        }
+        int capacity = 1;
+        for (int c = 0; c < n; c++) {
+            capacity += maxSpans[c];
+        }
+        starts = needStruct ? new int[DAYS][capacity] : null;
+        ends = needStruct ? new int[DAYS][capacity] : null;
+        campuses = needStruct ? new int[DAYS][capacity] : null;
+
+        int[] positions = problem.idOrdered() ? ForwardCheckingSolver.Search.positionsInCourse(problem, sections, courseOf) : null;
+        if (problem.idOrdered() && positions == null) {
+            stats.idOrderFallbacks++;
+        }
+        rank = positions != null ? positions : ForwardCheckingSolver.Search.ranks(sections);
+
+        int[] perCourse = new int[n];
+        for (int g = 0; g < m; g++) {
+            perCourse[courseOf[g]]++;
+        }
+        order = new int[n][];
+        byRank = new int[n][];
+        for (int c = 0; c < n; c++) {
+            order[c] = new int[perCourse[c]];
+            perCourse[c] = 0;
+        }
+        for (int g = 0; g < m; g++) {
+            order[courseOf[g]][perCourse[courseOf[g]]++] = g;
+        }
+        for (int c = 0; c < n; c++) {
+            // Orden por rango (ids): con promesa de ids ordenados ya viene así.
+            sortByRank(order[c]);
+            byRank[c] = order[c].clone();
+            sortByHeuristic(order[c]);
+        }
+
+        domains = new long[n + 1][n][words];
+        for (int g = 0; g < m; g++) {
+            domains[0][courseOf[g]][g >>> 6] |= 1L << g;
+        }
+        conflicts = new long[m][];
+        spans = new WeekSpans[m];
+        for (int g = 0; g < m; g++) {
+            spans[g] = sections[g].weekSpans();
+        }
+        chosen = new int[n];
+        assigned = new boolean[n];
+        value = new long[n + 1][nv];
+        mask = new int[n + 1];
+        minSeats = new int[n + 1];
+        minSeats[0] = Integer.MAX_VALUE;
+        remaining = new long[n + 1][nv];
+        fill = new long[n + 1][DAYS];
+        minAdd = new long[n][additive.length];
+        bestSeats = new long[n];
+        fewestDays = new long[n];
+
+        output = this::compare;
+        top = new PriorityQueue<>(output.reversed());
+    }
+
+    private int compare(Entry a, Entry b) {
+        for (int i = 0; i < nv; i++) {
+            if (a.vector[i] != b.vector[i]) {
+                return a.vector[i] < b.vector[i] ? -1 : 1;
+            }
+        }
+        for (int c = 0; c < n; c++) {
+            int x = rank[a.chosen[c]];
+            int y = rank[b.chosen[c]];
+            if (x != y) {
+                return x < y ? -1 : 1;
+            }
+        }
+        return 0;
+    }
+
+    private void sortByRank(int[] groups) {
+        // Inserción estable: pocos grupos por curso; con ids ordenados no mueve nada.
+        for (int i = 1; i < groups.length; i++) {
+            int g = groups[i];
+            int j = i - 1;
+            while (j >= 0 && rank[g] < rank[groups[j]]) {
+                groups[j + 1] = groups[j];
+                j--;
+            }
+            groups[j + 1] = g;
+        }
+    }
+
+    private void sortByHeuristic(int[] groups) {
+        if (groups.length > 16) {
+            Integer[] boxed = new Integer[groups.length];
+            for (int i = 0; i < boxed.length; i++) {
+                boxed[i] = groups[i];
+            }
+            Arrays.sort(boxed, (a, b) -> before(a, b) ? -1 : before(b, a) ? 1 : 0);
+            for (int i = 0; i < boxed.length; i++) {
+                groups[i] = boxed[i];
+            }
+            return;
+        }
+        for (int i = 1; i < groups.length; i++) {
+            int g = groups[i];
+            int j = i - 1;
+            while (j >= 0 && before(g, groups[j])) {
+                groups[j + 1] = groups[j];
+                j--;
+            }
+            groups[j + 1] = g;
+        }
+    }
+
+    private boolean before(int a, int b) {
+        for (int i = 0; i < nv; i++) {
+            long x = heuristic[i][a];
+            long y = heuristic[i][b];
+            if (x != y) {
+                return x < y;
+            }
+        }
+        return rank[a] < rank[b];
+    }
+
+    SearchResult run() {
+        search(0);
+        List<Entry> entries = new ArrayList<>(top);
+        entries.sort(output);
+        int lead = ranking.lead() == null ? 0 : 1;
+        List<Scored> result = new ArrayList<>(entries.size());
+        List<List<Long>> allScores = new ArrayList<>(entries.size());
+        for (Entry e : entries) {
+            List<Section> picked = new ArrayList<>(n);
+            long avoid = 0;
+            for (int c = 0; c < n; c++) {
+                picked.add(sections[e.chosen[c]]);
+                avoid += avoidOf[e.chosen[c]];
+            }
+            List<Long> scores = new ArrayList<>(ranking.order().size());
+            for (int i = 0; i < ranking.order().size(); i++) {
+                long v = e.vector[lead + i];
+                scores.add(ranking.order().get(i) == Criterion.SEATS ? -v : v);
+            }
+            result.add(new Scored(new Schedule(picked), avoid));
+            allScores.add(scores);
+        }
+        return new SearchResult(result, !budget.cut(), stats.nodes, allScores);
+    }
+
+    private boolean full() {
+        return top.size() >= k;
+    }
+
+    private void search(int level) {
+        if (budget.expired()) {
+            return;
+        }
+        stats.nodes++;
+        if (level == n) {
+            record();
+            return;
+        }
+        // MRV: el curso sin asignar con menos grupos (empate: el primero de la solicitud).
+        int v = -1;
+        int bestCard = Integer.MAX_VALUE;
+        int first = -1;
+        for (int c = 0; c < n; c++) {
+            if (assigned[c]) {
+                continue;
+            }
+            if (first < 0) {
+                first = c;
+            }
+            int card = 0;
+            for (long w : domains[level][c]) {
+                card += Long.bitCount(w);
+            }
+            if (card < bestCard) {
+                bestCard = card;
+                v = c;
+            }
+        }
+        scanDomains(level);
+        if (full()) {
+            // Si ya ni el mejor caso de este nodo mejora a la peor, solo queda decidir por ids: se asignan los
+            // cursos en el orden de la solicitud, así la cota por ids es exacta y la poda es mucho más fuerte.
+            aggregate(level, -1);
+            if (nodeTied(level)) {
+                v = first;
+            }
+        }
+        aggregate(level, v);
+
+        long[] dv = domains[level][v];
+        for (int g : order[v]) {
+            if ((dv[g >>> 6] & (1L << g)) == 0) {
+                continue;
+            }
+            // Si el primer componente (aditivo o cupo) ya supera a la peor, también los grupos siguientes.
+            if (full() && firstExceeds(level, g)) {
+                break;
+            }
+            apply(level, g);
+            chosen[v] = g;
+            if (full() && prunable(level, v, g)) {
+                undo(g);
+                continue;
+            }
+            if (!filter(level, v, g)) {
+                undo(g);
+                continue;
+            }
+            assigned[v] = true;
+            search(level + 1);
+            assigned[v] = false;
+            undo(g);
+            if (budget.expired()) {
+                return;
+            }
+        }
+    }
+
+    /**
+     * Para cada curso sin asignar, lo mínimo (o máximo) que sus grupos del dominio actual aportan a cada
+     * componente: menor costo aditivo, mayor cupo y menos días. Una pasada por los dominios por nodo.
+     */
+    private void scanDomains(int level) {
+        if (!needRemaining) {
+            return;
+        }
+        for (int c = 0; c < n; c++) {
+            if (assigned[c]) {
+                continue;
+            }
+            long[] mins = minAdd[c];
+            for (int a = 0; a < additive.length; a++) {
+                mins[a] = Long.MAX_VALUE;
+            }
+            long maxSeat = Long.MIN_VALUE;
+            long minDays = Long.MAX_VALUE;
+            long[] d = domains[level][c];
+            for (int w = 0; w < words; w++) {
+                long bits = d[w];
+                while (bits != 0) {
+                    int g = (w << 6) + Long.numberOfTrailingZeros(bits);
+                    bits &= bits - 1;
+                    for (int a = 0; a < additive.length; a++) {
+                        mins[a] = Math.min(mins[a], cost[additive[a]][g]);
+                    }
+                    if (seatsAt >= 0) {
+                        maxSeat = Math.max(maxSeat, seats[g]);
+                    }
+                    if (daysAt >= 0) {
+                        minDays = Math.min(minDays, Integer.bitCount(dayMask[g]));
+                    }
+                }
+            }
+            bestSeats[c] = maxSeat;
+            fewestDays[c] = minDays;
+        }
+    }
+
+    /**
+     * Lo que los cursos sin asignar, salvo {@code v}, aportarán como mínimo a cada componente (ver la
+     * documentación de la clase), a partir de {@link #scanDomains}.
+     */
+    private void aggregate(int level, int v) {
+        long[] rem = remaining[level];
+        Arrays.fill(rem, 0);
+        Arrays.fill(fill[level], 0);
+        if (seatsAt >= 0) {
+            rem[seatsAt] = Long.MAX_VALUE;
+        }
+        if (!needRemaining) {
+            return;
+        }
+        for (int c = 0; c < n; c++) {
+            if (assigned[c] || c == v) {
+                continue;
+            }
+            for (int a = 0; a < additive.length; a++) {
+                rem[additive[a]] += minAdd[c][a];
+            }
+            if (seatsAt >= 0) {
+                rem[seatsAt] = Math.min(rem[seatsAt], bestSeats[c]);
+            }
+            if (daysAt >= 0) {
+                rem[daysAt] = Math.max(rem[daysAt], fewestDays[c]);
+            }
+            if (gapsAt >= 0) {
+                for (int day = 0; day < DAYS; day++) {
+                    fill[level][day] += maxDayMinutes[c][day];
+                }
+            }
+        }
+    }
+
+    /** {@code true} si la cota de cada componente del nodo (sin elegir aún el siguiente grupo) es igual a la de la peor. */
+    private boolean nodeTied(int level) {
+        Entry worst = top.peek();
+        for (int i = 0; i < nv; i++) {
+            long b;
+            switch (kind[i]) {
+                case LEAD, AVOID -> b = value[level][i] + remaining[level][i];
+                case DAYS_KIND -> b = Math.max(value[level][i], remaining[level][i]);
+                case SEATS -> b = -Math.min(minSeats[level], remaining[level][i]);
+                case GAPS -> {
+                    long sum = 0;
+                    for (int d = 0; d < DAYS; d++) {
+                        sum += Math.max(0, gapOf(d) - fill[level][d]);
+                    }
+                    b = sum;
+                }
+                default -> b = value[level][i];
+            }
+            if (b != worst.vector[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** {@code true} si la cota del primer componente con {@code g} ya es mayor que la de la peor. */
+    private boolean firstExceeds(int level, int g) {
+        long bound;
+        switch (kind[0]) {
+            case LEAD, AVOID -> bound = value[level][0] + cost[0][g] + remaining[level][0];
+            case SEATS -> bound = -Math.min(Math.min(minSeats[level], seats[g]), remaining[level][0]);
+            default -> {
+                return false;
+            }
+        }
+        return bound > top.peek().vector[0];
+    }
+
+    /** Estado del siguiente nivel tras elegir {@code g}: valores parciales, días, cupo y clases por día. */
+    private void apply(int level, int g) {
+        long[] now = value[level];
+        long[] next = value[level + 1];
+        int newMask = mask[level] | dayMask[g];
+        int newSeats = seatsAt >= 0 ? Math.min(minSeats[level], seats[g]) : minSeats[level];
+        mask[level + 1] = newMask;
+        minSeats[level + 1] = newSeats;
+        for (int i = 0; i < nv; i++) {
+            switch (kind[i]) {
+                case LEAD, AVOID -> next[i] = now[i] + cost[i][g];
+                case DAYS_KIND -> next[i] = Integer.bitCount(newMask);
+                case SEATS -> next[i] = -(long) newSeats;
+                default -> {
+                    // Huecos y cambios de sede: abajo, con las clases por día.
+                }
+            }
+        }
+        if (needStruct) {
+            insert(g);
+            if (gapsAt >= 0) {
+                next[gapsAt] = now[gapsAt] + gapDelta;
+            }
+            if (campusAt >= 0) {
+                next[campusAt] = now[campusAt] + changeDelta;
+            }
+        }
+    }
+
+    private void undo(int g) {
+        if (!needStruct) {
+            return;
+        }
+        WeekSpans w = spans[g];
+        for (int i = 0; i < w.count(); i++) {
+            int s = w.start(i);
+            int d = Metrics.dayOf(s);
+            int c = count[d];
+            int[] st = starts[d];
+            int p = 0;
+            while (st[p] != s) {
+                p++;
+            }
+            System.arraycopy(st, p + 1, st, p, c - p - 1);
+            System.arraycopy(ends[d], p + 1, ends[d], p, c - p - 1);
+            System.arraycopy(campuses[d], p + 1, campuses[d], p, c - p - 1);
+            count[d] = c - 1;
+            busy[d] -= w.end(i) - s;
+        }
+    }
+
+    /** Hueco del día: rango de las clases menos los minutos de clase. */
+    private long gapOf(int d) {
+        int c = count[d];
+        return c < 2 ? 0 : ends[d][c - 1] - starts[d][0] - busy[d];
+    }
+
+    /** Inserta las clases del grupo en su día y deja en {@code gapDelta} y {@code changeDelta} lo que cambió. */
+    private void insert(int g) {
+        WeekSpans w = spans[g];
+        int campusId = campus[g];
+        long gaps = 0;
+        long changes = 0;
+        for (int i = 0; i < w.count(); i++) {
+            int s = w.start(i);
+            int e = w.end(i);
+            int d = Metrics.dayOf(s);
+            long before = gapOf(d);
+            int c = count[d];
+            int[] st = starts[d];
+            int p = c;
+            while (p > 0 && st[p - 1] > s) {
+                p--;
+            }
+            System.arraycopy(st, p, st, p + 1, c - p);
+            System.arraycopy(ends[d], p, ends[d], p + 1, c - p);
+            System.arraycopy(campuses[d], p, campuses[d], p + 1, c - p);
+            st[p] = s;
+            ends[d][p] = e;
+            campuses[d][p] = campusId;
+            count[d] = c + 1;
+            busy[d] += e - s;
+            int[] cp = campuses[d];
+            boolean prev = p > 0;
+            boolean next = p < c;
+            if (prev && cp[p - 1] != campusId) {
+                changes++;
+            }
+            if (next && cp[p + 1] != campusId) {
+                changes++;
+            }
+            if (prev && next && cp[p - 1] != cp[p + 1]) {
+                changes--;
+            }
+            gaps += gapOf(d) - before;
+        }
+        gapDelta = gaps;
+        changeDelta = changes;
+    }
+
+    /** Cota inferior del componente {@code i} para el nodo con {@code g} ya aplicado. */
+    private long bound(int level, int i) {
+        return switch (kind[i]) {
+            case LEAD, AVOID -> value[level + 1][i] + remaining[level][i];
+            case DAYS_KIND -> Math.max(value[level + 1][i], remaining[level][i]);
+            case SEATS -> -Math.min(minSeats[level + 1], remaining[level][i]);
+            case GAPS -> {
+                long sum = 0;
+                for (int d = 0; d < DAYS; d++) {
+                    sum += Math.max(0, gapOf(d) - fill[level][d]);
+                }
+                yield sum;
+            }
+            default -> value[level + 1][i];
+        };
+    }
+
+    /**
+     * {@code true} si ninguna combinación de este nodo puede ser mejor que la peor de las {@code k} halladas:
+     * su vector de cotas es mayor, o igual y con ids no menores.
+     */
+    private boolean prunable(int level, int v, int g) {
+        Entry worst = top.peek();
+        for (int i = 0; i < nv; i++) {
+            long b = bound(level, i);
+            long w = worst.vector[i];
+            if (b != w) {
+                return b > w;
+            }
+        }
+        // Empate en todos los criterios: decide el orden por ids; cota con el menor id posible de cada curso.
+        for (int c = 0; c < n; c++) {
+            int lower;
+            if (c == v) {
+                lower = rank[g];
+            } else if (assigned[c]) {
+                lower = rank[chosen[c]];
+            } else {
+                lower = minRank(domains[level][c], byRank[c]);
+            }
+            int w = rank[worst.chosen[c]];
+            if (lower != w) {
+                return lower > w;
+            }
+        }
+        return true;
+    }
+
+    private int minRank(long[] domain, int[] byRank) {
+        for (int g : byRank) {
+            if ((domain[g >>> 6] & (1L << g)) != 0) {
+                return rank[g];
+            }
+        }
+        throw new IllegalStateException("dominio vacío");
+    }
+
+    /** Fila de cruces de {@code g}: los grupos de otros cursos cuyas franjas se solapan con las suyas. */
+    private long[] conflictsOf(int g) {
+        stats.conflictRows++;
+        long[] row = new long[words];
+        WeekSpans mine = spans[g];
+        int course = courseOf[g];
+        for (int b = 0; b < spans.length; b++) {
+            if (courseOf[b] != course && mine.overlaps(spans[b])) {
+                row[b >>> 6] |= 1L << b;
+            }
+        }
+        return row;
+    }
+
+    /** Forward checking: dominios del siguiente nivel sin los grupos que chocan con {@code g}. */
+    private boolean filter(int level, int v, int g) {
+        long[] conf = conflicts[g];
+        if (conf == null) {
+            conf = conflicts[g] = conflictsOf(g);
+        }
+        for (int c = 0; c < n; c++) {
+            if (assigned[c] || c == v) {
+                continue;
+            }
+            long[] from = domains[level][c];
+            long[] to = domains[level + 1][c];
+            long any = 0;
+            for (int w = 0; w < words; w++) {
+                long x = from[w] & ~conf[w];
+                to[w] = x;
+                any |= x;
+            }
+            if (any == 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void record() {
+        long[] vector = value[n].clone();
+        Entry entry = new Entry(vector, chosen.clone());
+        if (!full()) {
+            top.add(entry);
+        } else if (compare(entry, top.peek()) < 0) {
+            top.poll();
+            top.add(entry);
+        }
+    }
+}

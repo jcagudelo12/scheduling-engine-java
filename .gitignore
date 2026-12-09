@@ -57,3 +57,6 @@ bench/itm/cache/
 # Universidad simulada (university/): claves de desarrollo y entorno virtual local
 university/.env
 university/.venv/
+
+# Worktrees temporales de los agentes de Claude Code
+.claude/worktrees/

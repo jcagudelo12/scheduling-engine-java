@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  DEFAULT_TIMEOUT_MS, FILTER_MODES, TIMEOUT_MESSAGE,
+  CRITERIA, DEFAULT_TIMEOUT_MS, FILTER_MODES, MAX_CRITERIA, TIMEOUT_MESSAGE, criteriaFrom, scoresText,
   buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToAvoid, cellsToWindows, conflictsText,
   courseColors, creditsText, decodeTokenPayload, errorMessage, filtersFrom, hasFilters, hhmmToMinutes, minutesToHHMM,
   noOptionsText, parseCourses, parseFilterList, reasonText, sectionExtraText, selectionFrom, slotsText, timeoutFromQuery,
@@ -226,4 +226,39 @@ test('jornada y sede del grupo, y el aviso de asignaturas sin grupos', () => {
     /Con los filtros elegidos, estas asignaturas no tienen ningún grupo disponible: MAT101, FIS101/);
   assert.match(noOptionsText(['MAT101'], false), /ningún grupo con cupo disponible: MAT101/);
   assert.match(reasonText({ course: 'MAT', from: 'MAT-01', to: 'MAT-02', reason: 'filtered' }), /no cumple los filtros/);
+});
+
+// Criterios de orden
+
+test('los criterios elegidos salen en el orden de los selectores y sin los vacíos', () => {
+  assert.deepEqual(criteriaFrom(['days', '', 'gaps', 'avoid', '', '']), { criteria: ['days', 'gaps', 'avoid'], error: null });
+  assert.deepEqual(criteriaFrom(['', '', '']), { criteria: [], error: null });
+  assert.deepEqual(criteriaFrom(undefined), { criteria: [], error: null });
+  assert.equal(MAX_CRITERIA, 5);
+  assert.deepEqual(CRITERIA.map((c) => c.key).sort(), ['avoid', 'campus_changes', 'days', 'gaps', 'seats']);
+});
+
+test('un criterio repetido o desconocido es un error legible', () => {
+  assert.match(criteriaFrom(['days', 'gaps', 'days']).error, /No repitas "Menos días con clase"/);
+  assert.match(criteriaFrom(['fama']).error, /Criterio desconocido: fama/);
+  assert.deepEqual(criteriaFrom(['days', 'days']).criteria, []);
+});
+
+test('criteria solo viaja en la solicitud si el estudiante eligió alguno', () => {
+  const base = { studentId: 'e1', courses: ['MAT101'], avoid: [], withToken: false };
+  assert.equal('criteria' in buildCombinationsRequest(base), false);
+  assert.equal('criteria' in buildCombinationsRequest({ ...base, criteria: [] }), false);
+  assert.deepEqual(buildCombinationsRequest({ ...base, criteria: ['gaps', 'days'] }).criteria, ['gaps', 'days']);
+  const alt = buildAlternativesRequest({ ...base, selection: { MAT101: 'M1' }, criteria: ['seats'] });
+  assert.deepEqual(alt.criteria, ['seats']);
+  assert.equal('criteria' in buildAlternativesRequest({ ...base, selection: {} }), false);
+});
+
+test('los puntajes de una combinación se explican en español', () => {
+  assert.equal(
+    scoresText({ days: 3, gaps: 0, seats: 5, campus_changes: 1, avoid: 2 }),
+    '3 días con clase · sin huecos entre clases · cupo mínimo 5 · 1 cambio de sede · franjas a evitar: 2');
+  assert.equal(scoresText({ days: 1, gaps: 90, campus_changes: 0 }), '1 día con clase · 90 min de huecos entre clases · sin cambios de sede');
+  assert.equal(scoresText(undefined), '');
+  assert.equal(scoresText({}), '');
 });

@@ -22,6 +22,9 @@ import sched.domain.Section;
  * del grupo. Si es {@code false} (lo normal fuera del catálogo), el solver ordena los ids él mismo. El
  * solver comprueba la promesa en una pasada al armar la búsqueda; si no se cumple, ignora la promesa y
  * ordena los ids él mismo, así que un {@code true} equivocado no cambia el resultado.
+ *
+ * <p>{@code ranking} es opcional ({@code null} = sin criterios del estudiante): con él, las combinaciones se
+ * ordenan por los criterios en orden lexicográfico y {@code cost} se ignora (ver {@link Ranking}).
  */
 public record Problem(
         List<CourseId> courses,
@@ -29,7 +32,8 @@ public record Problem(
         int maxResults,
         SectionCost cost,
         Duration timeLimit,
-        boolean idOrdered) {
+        boolean idOrdered,
+        Ranking ranking) {
 
     public Problem {
         // Un curso repetido no puede aportar dos grupos: se conserva la primera aparición.
@@ -39,6 +43,17 @@ public record Problem(
         if (timeLimit != null && timeLimit.isNegative()) {
             throw new IllegalArgumentException("El tiempo máximo no puede ser negativo: " + timeLimit);
         }
+    }
+
+    /** Problema sin criterios del estudiante: se ordena por {@code cost}. */
+    public Problem(
+            List<CourseId> courses,
+            List<Section> candidates,
+            int maxResults,
+            SectionCost cost,
+            Duration timeLimit,
+            boolean idOrdered) {
+        this(courses, candidates, maxResults, cost, timeLimit, idOrdered, null);
     }
 
     /** Problema con costo y tiempo máximo, sin promesa de orden por id. */
@@ -55,6 +70,10 @@ public record Problem(
     /** Problema sin costo. */
     public Problem(List<CourseId> courses, List<Section> candidates, int maxResults) {
         this(courses, candidates, maxResults, SectionCost.ZERO);
+    }
+
+    boolean hasRanking() {
+        return ranking != null && ranking.size() > 0;
     }
 
     boolean hasCost() {

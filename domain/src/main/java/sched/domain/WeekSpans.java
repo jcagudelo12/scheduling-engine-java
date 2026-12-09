@@ -103,6 +103,16 @@ public final class WeekSpans {
         return false;
     }
 
+    /** Inicio (minuto de la semana) del intervalo {@code i}, de {@code 0} a {@code count() - 1}. */
+    public int start(int i) {
+        return spans[2 * i];
+    }
+
+    /** Fin (exclusivo) del intervalo {@code i}. */
+    public int end(int i) {
+        return spans[2 * i + 1];
+    }
+
     /** Número de intervalos disjuntos. */
     public int count() {
         return spans.length / 2;

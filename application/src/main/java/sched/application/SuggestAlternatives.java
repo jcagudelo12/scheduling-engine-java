@@ -19,12 +19,14 @@ import java.util.Map;
 import java.util.Set;
 import sched.application.ports.EngineMetrics;
 import sched.domain.CourseId;
+import sched.domain.Criterion;
 import sched.domain.EnrollmentRules;
 import sched.domain.Preferences;
 import sched.domain.Section;
 import sched.domain.SectionId;
 import sched.domain.StudentContext;
 import sched.solver.Problem;
+import sched.solver.Ranking;
 import sched.solver.Scored;
 import sched.solver.SearchResult;
 import sched.solver.SectionCost;
@@ -51,6 +53,12 @@ import sched.solver.Solver;
  * de franjas (decenas como mucho), así que el costo total, a lo sumo n·(W + máxima penalización),
  * queda muy lejos de desbordar un {@code long}. La distancia y la penalización que se devuelven
  * se recalculan de la combinación, no se decodifican del costo.
+ *
+ * <p><b>Criterios del estudiante.</b> Si el estudiante eligió criterios de orden
+ * ({@link sched.domain.Criterion}), el orden pasa a ser: primero la distancia (siempre manda, para conservar su
+ * selección), luego esos criterios en el orden que dio (la penalización de {@code avoid} solo cuenta si la pidió)
+ * y, a igual puntaje, los ids de grupo. Se comparan como un vector, sin la codificación en un solo número de
+ * arriba. Sin criterios, todo funciona como se describe arriba.
  *
  * <p><b>Razones del cambio</b> (por curso con elección cuyo grupo cambia): {@code NO_SEATS} si el
  * grupo elegido no tiene cupo o no existe; {@code CLASH} si tiene cupo pero se cruza con otro
@@ -81,7 +89,8 @@ public final class SuggestAlternatives {
             int totalCredits,
             int maxCredits,
             List<Section> candidates,
-            Map<CourseId, Selected> selected) {
+            Map<CourseId, Selected> selected,
+            Map<SectionId, Integer> seats) {
     }
 
     private final Solver solver;
@@ -170,7 +179,11 @@ public final class SuggestAlternatives {
                 candidates.sort(Comparator.<Section>comparingInt(c -> order.indexOf(c.course()))
                         .thenComparing(Section::id));
             }
-            return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, selected);
+            // Solo si el estudiante pidió ordenar por cupo: el cupo de cada candidato (el solver recibe grupos, no cupos).
+            Map<SectionId, Integer> seats = student.criteria().contains(Criterion.SEATS)
+                    ? Ranks.seatsOf(catalog, candidates)
+                    : Map.of();
+            return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, selected, seats);
         });
 
         CreditCheck.verify(snapshot.totalCredits(), snapshot.maxCredits());
@@ -191,18 +204,32 @@ public final class SuggestAlternatives {
         snapshot.selected().forEach((course, s) -> chosen.put(course, s.id()));
         Preferences preferences = student.preferences();
         Penalties penalties = new Penalties(snapshot.candidates(), preferences);
-        SectionCost cost = lexicographicCost(snapshot.candidates(), chosen, penalties);
+        boolean ranked = !student.criteria().isEmpty();
+        // Sin criterios del estudiante: un solo costo aditivo (distancia y penalización), como siempre.
+        SectionCost cost = ranked ? SectionCost.ZERO : lexicographicCost(snapshot.candidates(), chosen, penalties);
+        // Con criterios: primero la distancia (criterio previo, 1 por grupo cambiado) y luego los del estudiante.
+        Ranking ranking = !ranked
+                ? null
+                : new Ranking(
+                        section -> {
+                            SectionId own = chosen.get(section.course());
+                            return own != null && !own.equals(section.id()) ? 1L : 0L;
+                        },
+                        student.criteria(),
+                        penalties::of,
+                        Ranks.seatsFunction(snapshot.seats()));
         // idOrdered: los candidatos salen de openSectionsOf (y de su reordenamiento por curso e id): ver Problem#idOrdered.
         Problem problem = new Problem(
-                student.eligibleCourses(), snapshot.candidates(), maxAlternatives, cost, searchTimeout, true);
+                student.eligibleCourses(), snapshot.candidates(), maxAlternatives, cost, searchTimeout, true, ranking);
 
         long started = System.nanoTime();
         SearchResult found = solver.search(problem);
         metrics.searchFinished(EngineMetrics.Operation.ALTERNATIVES, Duration.ofNanos(System.nanoTime() - started),
                 found.results().size(), found.complete(), found.nodes());
         List<Alternative> alternatives = new ArrayList<>();
-        for (Scored scored : found.results()) {
-            alternatives.add(describe(scored, student.eligibleCourses(), chosen, reasons, penalties));
+        for (int i = 0; i < found.results().size(); i++) {
+            alternatives.add(describe(found.results().get(i), student.eligibleCourses(), chosen, reasons, penalties,
+                    student.criteria().isEmpty() ? Map.of() : Ranks.scores(student.criteria(), found, i)));
         }
         return new Alternatives(snapshot.seq(), snapshot.stale(), snapshot.totalCredits(), snapshot.maxCredits(),
                 selectionValid, conflicts, alternatives, found.complete(),
@@ -307,7 +334,8 @@ public final class SuggestAlternatives {
             List<CourseId> courses,
             Map<CourseId, SectionId> chosen,
             Map<CourseId, Reason> reasons,
-            Penalties penalties) {
+            Penalties penalties,
+            Map<Criterion, Long> scores) {
         Map<CourseId, Section> byCourse = new HashMap<>();
         long penalty = 0;
         for (Section section : scored.schedule().sections()) {
@@ -326,6 +354,6 @@ public final class SuggestAlternatives {
                 changes.add(new Change(course, from, to.id(), reasons.getOrDefault(course, Reason.REARRANGED)));
             }
         }
-        return new Alternative(scored.schedule(), distance, penalty, changes);
+        return new Alternative(scored.schedule(), distance, penalty, changes, scores);
     }
 }

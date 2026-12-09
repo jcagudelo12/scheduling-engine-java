@@ -27,6 +27,7 @@ import sched.application.IngestState;
 import sched.application.SuggestAlternatives;
 import sched.application.ports.EngineMetrics;
 import sched.domain.CourseId;
+import sched.domain.Criterion;
 import sched.domain.Preferences;
 import sched.domain.SectionId;
 import sched.domain.StudentContext;
@@ -49,6 +50,9 @@ import tools.jackson.databind.json.JsonMapper;
  *     &lt;carpeta con scenario.json, students.json y alternatives.json&gt; &lt;salida.tsv&gt; [timeout_ms=150] [pasadas=2] [maxCombinaciones=5] [maxAlternativas=5]
  * </pre>
  *
+ * <p>Con la variable de entorno {@code CRITERIA=days,gaps,avoid} cada solicitud lleva esos criterios de orden del
+ * estudiante (ver {@link Criterion}); sin ella, ninguno.
+ *
  * <p>{@code timeout_ms = 0} busca sin tiempo máximo (puede tardar muchísimo: úselo solo con una muestra). Se
  * repite todo {@code pasadas} veces y solo se escribe la última, ya con la JVM caliente. Una fila por solicitud:
  * tipo, curso(s) pedidos, grupos abiertos candidatos (ya con los filtros del estudiante, si los trae), el curso con más grupos, si lleva {@code avoid}, nodos,
@@ -69,7 +73,27 @@ public final class SearchEffort {
         }
     }
 
+    /**
+     * Criterios de orden que se agregan a cada solicitud, de la variable de entorno {@code CRITERIA} (nombres de la API
+     * separados por coma, por ejemplo {@code days,gaps,avoid}). Vacía o ausente: ninguno, como antes.
+     */
+    private static final List<Criterion> CRITERIA = criteriaFromEnvironment();
+
     private SearchEffort() {
+    }
+
+    private static List<Criterion> criteriaFromEnvironment() {
+        String raw = System.getenv("CRITERIA");
+        List<Criterion> criteria = new ArrayList<>();
+        if (raw != null) {
+            for (String name : raw.split(",")) {
+                if (!name.isBlank()) {
+                    criteria.add(Criterion.fromWireName(name.strip())
+                            .orElseThrow(() -> new IllegalArgumentException("criterio desconocido: " + name)));
+                }
+            }
+        }
+        return criteria;
     }
 
     public static void main(String[] args) throws Exception {
@@ -199,7 +223,7 @@ public final class SearchEffort {
                     w.get("start_minute").asInt(), w.get("end_minute").asInt()).orElseThrow());
         }
         return new StudentContext(new StudentId(body.get("student_id").asString()), courses, new Preferences(avoid),
-                new StudentFilters(shifts, campuses, allowed));
+                new StudentFilters(shifts, campuses, allowed), CRITERIA);
     }
 
     private static void row(PrintWriter out, String kind, int idx, StudentContext student, CatalogReplica replica,
@@ -235,6 +259,9 @@ public final class SearchEffort {
                 .append(" complete=").append(c.complete()).append(" without=").append(c.coursesWithoutOptions());
         for (ScoredSchedule s : c.schedules()) {
             sb.append(" | ").append(ids(s.schedule())).append(" p=").append(s.penalty());
+            if (!s.scores().isEmpty()) {
+                sb.append(" s=").append(s.scores());
+            }
         }
         return sb.toString();
     }
@@ -249,6 +276,9 @@ public final class SearchEffort {
         for (Alternatives.Alternative alt : a.alternatives()) {
             sb.append(" | ").append(ids(alt.schedule())).append(" d=").append(alt.distance())
                     .append(" p=").append(alt.penalty()).append(" ").append(alt.changes());
+            if (!alt.scores().isEmpty()) {
+                sb.append(" s=").append(alt.scores());
+            }
         }
         return sb.toString();
     }

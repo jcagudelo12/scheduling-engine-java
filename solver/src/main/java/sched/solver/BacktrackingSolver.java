@@ -15,6 +15,9 @@ import sched.domain.Section;
  * ordena por costo total (y luego por ids de grupo en el orden de cursos) y corta. Es
  * deliberadamente simple: no hace ramificación y poda, y sirve de oráculo del top-K.
  *
+ * <p>Con criterios del estudiante ({@link Problem#ranking()}) enumera todo, puntúa cada combinación con
+ * {@link Metrics} y ordena por el vector lexicográfico y luego por ids de grupo: es el oráculo de {@link RankedSearch}.
+ *
  * <p>Si {@link Problem#timeLimit()} vence, corta y devuelve lo enumerado hasta ese momento con
  * {@code complete = false}; con costo, entonces, no es un top-K garantizado.
  */
@@ -37,6 +40,9 @@ public final class BacktrackingSolver implements Solver {
             options.add(sections);
         }
 
+        if (problem.hasRanking()) {
+            return ranked(problem, options);
+        }
         int limit = problem.hasCost() ? Integer.MAX_VALUE : problem.maxResults();
         List<Schedule> found = new ArrayList<>();
         Budget budget = Budget.of(problem);
@@ -56,6 +62,45 @@ public final class BacktrackingSolver implements Solver {
         }
         scored.sort(Comparator.comparingLong(Scored::cost).thenComparing(BacktrackingSolver::compareIds));
         return new SearchResult(scored.subList(0, Math.min(problem.maxResults(), scored.size())), complete);
+    }
+
+    /**
+     * Con criterios del estudiante: enumera todas las combinaciones, calcula cada criterio con
+     * {@link Metrics} (la definición directa) y ordena por el vector lexicográfico y luego por ids de grupo.
+     */
+    private static SearchResult ranked(Problem problem, List<List<Section>> options) {
+        Ranking ranking = problem.ranking();
+        List<Schedule> found = new ArrayList<>();
+        Budget budget = Budget.of(problem);
+        search(options, 0, new ArrayList<>(options.size()), found, Integer.MAX_VALUE, budget);
+
+        record Ranked(Scored scored, List<Long> scores, long[] vector) {
+        }
+        List<Ranked> all = new ArrayList<>(found.size());
+        for (Schedule schedule : found) {
+            long[] natural = Metrics.natural(schedule.sections(), ranking);
+            long avoid = 0;
+            for (Section s : schedule.sections()) {
+                avoid += ranking.avoid().of(s);
+            }
+            List<Long> scores = new ArrayList<>(natural.length);
+            for (long value : natural) {
+                scores.add(value);
+            }
+            all.add(new Ranked(new Scored(schedule, avoid), scores,
+                    Metrics.vector(schedule.sections(), ranking, natural)));
+        }
+        all.sort((a, b) -> {
+            int c = Metrics.compare(a.vector(), b.vector());
+            return c != 0 ? c : compareIds(a.scored(), b.scored());
+        });
+        List<Scored> top = new ArrayList<>();
+        List<List<Long>> topScores = new ArrayList<>();
+        for (int i = 0; i < Math.min(problem.maxResults(), all.size()); i++) {
+            top.add(all.get(i).scored());
+            topScores.add(all.get(i).scores());
+        }
+        return new SearchResult(top, !budget.cut(), -1, topScores);
     }
 
     private static int compareIds(Scored a, Scored b) {

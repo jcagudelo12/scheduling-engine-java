@@ -204,3 +204,9 @@ footer.site { margin-top: 2rem; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Criterios de orden: un selector por posición (1.º, 2.º, ...). */
+ol.criteria { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
+ol.criteria li { display: flex; gap: .5rem; align-items: center; }
+ol.criteria label { min-width: 2.5rem; font-weight: 600; }
+ol.criteria select { min-height: 2.75rem; max-width: 100%; }
