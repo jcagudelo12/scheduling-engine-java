@@ -189,5 +189,12 @@ materias propedéuticas en `propedeuticas`.
   el [laboratorio](../../lab/README.md#1-escenario) lo ofrece con una casilla. Con `--jornada-sede` además se inventan
   jornada y sede para los grupos y los estudiantes filtran por ellas
   ([`bench/README.md`](../README.md#escenario-realista---plans---jornada-sede)).
-- **Catálogo de demostración (`DemoCatalog`)** (todavía no hecho): hoy no usa `planes.json`.
+- **Catálogo de demostración** (hecho): `demo-catalog` (y `lab/run-demo.sh`) lee `bench/itm/planes.json` y arma el catálogo
+  de la demo con las materias y créditos reales: `RealDemoCatalog` en el simulador. Aplica las mismas reglas que el generador
+  de `bench/` (solo programas validados, sin repetir los que comparten malla, una materia por nombre y créditos, casillas
+  genéricas por programa y nivel; se omiten las de 0 créditos y los recuadros sin nombre legible) y limpia las marcas del
+  PDF de los nombres ("(33) T-P", códigos). Los grupos, horarios, jornadas, sedes y cupos son inventados y salen de una
+  semilla fija (`--seed`, 42). El id de cada curso es el nombre en mayúsculas, recortado a 20 caracteres
+  (`ALGEBRA-LINEAL`, `ADMINI-BASES-DATOS`; con un sufijo de 4 letras/números si chocan). Para volver al catálogo
+  inventado: `demo-catalog --catalogo sintetico`. Ver [`docs/simulador.md`](../../docs/simulador.md).
 - El simulador de la tesis no lo usa y no cambia.

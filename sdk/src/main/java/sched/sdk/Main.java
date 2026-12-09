@@ -69,7 +69,8 @@ public final class Main {
         FuenteAcademica fuente = postgres;
         if (config.deteccion() == Configuracion.Deteccion.INCREMENTAL) {
             if (config.incrementalPosible()) {
-                fuente = new LectorIncremental(postgres, reloj, config.solape(), config.lecturaCompletaCada());
+                fuente = new LectorIncremental(postgres, reloj, config.solape(), config.lecturaCompletaCada(),
+                        config.huellaCada()).conMetricas(metricas);
             } else {
                 log.warn("SDK_DETECCION=incremental, pero hay consultas propias (SDK_SQL_GRUPOS, SDK_SQL_ASIGNATURAS o "
                         + "SDK_SQL_REGLAS) sin SDK_SQL_CAMBIOS y SDK_SQL_HUELLAS: se usa la lectura completa");

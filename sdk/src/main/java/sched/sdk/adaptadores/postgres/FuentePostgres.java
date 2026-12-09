@@ -55,6 +55,9 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
     public static final String SQL_HUELLAS = "SELECT group_count, group_id_hash, credits_hash, max_credits, now() AS db_now "
             + "FROM sdk_huellas";
 
+    /** La hora de la base al empezar la transacción, sin huellas: la marca de un ciclo en que no se calculan. */
+    public static final String SQL_AHORA = "SELECT now() AS db_now";
+
     /** Tiempo máximo por consulta si no se indica otro. */
     public static final int TIEMPO_CONSULTA_MS = 5000;
 
@@ -130,15 +133,23 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
 
     @Override
     public LecturaCambios leerCambios(Instant desde) throws FuenteNoDisponible {
+        return leerCambios(desde, true);
+    }
+
+    @Override
+    public LecturaCambios leerCambios(Instant desde, boolean conHuellas) throws FuenteNoDisponible {
         return enTransaccion(c -> {
             int filas = 0;
-            // Primero las huellas: la transacción (y su "now()") empieza aquí, antes de leer cualquier grupo.
-            Huellas huellas;
+            // Primero las huellas (o, si no se piden, solo la hora): la transacción y su "now()" empiezan aquí, antes
+            // de leer cualquier grupo.
+            Huellas huellas = null;
             Instant marca;
-            try (PreparedStatement p = c.prepareStatement(sqlHuellas); ResultSet r = p.executeQuery()) {
+            try (PreparedStatement p = c.prepareStatement(conHuellas ? sqlHuellas : SQL_AHORA); ResultSet r = p.executeQuery()) {
                 r.next();
-                huellas = new Huellas(r.getLong("group_count"), r.getLong("group_id_hash"), r.getLong("credits_hash"),
-                        r.getInt("max_credits"));
+                if (conHuellas) {
+                    huellas = new Huellas(r.getLong("group_count"), r.getLong("group_id_hash"), r.getLong("credits_hash"),
+                            r.getInt("max_credits"));
+                }
                 marca = r.getObject("db_now", OffsetDateTime.class).toInstant();
                 filas++;
             }

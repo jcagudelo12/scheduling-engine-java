@@ -22,7 +22,9 @@ import sched.sdk.dominio.Grupo;
  *       más no duplica nada: {@code Diferencias} compara contra lo que el motor confirmó y un grupo igual no da evento.</li>
  *   <li><b>Huellas:</b> en la misma transacción se leen las huellas de grupos y créditos. Si cambió el conjunto de
  *       grupos (un borrado no deja fila que leer) o los créditos o el tope de créditos (no tienen marca), se hace una
- *       lectura completa.</li>
+ *       lectura completa. Calcularlas es lo más caro de un ciclo incremental, así que solo se calculan cada
+ *       {@code huellaCada} ciclos (1 = en todos); el peor retraso para un cambio que solo ven las huellas es
+ *       {@code huellaCada} ciclos, y nunca más que {@code completaCada} (ver ADR 0014 y sdk/README.md).</li>
  *   <li><b>Lectura completa periódica</b> (cada {@code completaCada}; cero = nunca): por si la marca falló (alguien
  *       cambió una fila sin actualizarla, un reloj atrasado...). Solo compara: el motor solo recibe lo que de verdad cambió.</li>
  * </ul>
@@ -37,7 +39,11 @@ public final class LectorIncremental implements FuenteAcademica {
     private final Reloj reloj;
     private final Duration solape;
     private final Duration completaCada;
+    private final int huellaCada;
+    private Metricas metricas = Metricas.NINGUNA;
 
+    /** Ciclos incrementales desde que se calcularon las huellas por última vez (una lectura completa lo pone en 0). */
+    private int ciclosSinHuella;
     private FotoCatalogo foto;
     private Instant marca;
     private Huellas huellas;
@@ -46,10 +52,22 @@ public final class LectorIncremental implements FuenteAcademica {
     private boolean ultimaFueIncremental;
 
     public LectorIncremental(OrigenIncremental origen, Reloj reloj, Duration solape, Duration completaCada) {
+        this(origen, reloj, solape, completaCada, 1);
+    }
+
+    /** {@code huellaCada}: calcula las huellas en 1 de cada {@code huellaCada} ciclos incrementales (1 = todos; mínimo 1). */
+    public LectorIncremental(OrigenIncremental origen, Reloj reloj, Duration solape, Duration completaCada, int huellaCada) {
         this.origen = origen;
         this.reloj = reloj;
         this.solape = solape;
         this.completaCada = completaCada;
+        this.huellaCada = Math.max(1, huellaCada);
+    }
+
+    /** Cuenta las huellas calculadas y omitidas. */
+    public LectorIncremental conMetricas(Metricas metricas) {
+        this.metricas = metricas;
+        return this;
     }
 
     @Override
@@ -60,21 +78,27 @@ public final class LectorIncremental implements FuenteAcademica {
         if (!completaCada.isZero() && Duration.between(ultimaCompleta, reloj.ahora()).compareTo(completaCada) >= 0) {
             return completa("lectura completa periódica");
         }
+        boolean conHuellas = ++ciclosSinHuella >= huellaCada;
         long inicio = System.nanoTime();
-        LecturaCambios cambios = origen.leerCambios(marca.minus(solape));
+        LecturaCambios cambios = origen.leerCambios(marca.minus(solape), conHuellas);
         long ms = (System.nanoTime() - inicio) / 1_000_000;
-        if (!cambios.huellas().mismasReglas(huellas)) {
-            return completa("cambiaron los créditos o el tope de créditos");
-        }
-        if (!cambios.huellas().mismosGrupos(huellas)) {
-            return completa("cambió el conjunto de grupos (alta o baja)");
+        Huellas nuevas = cambios.huellas();
+        metricas.huella(nuevas != null);
+        if (nuevas != null) {
+            ciclosSinHuella = 0;
+            if (!nuevas.mismasReglas(huellas)) {
+                return completa("cambiaron los créditos o el tope de créditos");
+            }
+            if (!nuevas.mismosGrupos(huellas)) {
+                return completa("cambió el conjunto de grupos (alta o baja)");
+            }
+            huellas = nuevas;
         }
         Map<String, Grupo> grupos = new HashMap<>(foto.grupos());
         grupos.keySet().removeAll(cambios.idsLeidos());
         grupos.putAll(cambios.grupos());
         foto = new FotoCatalogo(grupos, foto.creditos(), foto.maxCreditos());
         marca = cambios.marca();
-        huellas = cambios.huellas();
         info = new InfoLectura("incremental", cambios.filas(), ms, null);
         ultimaFueIncremental = true;
         return foto;
@@ -103,6 +127,10 @@ public final class LectorIncremental implements FuenteAcademica {
         foto = lectura.foto();
         marca = lectura.marca();
         huellas = lectura.huellas();
+        ciclosSinHuella = 0;
+        if (huellas != null) {
+            metricas.huella(true);
+        }
         ultimaCompleta = reloj.ahora();
         info = new InfoLectura("completa", lectura.filas(), ms, motivo);
         ultimaFueIncremental = false;

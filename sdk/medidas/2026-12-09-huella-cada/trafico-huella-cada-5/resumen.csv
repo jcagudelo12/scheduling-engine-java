@@ -1,0 +1,2 @@
+tamano,modo,huella_cada,escenario,duracion_s,cpu_db_media_pct,cpu_db_max_pct,cpu_sdk_media_pct,sdk_consultas_ms_por_min,sdk_cpu_db_equiv_pct,sdk_filas_por_min,sdk_llamadas_por_min,lecturas_completas,lecturas_incrementales,db_total_ms_por_min,operaciones_api,eventos_enviados,cargas_completas_motor,ciclos_con_actividad,retraso_primero_n_min_med_p95_max_ms,retraso_todas_n_min_med_p95_max_ms,retraso_sin_ver,verificacion
+1871-grupos,incremental,5,trafico,121,6.27,23.97,3.54,83.4,0.139,6030,90,2,57,555.8,550,512,0,56,20/154/1381/1991/2143,20/461/1686.5/2299/2450,0,todo coincide

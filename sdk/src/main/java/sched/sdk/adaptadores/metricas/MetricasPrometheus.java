@@ -18,6 +18,8 @@ import sched.sdk.aplicacion.Metricas;
  *   <li>{@code sdk_ciclos_total{tipo}} y {@code sdk_lectura_duracion_segundos{tipo}}: lecturas de la base, por tipo
  *       {@code incremental} o {@code completo}, y cuánto tarda cada una;</li>
  *   <li>{@code sdk_filas_leidas_total{tipo}}: filas que devolvió la base;</li>
+ *   <li>{@code sdk_huellas_total{estado}}: huellas del catálogo {@code calculada} u {@code omitida} (ver
+ *       {@code SDK_HUELLA_CADA}); cuenta las de las lecturas completas y las de los ciclos incrementales;</li>
  *   <li>{@code sdk_cambios_publicados_total{tipo}}: cambios confirmados por el motor ({@code cupos},
  *       {@code actualizado}, {@code borrado}) y {@code sdk_cargas_completas_total};</li>
  *   <li>{@code sdk_retraso_publicacion_segundos}: del cambio en la base a su confirmación por el motor;</li>
@@ -40,6 +42,8 @@ public final class MetricasPrometheus implements Metricas {
     private final DistributionDataPoint duracionCompleto;
     private final CounterDataPoint filasIncremental;
     private final CounterDataPoint filasCompleto;
+    private final CounterDataPoint huellasCalculadas;
+    private final CounterDataPoint huellasOmitidas;
     private final CounterDataPoint cambiosCupos;
     private final CounterDataPoint cambiosActualizado;
     private final CounterDataPoint cambiosBorrado;
@@ -82,6 +86,12 @@ public final class MetricasPrometheus implements Metricas {
                 .labelNames("tipo").register(registro);
         filasIncremental = filas.labelValues("incremental");
         filasCompleto = filas.labelValues("completo");
+
+        Counter huellas = Counter.builder().withoutExemplars().name("sdk_huellas_total")
+                .help("Huellas del catálogo (conjunto de grupos y créditos), por estado: calculada u omitida (SDK_HUELLA_CADA).")
+                .labelNames("estado").register(registro);
+        huellasCalculadas = huellas.labelValues("calculada");
+        huellasOmitidas = huellas.labelValues("omitida");
 
         Counter cambios = Counter.builder().withoutExemplars().name("sdk_cambios_publicados_total")
                 .help("Cambios que el motor confirmó, por tipo (cupos, actualizado o borrado).")
@@ -132,6 +142,11 @@ public final class MetricasPrometheus implements Metricas {
             duracionIncremental.observe(segundos);
             filasIncremental.inc((double) filas);
         }
+    }
+
+    @Override
+    public void huella(boolean calculada) {
+        (calculada ? huellasCalculadas : huellasOmitidas).inc();
     }
 
     @Override

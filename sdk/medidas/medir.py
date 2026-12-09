@@ -43,9 +43,11 @@ def psql(sql: str) -> str:
     return sh("docker", "exec", DB, "psql", "-U", "universidad", "-d", "universidad", "-At", "-F", "|", "-c", sql)
 
 
-def reiniciar_sdk(modo: str, estudiantes: int):
+def reiniciar_sdk(modo: str, estudiantes: int, huella_cada: int = 0):
     import os
     entorno = dict(os.environ, SDK_DETECCION=modo)
+    if huella_cada:     # 0 = lo que traiga el entorno o el valor por defecto del SDK
+        entorno["SDK_HUELLA_CADA"] = str(huella_cada)
     sh(str(RAIZ / "sdk" / "start.sh"), "stop", env=entorno)
     if estudiantes:     # mismos datos de partida en cada corrida (misma semilla), con el SDK apagado
         sh(str(RAIZ / "university" / "start.sh"), "seed", "--reiniciar", "--estudiantes", str(estudiantes))
@@ -81,13 +83,15 @@ def main() -> int:
     ap.add_argument("--estudiantes", type=int, default=2000,
                     help="antes de medir, recarga la universidad con este número de estudiantes (0 = no tocar los datos)")
     ap.add_argument("--tamano", default="", help="etiqueta del tamaño de la universidad, por ejemplo 1871-grupos")
+    ap.add_argument("--huella-cada", type=int, default=0,
+                    help="SDK_HUELLA_CADA: cada cuántos ciclos incrementales se calcula la huella (0 = el valor por defecto del SDK)")
     ap.add_argument("--salida", required=True)
     a = ap.parse_args()
     out = Path(a.salida).resolve()
     out.mkdir(parents=True, exist_ok=True)
 
     psql("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
-    reiniciar_sdk(a.modo, a.estudiantes)
+    reiniciar_sdk(a.modo, a.estudiantes, a.huella_cada)
     time.sleep(15)                       # que el SDK termine su arranque y se caliente la JVM
     psql("SELECT pg_stat_statements_reset()")
     marca_log = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
@@ -181,7 +185,7 @@ def main() -> int:
 
     minutos = dur / 60
     resumen = {
-        "tamano": a.tamano, "modo": a.modo, "escenario": a.escenario, "duracion_s": round(dur),
+        "tamano": a.tamano, "modo": a.modo, "huella_cada": a.huella_cada or "defecto", "escenario": a.escenario, "duracion_s": round(dur),
         "cpu_db_media_pct": round(statistics.mean(cpu_db), 2) if cpu_db else "",
         "cpu_db_max_pct": max(cpu_db) if cpu_db else "",
         "cpu_sdk_media_pct": round(statistics.mean(cpu_sdk), 2) if cpu_sdk else "",

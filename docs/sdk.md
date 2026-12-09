@@ -92,6 +92,7 @@ interface FuenteAcademica {                                                    /
 interface OrigenIncremental {                                                  // lo que hace falta de la base para leer solo lo nuevo
     LecturaCompleta leerCompleta() throws FuenteNoDisponible;                  // foto + marca de la base + huellas
     LecturaCambios leerCambios(Instant desde) throws FuenteNoDisponible;       // huellas + grupos modificados después de "desde"
+    LecturaCambios leerCambios(Instant desde, boolean conHuellas) ...          // con false: sin huellas (huellas = null), solo la marca
 }
 
 interface Motor {                                                              // el motor, visto desde el SDK
@@ -163,10 +164,11 @@ en **una sola transacción de solo lectura**, hace esto:
 leer():
     si es la primera vez, o pasó SDK_LECTURA_COMPLETA_CADA_MS desde la última lectura completa:   → lectura completa
     en UNA transacción:
-        huellas ← SELECT ... FROM sdk_huellas              # barata; ahí mismo trae now() de la base = la nueva marca
+        huellas ← SELECT ... FROM sdk_huellas              # solo 1 de cada SDK_HUELLA_CADA ciclos; ahí mismo trae now() = la nueva marca
+                  (en los demás ciclos: SELECT now(), sin huellas)
         cambiados ← SELECT ... FROM sdk_grupos_cambios WHERE updated_at > (marca - SOLAPE)
-    si cambiaron las huellas de créditos o del tope:        → lectura completa (y el ciclo hará carga completa)
-    si cambió el conjunto de grupos (conteo o huella de ids): → lectura completa (un borrado no deja fila que leer)
+    si hay huellas nuevas y cambiaron las de créditos o del tope:        → lectura completa (y el ciclo hará carga completa)
+    si hay huellas nuevas y cambió el conjunto de grupos (conteo o huella de ids): → lectura completa (un borrado no deja fila que leer)
     foto ← foto anterior, con los grupos cambiados reemplazados   # los grupos leídos y ya inválidos se quitan
     marca ← la hora de la base de esta transacción
 ```
@@ -186,6 +188,12 @@ cambian ni saben qué modo se usó. Tres detalles que lo hacen seguro:
   y reglas, que no tienen marca. Cualquier diferencia → lectura completa. (2) Una **lectura completa periódica** (60 s):
   si algo cambió sin actualizar la marca (un script que toca la tabla directamente, un reloj atrasado...), se encuentra
   en el minuto siguiente. Esa lectura solo compara; el motor solo recibe lo que de verdad cambió.
+
+**La huella cada N ciclos (`SDK_HUELLA_CADA`).** La huella es la parte más cara del ciclo (recorre las tablas completas), pero solo
+sirve para lo que la marca no ve (borrados y créditos o tope). Por eso se calcula en 1 de cada N ciclos (5 por defecto; 1 = en todos).
+Los cambios de cupo y los grupos nuevos tienen marca y se ven en **cada** ciclo, sin importar N; un borrado o un cambio de créditos
+se ve a lo sumo N ciclos después, y nunca más tarde que la lectura completa de respaldo. La tabla del peor caso está en
+[sdk/README.md](../sdk/README.md#retraso-de-lo-que-solo-ve-la-huella).
 
 Qué cuesta: la base necesita la vista `sdk_grupos_cambios`, la vista `sdk_huellas` y un índice sobre `grupos(actualizado_en)`
 ([university/db/004_lectura_incremental.sql](../university/db/004_lectura_incremental.sql)), y que **toda escritura

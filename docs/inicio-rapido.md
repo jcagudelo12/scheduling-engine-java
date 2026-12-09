@@ -344,10 +344,12 @@ docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2 -js
 ./mvnw -q package -DskipTests
 SCHED_AUTH=none SCHED_GRPC_TLS=disabled java -jar server/target/sched-server-exec.jar
 
-# 2. En otra terminal: generar el catálogo de demostración (oferta sintética estilo ITM, con
-#    créditos y tope) y cargarlo. La semilla (--seed, 42 por defecto) fija la oferta.
+# 2. En otra terminal: generar el catálogo de demostración (materias y créditos REALES del ITM, leídos de
+#    bench/itm/planes.json; grupos, horarios, jornadas, sedes y cupos inventados) y cargarlo. La semilla
+#    (--seed, 42 por defecto) fija la oferta. Ejecútelo desde la raíz del repositorio (ahí está planes.json).
+#    Con --catalogo sintetico se usa la oferta inventada de antes (sin nombres reales).
 java -jar simulation/target/sched-simulation.jar demo-catalog --out simulation/fixtures/demo.json
-#   catálogo de demostración: semilla=42 asignaturas=134 grupos=271 estudiantes=8 max_credits=20 -> ...
+#   catálogo de demostración (materias reales del ITM): semilla=42 programas=31 asignaturas=907 grupos=2590 estudiantes=8 ...
 #   ejemplo para el cliente web: estudiante P0001, asignaturas ... (úsalos en el paso 3)
 java -jar simulation/target/sched-simulation.jar load simulation/fixtures/demo.json --plaintext
 
@@ -372,7 +374,7 @@ Notas de uso:
 - **Filtros.** La sección "3. Filtros" descarta grupos de forma estricta: por **jornada** (texto como
   lo nombra la institución; el catálogo de demostración usa `mañana`, `tarde` y `noche`) **o** por
   **franjas en que puedes asistir** (una grilla como la de franjas a evitar), nunca las dos a la vez, y
-  opcionalmente por **sede** (`Sede Norte`, `Sede Centro`). Si un filtro deja una asignatura sin grupos,
+  opcionalmente por **sede** (`Fraternidad`, `Robledo`, `Castilla` y `Prado` en el catálogo de demostración). Si un filtro deja una asignatura sin grupos,
   la página lo dice.
 - **Alertas de cupo.** "Este grupo se quedó sin cupo" pide alternativas de inmediato; para que el
   motor también vea el cupo en 0, envía el cambio con el simulador (la página muestra el comando
