@@ -1,0 +1,21 @@
+# Complemento de university/docker-compose.yml (+ docker-compose.motor.yml) para bench/dia-de-matricula.sh (proyecto dm-universidad):
+# núcleos fijos, trabajadores de uvicorn ajustables (DM_API_TRABAJADORES; la imagen arranca con 1), otro puerto local, sin
+# publicar PostgreSQL y con la marca de confirmación de cada transacción (track_commit_timestamp) para saber, con precisión,
+# cuándo se agotó cada grupo. La red del motor es la de ESTA prueba.
+services:
+  api:
+    ports: !override
+      - "127.0.0.1:${DM_PUERTO_UNIVERSIDAD:-18170}:8070"
+    cpuset: ${DM_API_CPUS:-10,11}
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8070", "--workers", "${DM_API_TRABAJADORES:-1}"]
+    labels:
+      traefik.docker.network: dm-motor_default
+  db:
+    ports: !reset []
+    cpuset: ${DM_DB_CPUS:-12,13}
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=all",
+              "-c", "track_commit_timestamp=on", "-c", "max_connections=${DM_DB_CONEXIONES:-200}"]
+networks:
+  motor:
+    name: dm-motor_default
+    external: true

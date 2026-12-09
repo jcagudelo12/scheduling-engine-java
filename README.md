@@ -300,7 +300,7 @@ sdk/                     SDK de integración: agente universidad -> motor (solo 
 university/              universidad simulada en Python: PostgreSQL + API (FastAPI)          -> university/README.md
 benchmarks/              microbenchmarks con JMH                                             -> benchmarks/README.md
 quality/                 reglas de arquitectura (ArchUnit) y cobertura agregada (JaCoCo)     -> quality/README.md
-bench/                   prueba de carga con k6, perfiles y resultados                       -> bench/README.md
+bench/                   prueba de carga con k6, perfiles y resultados (y el día de matrícula) -> bench/README.md
 lab/                     laboratorio de pruebas: página web local en Python (Streamlit)       -> lab/README.md
 deploy/                  despliegue local con varias instancias (Docker Compose)             -> deploy/README.md
 scripts/                 prueba de punta a punta universidad + SDK + motor (e2e-universidad.sh)

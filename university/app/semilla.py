@@ -72,9 +72,14 @@ def _nombres_asignaturas(g, data, catalogo) -> dict[str, str]:
     return nombres
 
 
-def generar(semilla: int = 42, estudiantes: int = 2000, planes=None) -> dict:
+def generar(semilla: int = 42, estudiantes: int = 2000, planes=None, apertura: bool = False, factor_cupo: float = 1.0) -> dict:
+    """`apertura=True` simula el primer minuto de matrícula: todos los grupos con TODO el cupo libre (sin inscripciones
+    previas, así `cupo_libre = cupo_total - inscritos` se cumple desde el inicio). `factor_cupo` escala los cupos (0,5 = la mitad:
+    más competencia). Con los valores por defecto los datos son idénticos a los de siempre (misma huella)."""
     if estudiantes < 1:
         raise ValueError("debe haber al menos 1 estudiante")
+    if factor_cupo <= 0:
+        raise ValueError("factor_cupo debe ser mayor que 0")
     g = _generador()
     planes = planes or planes_por_defecto()
     data = g.read_plans(planes)
@@ -101,6 +106,10 @@ def generar(semilla: int = 42, estudiantes: int = 2000, planes=None) -> dict:
         for n in range(max(2, min(g.MAX_REAL_GROUPS, round(demanda[c] / 38)))):
             cupo = rng.choice(g.CAPACITY)
             libre = 0 if rng.random() < 0.10 else rng.randint(1, cupo)
+            if apertura or factor_cupo != 1.0:
+                # Después de TODOS los sorteos del generador: así el resto de los datos no cambia con estas opciones.
+                cupo = max(1, round(cupo * factor_cupo))
+                libre = cupo if apertura else min(libre, cupo)
             inicio = rng.choices(g.STARTS, g.START_WEIGHTS)[0]
             sesiones = 1 if cursos[c] <= 2 else 2
             grupos.append({"codigo": f"{c}-{n:02d}", "asignatura": c, "cupo_total": cupo, "cupo_libre": libre,

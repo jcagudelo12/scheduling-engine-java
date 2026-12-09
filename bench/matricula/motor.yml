@@ -1,0 +1,21 @@
+# Complemento de deploy/docker-compose.yml para bench/dia-de-matricula.sh (proyecto dm-motor): núcleos fijos por servicio
+# (para saber quién se satura), otro puerto local, sin publicar la ingesta y Prometheus (perfil "observability") en un puerto propio.
+# Los núcleos y puertos se cambian con las variables DM_* del script (ver su encabezado).
+services:
+  lb:
+    ports: !override
+      - "127.0.0.1:${DM_PUERTO_MOTOR:-18180}:80"
+    cpuset: ${DM_LB_CPUS:-4,5}
+  engine:
+    # Las réplicas (--scale engine=N) comparten estos núcleos.
+    cpuset: ${DM_MOTOR_CPUS:-6-9}
+  ingest:
+    ports: !reset []
+    cpuset: ${DM_AUX_CPUS:-14,15}
+  nats:
+    cpuset: ${DM_AUX_CPUS:-14,15}
+  prometheus:
+    ports: !override
+      - "127.0.0.1:${DM_PUERTO_PROMETHEUS:-19090}:9090"
+    cpuset: ${DM_AUX_CPUS:-14,15}
+    depends_on: !reset []

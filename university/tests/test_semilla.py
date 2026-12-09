@@ -14,6 +14,26 @@ def test_misma_semilla_mismos_datos():
     assert semilla.huella(a) != semilla.huella(semilla.generar(8, 300))
 
 
+def test_apertura_deja_todo_el_cupo_libre_sin_cambiar_el_resto():
+    base = semilla.generar(7, 300)
+    ap = semilla.generar(7, 300, apertura=True)
+    assert all(g["cupo_libre"] == g["cupo_total"] for g in ap["grupos"])
+    # Solo cambia el cupo: mismos grupos, horarios, estudiantes y plan (la apertura no altera los demás sorteos).
+    assert [(g["codigo"], g["horario"], g["sede"]) for g in base["grupos"]] == [(g["codigo"], g["horario"], g["sede"]) for g in ap["grupos"]]
+    assert base["estudiantes"] == ap["estudiantes"] and base["plan"] == ap["plan"]
+
+
+def test_factor_de_cupo_escala_los_cupos_y_mantiene_el_invariante():
+    base = semilla.generar(7, 300, apertura=True)
+    mitad = semilla.generar(7, 300, apertura=True, factor_cupo=0.5)
+    assert sum(g["cupo_total"] for g in mitad["grupos"]) < 0.6 * sum(g["cupo_total"] for g in base["grupos"])
+    assert all(1 <= g["cupo_libre"] == g["cupo_total"] for g in mitad["grupos"])
+    parcial = semilla.generar(7, 300, factor_cupo=0.5)   # sin apertura: el cupo libre nunca supera el total
+    assert all(0 <= g["cupo_libre"] <= g["cupo_total"] for g in parcial["grupos"])
+    with pytest.raises(ValueError):
+        semilla.generar(7, 300, factor_cupo=0)
+
+
 def test_datos_validos_para_el_motor():
     d = semilla.generar(1, 200)
     assert len(d["programas"]) > 20 and len(d["estudiantes"]) == 200

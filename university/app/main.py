@@ -1,16 +1,20 @@
 """API de la universidad simulada. La documentación interactiva está en /docs (ver university/README.md)."""
+import asyncio
 import hmac
+import os
 import re
 from contextlib import asynccontextmanager
 from datetime import time
 
 import bcrypt
+from anyio import CapacityLimiter, to_thread
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from . import config as cfg_mod
 from . import reglas, tokens
@@ -28,9 +32,18 @@ def crear_app(config: cfg_mod.Config | None = None) -> FastAPI:
     @asynccontextmanager
     async def vida(app: FastAPI):
         migrar(config.conninfo, config.sdk_usuario, config.sdk_clave)
-        pool = ConnectionPool(config.conninfo, min_size=1, max_size=10, open=False, kwargs={"row_factory": dict_row})
+        pool = ConnectionPool(config.conninfo, min_size=1, max_size=config.db_pool_max, timeout=config.db_pool_timeout, open=False,
+                              kwargs={"row_factory": dict_row})
         pool.open(wait=True)
         app.state.pool = pool
+        # A la base entran, a la vez, tantas solicitudes como conexiones tiene el pool; las demás esperan AQUÍ (sin ocupar un hilo).
+        # Sin esto, con más de 40 solicitudes simultáneas (el tamaño del grupo de hilos) todos los hilos quedaban esperando una
+        # conexión en la dependencia, y las solicitudes que YA tenían conexión no conseguían un hilo para terminar: un bloqueo mutuo
+        # que solo se soltaba a los 30 s con `PoolTimeout` (error 500), con la base casi ociosa.
+        app.state.cupos_db = asyncio.Semaphore(config.db_pool_max)
+        # Verificar una clave con bcrypt cuesta ~0,25 s de CPU: se limita cuántas se hacen a la vez (por defecto, los núcleos que el
+        # proceso puede usar) para que una avalancha de inicios de sesión no se coma todos los hilos que también atienden la inscripción.
+        app.state.limite_login = CapacityLimiter(config.login_simultaneos or len(os.sched_getaffinity(0)))
         app.state.llave = tokens.cargar_llave(config.jwt_llave)
         yield
         pool.close()
@@ -53,7 +66,11 @@ def crear_app(config: cfg_mod.Config | None = None) -> FastAPI:
             contenido["grupo"] = e.grupo
         return JSONResponse(status_code=e.estado, content=contenido)
 
-    def conexion(request: Request):
+    async def cupo_db(request: Request):
+        async with request.app.state.cupos_db:
+            yield
+
+    def conexion(request: Request, _: None = Depends(cupo_db)):
         with request.app.state.pool.connection() as con:   # confirma al salir bien, revierte si hay error
             yield con
 
@@ -84,22 +101,43 @@ def crear_app(config: cfg_mod.Config | None = None) -> FastAPI:
         clave: str
 
     @app.post("/auth/login", tags=["sesión"], summary="Iniciar sesión y recibir el token")
-    def login(c: Credenciales, request: Request, con=Depends(conexion)):
+    async def login(c: Credenciales, request: Request):
         """Devuelve un token firmado (válido 600 s). Es el mismo token que el motor de horarios acepta: su campo
-        `courses` trae TODAS las asignaturas habilitadas del nivel del estudiante que tienen grupos (hasta 12)."""
-        est = con.execute("SELECT codigo, nombre, programa, semestre, clave_hash FROM estudiantes WHERE codigo = %s",
-                          (c.codigo,)).fetchone()
+        `courses` trae TODAS las asignaturas habilitadas del nivel del estudiante que tienen grupos (hasta 12).
+
+        La conexión a la base se usa SOLO para leer al estudiante y, después, para sus asignaturas: NO se mantiene mientras bcrypt
+        verifica la clave (0,25 s de CPU). Antes se mantenía: 10 inicios de sesión a la vez agotaban el pool de conexiones y la
+        inscripción y todo lo demás esperaban 30 s hasta un `PoolTimeout` (error 500) con la base casi ociosa."""
+        pool = request.app.state.pool
+
+        def leer():
+            with pool.connection() as con:
+                return con.execute("SELECT codigo, nombre, programa, semestre, clave_hash FROM estudiantes WHERE codigo = %s",
+                                   (c.codigo,)).fetchone()
+
+        async with request.app.state.cupos_db:
+            est = await run_in_threadpool(leer)
         # Se compara siempre contra un hash para que tardar lo mismo no delate si el código existe.
         hash_ = (est["clave_hash"] if est else HASH_FALSO).encode()
-        try:
-            ok = bcrypt.checkpw(c.clave.encode()[:72], hash_)
-        except ValueError:
-            ok = False
+
+        def comprobar():
+            try:
+                return bcrypt.checkpw(c.clave.encode()[:72], hash_)
+            except ValueError:
+                return False
+
+        ok = await to_thread.run_sync(comprobar, limiter=request.app.state.limite_login)
         if not est or not ok:
             raise HTTPException(401, "Código o clave incorrectos.")
-        cursos = [a["codigo"] for a in reglas.asignaturas_habilitadas(con, est["codigo"])][:tokens.MAX_ASIGNATURAS]
-        token, exp = tokens.firmar(request.app.state.llave, kid=config.jwt_kid, iss=config.jwt_iss, aud=config.jwt_aud,
-                                   sub=est["codigo"], courses=cursos, ttl=config.jwt_ttl)
+
+        def firmar():
+            with pool.connection() as con:
+                cursos = [a["codigo"] for a in reglas.asignaturas_habilitadas(con, est["codigo"])][:tokens.MAX_ASIGNATURAS]
+            return tokens.firmar(request.app.state.llave, kid=config.jwt_kid, iss=config.jwt_iss, aud=config.jwt_aud,
+                                 sub=est["codigo"], courses=cursos, ttl=config.jwt_ttl)
+
+        async with request.app.state.cupos_db:
+            token, exp = await run_in_threadpool(firmar)
         return {"token": token, "expira_en": exp, "estudiante": {k: est[k] for k in ("codigo", "nombre", "programa", "semestre")}}
 
     # ---------------------------------------------------------------- estudiante

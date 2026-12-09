@@ -1,0 +1,12 @@
+# Complemento de sdk/docker-compose.yml para bench/dia-de-matricula.sh (proyecto dm-sdk): se une a las redes de ESTA prueba
+# y usa núcleos propios (los auxiliares, junto a NATS, la ingesta y Prometheus).
+services:
+  sdk:
+    cpuset: ${DM_AUX_CPUS:-14,15}
+networks:
+  motor:
+    name: dm-motor_default
+    external: true
+  universidad:
+    name: dm-universidad_default
+    external: true
