@@ -181,6 +181,54 @@ Siguientes pasos: probar un cupo que se agota, escalar a 5 réplicas, abrir el c
 en `/app/` y las métricas: todo en [docs/inicio-rapido.md](docs/inicio-rapido.md). Si prefieres programar
 sin Docker para el motor, el camino C (desarrollo local) está en la misma guía.
 
+## Flujo completo del estudiante (universidad + SDK + motor)
+
+Con la [universidad simulada](university/README.md) y el [SDK](sdk/README.md) encendidos junto al motor, la página `/app/` deja que
+un estudiante **entre con las credenciales de su universidad, vea las combinaciones que el motor le arma y se inscriba** en la que elija:
+
+```sh
+SIN_CATALOGO_DEMO=1 lab/run-demo.sh   # 1. el motor, sin catálogo de demostración (lo pondrá el SDK)
+university/start.sh                   # 2. la universidad (se publica en el Traefik del motor, en /universidad)
+sdk/start.sh                          # 3. el SDK: copia el catálogo de la universidad al motor
+```
+
+Abre <http://127.0.0.1:8080/app/>. Entra con un código `E000001` y la clave de `grep UNIVERSIDAD_CLAVE_DEMO university/.env`,
+pulsa **Ver combinaciones** y **Elegir esta combinación**; luego **Inscribirme en esta combinación**.
+
+- **Quién hace qué:** la universidad es la dueña de los datos: ella autentica (su token EdDSA es el que el motor ya verifica) e inscribe,
+  **todo o nada** (si un grupo se llenó entre la sugerencia y la inscripción, no se inscribe ninguno y la página lo explica). El motor
+  solo sugiere y nunca guarda tokens ni claves.
+- **Mismo origen:** Traefik sirve `/app/` y `/universidad/...` desde el puerto 8080, así que no hay CORS. Solo se publica lo que el
+  estudiante necesita (no la administración de la universidad). Detalle: [university/README.md](university/README.md#entrar-desde-la-página-del-motor-app-con-esta-universidad).
+- Es solo para desarrollo: HTTP sin cifrar y una clave de demostración compartida.
+
+## Prueba de punta a punta (universidad + SDK + motor)
+
+Un solo comando levanta con Docker Compose la universidad, el SDK y el motor (NATS, ingesta, 2 réplicas y Traefik), con certificados y
+claves generados al vuelo, y **comprueba de verdad** que todo encaja; al terminar lo apaga y lo borra todo:
+
+```sh
+scripts/e2e-universidad.sh                     # la primera vez construye las imágenes (unos minutos)
+E2E_SIN_CONSTRUIR=1 scripts/e2e-universidad.sh # con las imágenes ya construidas (lo que hace la integración continua)
+E2E_CONSERVAR=1 scripts/e2e-universidad.sh     # no apaga al final, para mirar qué pasó (después: scripts/e2e-universidad.sh limpiar)
+```
+
+Necesita Docker con Compose v2, `openssl` y `python3` (solo la biblioteca estándar). Usa sus propios proyectos de Compose
+(`e2e-motor`, `e2e-universidad`, `e2e-sdk`), sus volúmenes y los puertos locales `18080` y `18070`: **no toca la demo ni los datos de
+desarrollo**, pero se niega a correr si hay otra pila del motor encendida (apágala con `lab/run-demo.sh stop`). Sale con código distinto
+de 0 si algo falla (y muestra el registro de cada servicio). Comprueba, en este orden
+([`scripts/e2e_universidad.py`](scripts/e2e_universidad.py)):
+
+1. `/app/` y `/universidad` salen por el mismo origen; la administración de la universidad **no** se publica; sin credenciales, `401`.
+2. El **catálogo de la universidad llega al motor**: `/combinations` devuelve grupos que existen en la universidad, con su horario y cupo.
+3. Un **cambio de cupo** hecho por la API de administración se refleja en el motor en pocos segundos (y al restaurarlo, vuelve).
+4. Un **cambio de horario** se refleja (aparece y desaparece un cruce entre dos grupos).
+5. El **flujo del estudiante**: login → combinaciones → inscripción de la combinación en la universidad; el motor ve los cupos agotados;
+   otro estudiante que intenta los mismos grupos recibe `sin_cupo` y no queda inscrito en nada.
+6. El SDK publica sus [métricas](sdk/README.md#métricas-para-prometheus).
+
+Se ejecuta también en la integración continua (trabajo `e2e` de [`ci.yml`](.github/workflows/ci.yml)), después de construir las imágenes.
+
 ## Ruta de lectura para compañeros nuevos
 
 **Primero (lo imprescindible, ~1 hora):**
@@ -225,6 +273,7 @@ sin Docker para el motor, el camino C (desarrollo local) está en la misma guía
 | [Decisiones de arquitectura (ADR)](docs/adr/) | Por qué el motor es como es: 0001 hexagonal, 0002 roles, 0003 réplica, 0004 token, 0005 varias instancias, 0006 mejores combinaciones, 0007 SDK (implementado), 0008 a 0011 de calidad (propuestos), 0012 laboratorio de pruebas |
 | [Atributos de calidad](docs/calidad/README.md) | Ficha de contexto, supuestos, priorización y los escenarios E1 a E5 |
 | [Cómo contribuir](CONTRIBUTING.md) | Flujo de trabajo, regla de capas, pruebas, cobertura, commits y ADRs |
+| [Prueba de punta a punta](#prueba-de-punta-a-punta-universidad--sdk--motor) | `scripts/e2e-universidad.sh`: universidad, SDK y motor juntos, con Docker, en un comando |
 | [Prueba de carga](bench/README.md) | Metodología, resultados y las condiciones en que se midió cada cifra |
 | [Laboratorio de pruebas](lab/README.md) | Página web local para generar escenarios (estudiantes por semestre), lanzar la prueba de carga y verla en vivo, correr el experimento, comparar corridas y encender la demo; corre en un contenedor |
 | [Experimento pareado: cómo reproducirlo](simulation/experiments/README.md) | Pasos y archivos del experimento estadístico del simulador |
@@ -254,6 +303,7 @@ quality/                 reglas de arquitectura (ArchUnit) y cobertura agregada 
 bench/                   prueba de carga con k6, perfiles y resultados                       -> bench/README.md
 lab/                     laboratorio de pruebas: página web local en Python (Streamlit)       -> lab/README.md
 deploy/                  despliegue local con varias instancias (Docker Compose)             -> deploy/README.md
+scripts/                 prueba de punta a punta universidad + SDK + motor (e2e-universidad.sh)
 docs/                    documentación; docs/adr = decisiones de arquitectura
 ```
 

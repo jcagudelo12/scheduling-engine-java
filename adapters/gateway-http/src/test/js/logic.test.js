@@ -6,6 +6,8 @@ import {
   buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToAvoid, cellsToWindows, conflictsText,
   courseColors, creditsText, decodeTokenPayload, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters, hhmmToMinutes, minutesToHHMM,
   noOptionsText, parseCourses, parseFilterList, reasonText, sectionExtraText, selectionFrom, slotsText, timeoutFromQuery,
+  UNIVERSITY_BASE, buildEnrollRequest, buildLoginRequest, enrollmentErrorMessage, enrollmentSuccessText, loginErrorMessage,
+  sessionText, studentText,
 } from '../../main/resources/static/app/js/logic.js';
 
 const b64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -83,6 +85,10 @@ test('conflictos, créditos y franjas en texto', () => {
   assert.deepEqual(conflictsText({
     without_seats: [{ course: 'MAT', section: 'MAT-01' }], clashes: [{ first: 'A-01', second: 'B-01' }],
   }), ['Sin cupo: el grupo MAT-01 de MAT.', 'Cruce de horario entre A-01 y B-01.']);
+  // El motor manda cada grupo del cruce como { course, section }.
+  assert.deepEqual(conflictsText({
+    without_seats: [], clashes: [{ first: { course: 'A', section: 'A-01' }, second: { course: 'B', section: 'B-01' } }],
+  }), ['Cruce de horario entre A-01 y B-01.']);
   assert.deepEqual(conflictsText(undefined), []);
   assert.equal(creditsText(7, 18), 'Créditos: 7 de 18');
   assert.match(creditsText(7, 0), /no tiene tope/);
@@ -297,4 +303,99 @@ test('los filtros nuevos cuentan como filtros y el motivo de respuesta vacía se
   assert.equal(hasFilters({ freeDays: [], maxDailyMinutes: 0, minCredits: 0 }), false);
   assert.match(emptyReasonText('min_credits_not_met', 7, 12), /suman 7 créditos y pediste al menos 12/);
   assert.equal(emptyReasonText(undefined, 7, 12), null);
+});
+
+// Universidad: inicio de sesión e inscripción
+
+test('el inicio de sesión pide código y clave y no recorta la clave', () => {
+  assert.deepEqual(buildLoginRequest({ code: ' E000001 ', password: ' clave con espacios ' }),
+    { body: { codigo: 'E000001', clave: ' clave con espacios ' } });
+  assert.match(buildLoginRequest({ code: '  ', password: 'x' }).error, /código/);
+  assert.match(buildLoginRequest({ code: 'E1', password: '' }).error, /clave/);
+  assert.match(buildLoginRequest({}).error, /código/);
+});
+
+test('los errores de login no delatan si el código existe', () => {
+  assert.equal(loginErrorMessage({ status: 401 }).detail, 'El código o la clave no son correctos.');
+  assert.equal(loginErrorMessage({ status: 429 }).title, 'Demasiados intentos');
+  assert.equal(loginErrorMessage({ status: 502 }).title, 'La universidad no responde');
+  assert.match(loginErrorMessage({ status: 500 }).detail, /500/);
+});
+
+test('los datos del estudiante y la vigencia de la sesión se muestran en una frase', () => {
+  assert.equal(studentText({ codigo: 'E1', nombre: 'Ana Pérez', programa: 'sistemas', semestre: 3 }), 'Ana Pérez · sistemas · semestre 3');
+  assert.equal(studentText({ codigo: 'E1' }), 'E1');
+  assert.equal(studentText(null), '');
+  assert.equal(sessionText(1000 + 9 * 60 + 30, 1000), 'Tu sesión vence en 9 min.');
+  assert.equal(sessionText(1030, 1000), 'Tu sesión vence en menos de 1 min.');
+  assert.match(sessionText(900, 1000), /ya venció/);
+  assert.equal(sessionText(undefined), '');
+});
+
+test('la inscripción pide los grupos de la selección que aún no están inscritos, en orden', () => {
+  const selection = { MAT101: 'mat-b', FIS101: 'fis-a', QUI101: 'qui-a' };
+  assert.deepEqual(buildEnrollRequest(selection, []), { body: { grupos: ['fis-a', 'mat-b', 'qui-a'] }, groups: ['mat-b', 'fis-a', 'qui-a'] });
+  assert.deepEqual(buildEnrollRequest(selection, ['fis-a', 'otro-que-no-esta']).body, { grupos: ['mat-b', 'qui-a'] });
+  assert.match(buildEnrollRequest(selection, ['fis-a', 'mat-b', 'qui-a']).error, /todos los grupos/);
+  assert.match(buildEnrollRequest({}, []).error, /elige una combinación/);
+});
+
+test('un cupo agotado entre la sugerencia y la inscripción se explica y señala el grupo', () => {
+  const body = JSON.stringify({ detail: 'No se inscribió ningún grupo. El grupo no tiene cupo. (grupo mat-a)', codigo: 'sin_cupo', grupo: 'mat-a' });
+  const message = enrollmentErrorMessage({ status: 409, body });
+  assert.equal(message.title, 'Un grupo se quedó sin cupo');
+  assert.equal(message.soldOutSection, 'mat-a');
+  assert.match(message.detail, /mat-a/);
+  assert.match(message.detail, /No se inscribió ninguno/);
+});
+
+test('los demás motivos de la universidad tienen su mensaje y no marcan grupo agotado', () => {
+  const casos = {
+    choque_de_horario: 'Choque de horario',
+    tope_de_creditos: 'Superarías el tope de créditos',
+    ya_inscrito: 'Ya tienes esa asignatura',
+    otro_grupo_de_la_asignatura: 'Ya tienes esa asignatura',
+    no_habilitada: 'Asignatura no habilitada',
+  };
+  for (const [codigo, title] of Object.entries(casos)) {
+    const message = enrollmentErrorMessage({ status: 409, body: JSON.stringify({ detail: 'texto', codigo, grupo: 'g-1' }) });
+    assert.equal(message.title, title, codigo);
+    assert.equal(message.soldOutSection, null, codigo);
+  }
+  assert.match(enrollmentErrorMessage({ status: 409, body: JSON.stringify({ detail: 'Superarías el tope', codigo: 'tope_de_creditos' }) }).detail, /Superarías el tope/);
+});
+
+test('sin motivo conocido, el mensaje de la inscripción sale del estado HTTP', () => {
+  assert.equal(enrollmentErrorMessage({ status: 401, body: '{"detail":"x"}' }).title, 'Tu sesión venció');
+  assert.equal(enrollmentErrorMessage({ status: 429, body: '' }).title, 'Demasiadas solicitudes');
+  assert.match(enrollmentErrorMessage({ status: 503, body: '<html>' }).detail, /No se inscribió nada/);
+  assert.equal(enrollmentErrorMessage({ status: 422, body: '{"detail":"Un lote admite como máximo 12 grupos."}' }).detail, 'Un lote admite como máximo 12 grupos.');
+  assert.match(enrollmentErrorMessage({ status: 500, body: 'no es json' }).detail, /500.*No se inscribió ningún grupo/);
+});
+
+test('el éxito de la inscripción dice cuántos grupos y créditos', () => {
+  assert.equal(enrollmentSuccessText({ inscritas: [{}, {}, {}], creditos: 9 }), 'Quedaste inscrito en 3 grupos (9 créditos en total este periodo).');
+  assert.equal(enrollmentSuccessText({ inscritas: [{}] }), 'Quedaste inscrito en 1 grupo.');
+});
+
+test('con sesión de la universidad un 401 del motor pide volver a entrar', () => {
+  assert.equal(errorMessage({ status: 401, body: '' }).title, 'No autorizado');
+  const withLogin = errorMessage({ status: 401, body: '' }, { universityLogin: true });
+  assert.equal(withLogin.title, 'Tu sesión venció');
+  assert.match(withLogin.detail, /código y tu clave/);
+  assert.equal(UNIVERSITY_BASE, '/universidad');
+});
+
+test('callEngine sirve para la universidad: manda el token y devuelve el cuerpo JSON', async () => {
+  let seen;
+  const fetchImpl = async (url, init) => {
+    seen = { url, init };
+    return { ok: true, status: 201, text: async () => '{"inscritas":[]}', headers: new Map() };
+  };
+  const result = await callEngine({ fetchImpl, url: '/universidad/inscripciones/lote', token: 'T', body: { grupos: ['a'] },
+    timeoutMs: 5000, requestId: 'r1', timers: { setTimeout: () => 0, clearTimeout: () => {} } });
+  assert.equal(result.kind, 'ok');
+  assert.equal(seen.url, '/universidad/inscripciones/lote');
+  assert.equal(seen.init.headers.Authorization, 'Bearer T');
+  assert.deepEqual(JSON.parse(seen.init.body), { grupos: ['a'] });
 });

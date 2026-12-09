@@ -48,6 +48,7 @@ public final class Sincronizador {
     private final Reloj reloj;
     private final Parametros parametros;
     private final BooleanSupplier detenido;
+    private final Metricas metricas;
 
     private long ultimoSeq;
     private FotoCatalogo anterior = FotoCatalogo.vacia();
@@ -62,9 +63,17 @@ public final class Sincronizador {
     private int actualizados;
     private int borrados;
     private int recargas;
+    /** Hubo un error de la base, del motor o del stream en el ciclo en curso (para la métrica de estado). */
+    private boolean conErrores;
 
     public Sincronizador(FuenteAcademica fuente, Motor motor, EstadoLocal estado, Reloj reloj, Parametros parametros,
                          BooleanSupplier detenido) {
+        this(fuente, motor, estado, reloj, parametros, detenido, Metricas.NINGUNA);
+    }
+
+    public Sincronizador(FuenteAcademica fuente, Motor motor, EstadoLocal estado, Reloj reloj, Parametros parametros,
+                         BooleanSupplier detenido, Metricas metricas) {
+        this.metricas = metricas;
         this.fuente = fuente;
         this.motor = motor;
         this.estado = estado;
@@ -101,12 +110,15 @@ public final class Sincronizador {
             return false;
         }
         abrirCanalUnaVez();
+        conErrores = false; // los reintentos del arranque ya quedaron contados en sdk_errores_total
+        terminarCiclo();
         return true;
     }
 
     /** Un ciclo: leer, comparar y enviar. Nunca lanza por errores de la fuente o del motor: los registra y sigue. */
     public Resumen ciclo() {
         enviados = cupos = actualizados = borrados = recargas = 0;
+        conErrores = false;
         if (canal != null && !canal.vivo()) {
             log.warn("El stream de cambios se cerró; se reabrirá");
             descartarCanal();
@@ -118,15 +130,36 @@ public final class Sincronizador {
         try {
             actual = fuente.leer();
             infoLectura = fuente.infoUltimaLectura();
+            medirLectura(infoLectura);
         } catch (FuenteNoDisponible e) {
             log.warn("No se pudo leer la base de la universidad (se reintenta en el próximo ciclo): {}", e.getMessage());
+            error(Metricas.Origen.BASE);
+            terminarCiclo();
             return resumen();
         }
         switch (Diferencias.entre(anterior, actual)) {
             case Diferencias.RecargaCompleta r -> recargar(r.motivo());
             case Diferencias.Cambios c -> enviar(c.lista());
         }
+        terminarCiclo();
         return resumen();
+    }
+
+    // ---- Métricas ----
+
+    private void medirLectura(FuenteAcademica.InfoLectura info) {
+        if (info != null) {
+            metricas.lectura("completa".equals(info.modo()), info.filas(), info.milisegundos());
+        }
+    }
+
+    private void error(Metricas.Origen origen) {
+        conErrores = true;
+        metricas.error(origen);
+    }
+
+    private void terminarCiclo() {
+        metricas.cicloTerminado(!conErrores, ultimoSeq, reloj.ahora().toEpochMilli() / 1000.0);
     }
 
     /** Cierra el stream (las réplicas del motor quedan desactualizadas hasta el siguiente cambio) y el motor. */
@@ -173,6 +206,7 @@ public final class Sincronizador {
                 respuesta = canal.enviar(seq, cambio, parametros.esperaRespuesta());
             } catch (CanalCaido e) {
                 log.warn("Se cayó el stream de cambios enviando seq {} ({}); se reconecta y se reenvía con el mismo seq", seq, e.getMessage());
+                error(Metricas.Origen.STREAM);
                 descartarCanal();
                 reloj.dormir(retrocesoCanal.siguiente());
                 continue;
@@ -204,9 +238,22 @@ public final class Sincronizador {
         estado.guardar(ultimoSeq);
         enviados++;
         switch (cambio) {
-            case Cambio.CuposCambiados c -> cupos++;
-            case Cambio.GrupoActualizado c -> actualizados++;
-            case Cambio.GrupoBorrado c -> borrados++;
+            case Cambio.CuposCambiados c -> {
+                cupos++;
+                metricas.cambioPublicado(Metricas.TipoCambio.CUPOS);
+            }
+            case Cambio.GrupoActualizado c -> {
+                actualizados++;
+                metricas.cambioPublicado(Metricas.TipoCambio.ACTUALIZADO);
+            }
+            case Cambio.GrupoBorrado c -> {
+                borrados++;
+                metricas.cambioPublicado(Metricas.TipoCambio.BORRADO);
+            }
+        }
+        Instant modificado = fuente.modificadoEn(cambio.id());
+        if (modificado != null) {
+            metricas.retrasoPublicacion(Duration.between(modificado, reloj.ahora()).toNanos() / 1e9);
         }
     }
 
@@ -227,16 +274,21 @@ public final class Sincronizador {
                 anterior = foto;
                 estado.guardar(seq);
                 recargas++;
+                metricas.cargaCompleta();
                 infoLectura = fuente.infoUltimaLectura();
+                medirLectura(infoLectura);
                 log.info("Carga completa ({}): seq {}, {} grupos, {} asignaturas, máximo de créditos {}",
                         motivo, seq, foto.grupos().size(), foto.creditos().size(), foto.maxCreditos());
                 return true;
             } catch (FuenteNoDisponible e) {
                 log.warn("Carga completa ({}): no se pudo leer la base: {}", motivo, e.getMessage());
+                error(Metricas.Origen.BASE);
             } catch (MotorNoDisponible e) {
                 log.warn("Carga completa ({}): el motor no responde: {}", motivo, e.getMessage());
+                error(Metricas.Origen.MOTOR);
             } catch (CargaRechazada e) {
                 log.error("Carga completa ({}): el motor rechazó el catálogo: {}", motivo, e.getMessage());
+                error(Metricas.Origen.MOTOR);
             }
             reloj.dormir(retroceso.siguiente());
         }
@@ -261,10 +313,12 @@ public final class Sincronizador {
     private boolean abrirCanalUnaVez() {
         try {
             canal = motor.abrirCambios();
+            metricas.streamAbierto(true);
             log.info("Stream de cambios abierto");
             return true;
         } catch (MotorNoDisponible e) {
             log.warn("No se pudo abrir el stream de cambios: {}", e.getMessage());
+            error(Metricas.Origen.MOTOR);
             return false;
         }
     }
@@ -273,6 +327,7 @@ public final class Sincronizador {
         if (canal != null) {
             canal.close();
             canal = null;
+            metricas.streamAbierto(false);
         }
     }
 

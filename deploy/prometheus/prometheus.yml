@@ -31,6 +31,15 @@ scrape_configs:
     relabel_configs:
       - target_label: role
         replacement: ingest
+  # SDK de integración (sdk/): lecturas de la base de la universidad y cambios publicados. Se une a la red del motor
+  # (sdk/docker-compose.yml), así que su nombre de servicio resuelve aquí. Si el SDK no está encendido no hay objetivos:
+  # no genera ruido. Puerto: SDK_METRICAS_PUERTO (9464 por defecto).
+  - job_name: sched-sdk
+    dns_sd_configs:
+      - names: [sdk]
+        type: A
+        port: 9464
+        refresh_interval: 15s
   # CPU, memoria y red por contenedor (cAdvisor, solo desarrollo; no publica puertos).
   - job_name: cadvisor
     static_configs:

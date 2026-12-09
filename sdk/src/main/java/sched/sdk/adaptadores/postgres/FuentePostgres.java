@@ -7,13 +7,16 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import sched.sdk.aplicacion.FuenteAcademica;
+import sched.sdk.aplicacion.Metricas;
 import sched.sdk.aplicacion.OrigenIncremental;
 import sched.sdk.dominio.ConstructorDeFoto;
 import sched.sdk.dominio.FilaGrupo;
@@ -45,7 +48,9 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
     public static final String SQL_GRUPOS = "SELECT " + COLUMNAS_GRUPOS + " FROM sdk_grupos";
     public static final String SQL_ASIGNATURAS = "SELECT course_id, credits FROM sdk_asignaturas";
     public static final String SQL_REGLAS = "SELECT max_credits FROM sdk_reglas";
-    public static final String SQL_CAMBIOS = "SELECT " + COLUMNAS_GRUPOS + " FROM sdk_grupos_cambios WHERE updated_at > ?";
+    /** {@code updated_at} se pide para medir el retraso de publicación (si una consulta propia no la trae, solo no se mide). */
+    public static final String SQL_CAMBIOS = "SELECT " + COLUMNAS_GRUPOS + ", updated_at FROM sdk_grupos_cambios "
+            + "WHERE updated_at > ?";
     /** {@code now()} es la hora de la base al empezar la transacción: de ahí sale la marca del próximo ciclo. */
     public static final String SQL_HUELLAS = "SELECT group_count, group_id_hash, credits_hash, max_credits, now() AS db_now "
             + "FROM sdk_huellas";
@@ -71,6 +76,9 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
     private final Set<String> avisadosEnIncremental = new HashSet<>();
     private InfoLectura info;
     private int conexionesAbiertas;
+    private Metricas metricas = Metricas.NINGUNA;
+    /** Cuándo se modificó cada grupo de la última lectura incremental. Solo se llena si hay métricas. */
+    private final Map<String, Instant> modificados = new HashMap<>();
 
     public FuentePostgres(String url, String usuario, String clave, String sqlGrupos, String sqlAsignaturas,
                           String sqlReglas) {
@@ -88,6 +96,20 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
         this.sqlCambios = sqlCambios;
         this.sqlHuellas = sqlHuellas;
         this.tiempoConsultaMs = tiempoConsultaMs;
+    }
+
+    /**
+     * Activa las métricas: cuenta las reconexiones y, en cada lectura incremental, guarda la marca {@code updated_at} de
+     * los grupos que vuelven (solo los modificados, unos pocos; la lectura completa no la lee), para medir el retraso.
+     */
+    public FuentePostgres conMetricas(Metricas metricas) {
+        this.metricas = metricas;
+        return this;
+    }
+
+    @Override
+    public Instant modificadoEn(String idGrupo) {
+        return modificados.get(idGrupo);
     }
 
     // ---- Lecturas ----
@@ -121,11 +143,21 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
                 filas++;
             }
             ConstructorDeFoto constructor = new ConstructorDeFoto();
+            modificados.clear();
             try (PreparedStatement p = c.prepareStatement(sqlCambios)) {
                 p.setObject(1, OffsetDateTime.ofInstant(desde, java.time.ZoneOffset.UTC));
                 try (ResultSet r = p.executeQuery()) {
+                    int columnaMarca = metricas == Metricas.NINGUNA ? 0 : columna(r, "updated_at");
                     while (r.next()) {
-                        constructor.agregar(fila(r));
+                        FilaGrupo fila = fila(r);
+                        constructor.agregar(fila);
+                        if (columnaMarca > 0) {
+                            OffsetDateTime marcaGrupo = r.getObject(columnaMarca, OffsetDateTime.class);
+                            if (marcaGrupo != null) {
+                                modificados.merge(fila.idGrupo(), marcaGrupo.toInstant(),
+                                        (a, b) -> a.isAfter(b) ? a : b);
+                            }
+                        }
                         filas++;
                     }
                 }
@@ -177,6 +209,17 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
         FotoCatalogo foto = constructor.construir();
         avisarDescartados(constructor.descartados());
         return new LecturaCompleta(foto, marca, huellas, filas);
+    }
+
+    /** Posición (desde 1) de la columna con ese nombre, o 0 si la consulta no la trae. */
+    private static int columna(ResultSet r, String nombre) throws SQLException {
+        var meta = r.getMetaData();
+        for (int i = 1; i <= meta.getColumnCount(); i++) {
+            if (nombre.equalsIgnoreCase(meta.getColumnLabel(i))) {
+                return i;
+            }
+        }
+        return 0;
     }
 
     private static FilaGrupo fila(ResultSet r) throws SQLException {
@@ -250,6 +293,9 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
             } catch (SQLException e) {
                 cerrarSilencioso(nueva);
                 throw e;
+            }
+            if (conexionesAbiertas > 0) {
+                metricas.reconexionJdbc();
             }
             conexion = nueva;
             conexionesAbiertas++;

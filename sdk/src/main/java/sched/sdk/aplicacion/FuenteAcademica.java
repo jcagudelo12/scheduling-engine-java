@@ -1,5 +1,6 @@
 package sched.sdk.aplicacion;
 
+import java.time.Instant;
 import sched.sdk.dominio.FotoCatalogo;
 
 /** Puerto de salida: lo que la universidad tiene ahora. */
@@ -15,6 +16,14 @@ public interface FuenteAcademica {
 
     /** Cómo fue la última lectura (para el registro), o {@code null} si la fuente no lo informa. */
     default InfoLectura infoUltimaLectura() {
+        return null;
+    }
+
+    /**
+     * Cuándo se modificó en la base el grupo que acaba de leerse (la marca {@code updated_at}), o {@code null} si no se
+     * sabe (lectura completa, o una consulta propia sin esa columna). Solo se usa para medir el retraso de publicación.
+     */
+    default Instant modificadoEn(String idGrupo) {
         return null;
     }
 

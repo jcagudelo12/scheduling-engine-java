@@ -16,12 +16,16 @@ public record Configuracion(
         String sqlGrupos, String sqlAsignaturas, String sqlReglas, String sqlCambios, String sqlHuellas,
         String motor, boolean tls, Path tlsCert, Path tlsLlave, Path tlsCa,
         Duration intervalo, Duration esperaRespuesta, Duration esperaCarga, int gruposPorBloque, Path estado,
-        Deteccion deteccion, Duration solape, Duration lecturaCompletaCada, int tiempoConsultaMs) {
+        Deteccion deteccion, Duration solape, Duration lecturaCompletaCada, int tiempoConsultaMs,
+        int metricasPuerto, String metricasDireccion) {
 
     /** Cómo detecta los cambios: leyendo solo lo modificado (con redes de seguridad) o leyendo todo cada vez. */
     public enum Deteccion {
         INCREMENTAL, COMPLETA
     }
+
+    /** Puerto de {@code /metrics} si no se indica otro (el habitual de los exportadores de Prometheus para agentes). */
+    public static final int PUERTO_METRICAS_POR_DEFECTO = 9464;
 
     /** Un valor obligatorio falta o es inválido. */
     public static final class ConfiguracionInvalida extends RuntimeException {
@@ -75,7 +79,17 @@ public record Configuracion(
                 Path.of(valor(env, "SDK_ESTADO", "sdk-estado.json")),
                 deteccion, Duration.ofMillis(entero(env, "SDK_SOLAPE_MS", 10_000)),
                 Duration.ofMillis(enteroOCero(env, "SDK_LECTURA_COMPLETA_CADA_MS", 60_000)),
-                (int) entero(env, "SDK_DB_TIMEOUT_CONSULTA_MS", FuentePostgres.TIEMPO_CONSULTA_MS));
+                (int) entero(env, "SDK_DB_TIMEOUT_CONSULTA_MS", FuentePostgres.TIEMPO_CONSULTA_MS),
+                puertoMetricas(env), valor(env, "SDK_METRICAS_DIRECCION", "0.0.0.0"));
+    }
+
+    /** {@code SDK_METRICAS_PUERTO}: 9464 por defecto; {@code 0} desactiva el endpoint {@code /metrics}. */
+    private static int puertoMetricas(Map<String, String> env) {
+        long puerto = enteroOCero(env, "SDK_METRICAS_PUERTO", PUERTO_METRICAS_POR_DEFECTO);
+        if (puerto > 65_535) {
+            throw new ConfiguracionInvalida("SDK_METRICAS_PUERTO debe estar entre 0 y 65535");
+        }
+        return (int) puerto;
     }
 
     private static String valor(Map<String, String> env, String nombre, String porDefecto) {
@@ -144,6 +158,7 @@ public record Configuracion(
     public String toString() {
         return "Configuracion[db=" + dbUrl + ", usuario=" + dbUsuario + ", motor=" + motor + ", tls=" + tls
                 + ", deteccion=" + deteccion + ", solape=" + solape + ", lecturaCompletaCada=" + lecturaCompletaCada
+                + ", metricas=" + (metricasPuerto == 0 ? "desactivadas" : metricasDireccion + ":" + metricasPuerto)
                 + ", intervalo=" + intervalo + ", gruposPorBloque=" + gruposPorBloque + ", estado=" + estado + "]";
     }
 }

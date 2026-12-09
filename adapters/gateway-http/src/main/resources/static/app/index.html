@@ -21,15 +21,40 @@
   <main id="principal">
     <section aria-labelledby="t-acceso">
       <h2 id="t-acceso">1. Acceso</h2>
-      <p class="muted">Pega el token firmado por la institución, o trabaja sin token si el motor corre con <code>SCHED_AUTH=none</code> (solo desarrollo). El token se guarda solo en esta pestaña (<code>sessionStorage</code>) y se borra al cerrarla.</p>
-      <div class="field">
-        <label for="token">Token (opcional)</label>
-        <textarea id="token" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      <div id="acceso-universidad" hidden>
+        <div id="sesion-cerrada">
+          <p class="muted">Entra con tu código y tu clave de la universidad. La clave viaja una sola vez a la universidad, que te da un token de 10 minutos; esta página no guarda la clave y deja el token solo en su memoria (si la recargas, vuelves a entrar).</p>
+          <form id="form-login" autocomplete="on">
+            <div class="field">
+              <label for="codigo-universidad">Código de estudiante</label>
+              <input id="codigo-universidad" type="text" autocomplete="username" autocapitalize="characters" spellcheck="false">
+            </div>
+            <div class="field">
+              <label for="clave-universidad">Clave</label>
+              <input id="clave-universidad" type="password" autocomplete="current-password">
+            </div>
+            <div class="actions"><button type="submit" id="entrar">Entrar</button></div>
+          </form>
+          <div id="resultado-login" role="alert"></div>
+        </div>
+        <div id="sesion-abierta" hidden>
+          <p>Sesión de la universidad: <strong id="sesion-estudiante"></strong></p>
+          <p id="sesion-vigencia" class="muted" role="status"></p>
+          <div class="actions"><button type="button" id="salir" class="secondary">Salir</button></div>
+        </div>
       </div>
-      <div class="actions">
-        <button type="button" id="usar-token">Usar token</button>
-        <button type="button" id="olvidar-token" class="secondary">Olvidar token</button>
-      </div>
+      <details id="acceso-manual">
+        <summary>Usar un token a mano (avanzado)</summary>
+        <p class="muted">Pega el token firmado por la institución, o trabaja sin token si el motor corre con <code>SCHED_AUTH=none</code> (solo desarrollo). El token se guarda solo en esta pestaña (<code>sessionStorage</code>) y se borra al cerrarla.</p>
+        <div class="field">
+          <label for="token">Token (opcional)</label>
+          <textarea id="token" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        </div>
+        <div class="actions">
+          <button type="button" id="usar-token">Usar token</button>
+          <button type="button" id="olvidar-token" class="secondary">Olvidar token</button>
+        </div>
+      </details>
       <p id="estado-token" class="muted" role="status"></p>
     </section>
 
@@ -134,6 +159,11 @@
       <h2 id="t-seleccion" tabindex="-1">7. Mi selección</h2>
       <p class="muted">Marca los grupos en los que ya estás inscrito. Si te avisan que un grupo se quedó sin cupo, indícalo para ver alternativas que conserven lo que ya elegiste.</p>
       <ul id="lista-seleccion" class="selection"></ul>
+      <div id="inscripcion-universidad" hidden>
+        <p class="muted">La inscripción la hace la universidad (es la dueña de tus datos; este asistente solo sugiere). Es todo o nada: si un grupo falla, no se inscribe ninguno.</p>
+        <div class="actions"><button type="button" id="inscribir-combinacion">Inscribirme en esta combinación</button></div>
+        <div id="resultado-inscripcion" aria-live="polite" tabindex="-1"></div>
+      </div>
       <div class="actions"><button type="button" id="pedir-alternativas">Pedir alternativas</button></div>
       <div id="ayuda-simulacion" class="muted" hidden></div>
       <div id="resultado-alternativas" aria-live="polite" tabindex="-1"></div>

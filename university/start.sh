@@ -14,12 +14,22 @@ DIR=$(cd "$(dirname "$0")" && pwd -P)
 REPO_DIR=$(dirname "$DIR")
 export HOST_UID=$(id -u)
 export HOST_GID=$(id -g)
-COMPOSE=(docker compose -f "$DIR/docker-compose.yml" --env-file "$DIR/.env")
+COMPOSE=(docker compose -f "$DIR/docker-compose.yml")
+CON_MOTOR=0
 
 if ! docker info >/dev/null 2>&1; then
   echo "error: no se puede hablar con Docker. ¿Está instalado y en marcha? ¿Tu usuario está en el grupo docker?" >&2
   exit 1
 fi
+
+# Si el motor ya está encendido (existe su red de Docker), la API también se publica en su Traefik, en
+# http://127.0.0.1:8080/universidad/..., para que el cliente /app/ hable con ella desde su mismo origen
+# (docker-compose.motor.yml). Si el motor se enciende después, vuelva a ejecutar university/start.sh.
+if docker network inspect sched-engine_default >/dev/null 2>&1; then
+  COMPOSE+=(-f "$DIR/docker-compose.motor.yml")
+  CON_MOTOR=1
+fi
+COMPOSE+=(--env-file "$DIR/.env")
 
 preparar_env() {
   command -v openssl >/dev/null || { echo "error: se requiere openssl" >&2; exit 1; }
@@ -70,5 +80,10 @@ if ! "${COMPOSE[@]}" exec -T api python seed.py 2>&1; then
 fi
 echo
 echo "Listo: abre http://127.0.0.1:8070/docs (escribe 127.0.0.1)."
+if [ "$CON_MOTOR" = 1 ]; then
+  echo "También por el motor, para el cliente web: http://127.0.0.1:8080/universidad/salud (usado por http://127.0.0.1:8080/app/)."
+else
+  echo "(Con el motor encendido antes, la universidad también se publica en su Traefik para el cliente /app/: ver university/README.md.)"
+fi
 echo "Claves (en university/.env): grep UNIVERSIDAD_CLAVE_DEMO \"$DIR/.env\""
 echo "Para apagarla: university/start.sh stop"

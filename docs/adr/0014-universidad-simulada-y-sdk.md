@@ -97,3 +97,42 @@ simulada ganó, sin tocar sus tablas: la migración `004_lectura_incremental.sql
 herramientas `university/tools/` (generador de tráfico de matrícula, sonda de retraso y verificador contra el motor). Una
 prueba comprueba que **cada** camino de escritura de la API actualiza `actualizado_en`: la lectura incremental es tan
 confiable como esa marca, y una universidad real tendría que ofrecer la misma garantía.
+
+## Nota (2026-12-09): flujo del estudiante, métricas del SDK y prueba de punta a punta
+
+Tres cosas que cierran el ciclo universidad, SDK y motor.
+
+**Flujo del estudiante en `/app/` (decisión de autenticación).** El estudiante entra desde la página con su código y su clave de la
+universidad, el motor le arma combinaciones y la página inscribe la elegida. Se evaluó cómo relacionar el token de la universidad con el
+JWT EdDSA del motor y se eligió **no cambiar nada del motor**: la universidad **ya emite** el JWT EdDSA, con la llave privada cuya pública
+el motor ya confía (`SCHED_JWT_PUBLIC_KEYS`) y con el emisor, la audiencia y el `courses` que el motor exige
+([ADR 0004](0004-contexto-del-estudiante-en-token-firmado.md)). La página usa ese mismo token (10 minutos) para el motor y para la
+universidad. Descartado: que el gateway del motor intercambie tokens (el motor tendría que conocer la universidad y guardar o validar
+credenciales, contra el [ADR 0002](0002-roles-de-la-institucion.md)) y una llave o emisor nuevos (más secretos sin ganar nada).
+
+- **Qué guarda cada uno.** El motor no guarda tokens ni claves en ningún caché: solo verifica la firma de cada solicitud. La página no
+  guarda la clave (se borra del campo al enviarla) y deja el token **solo en memoria** (si se recarga, se entra de nuevo; no usa
+  `sessionStorage` para este token). Al vencer (10 minutos) la página lo detecta y pide entrar otra vez.
+- **Mismo origen, sin CORS.** Traefik publica la API de la universidad bajo `/universidad` (complemento
+  `university/docker-compose.motor.yml`, que `university/start.sh` aplica si el motor ya está encendido) junto a `/app/`. La CSP de
+  `/app/` sigue siendo `connect-src 'self'`. Se publican **solo** `/salud`, `/auth/login` (con un límite propio de 5 por segundo por IP),
+  `/estudiantes/me*` y `/inscripciones*`: nunca `/admin`, `/docs` ni el catálogo. Si la universidad no está publicada en ese origen, la
+  página lo detecta (`GET /universidad/salud`) y conserva el token pegado a mano de siempre.
+- **La inscripción la hace la universidad.** Nuevo `POST /inscripciones/lote` (todo o nada: si un grupo falla, no se inscribe ninguno): un
+  error trae `codigo` (`sin_cupo`, `choque_de_horario`, `tope_de_creditos`...) y `grupo`. Si el cupo se agotó entre la sugerencia y la
+  inscripción, la página lo explica y le pide alternativas al motor. El motor solo sugiere. Sin cambios en sus rutas ni respuestas.
+- **Conservador y pendiente (decisión del usuario).** Todo esto es **solo desarrollo**: HTTP sin cifrar, una clave de demostración común
+  y un token que no se puede revocar antes de vencer (10 minutos). Para una universidad real quedan por decidir: que su sistema de
+  identidad emita el token (SSO), el TLS en su ingress, la revocación y el límite de intentos por usuario, no solo por IP.
+
+**Métricas del SDK.** El SDK expone `GET /metrics` (`SDK_METRICAS_PUERTO`, 9464) con el cliente oficial de Prometheus y el servidor HTTP del
+JDK (sin Micrometer ni dependencias de servidor): ciclos y duración de lectura por tipo, filas leídas, cambios publicados, retraso entre
+el cambio en la base y su publicación, errores, reconexiones JDBC y estado de la última sincronización. Todo se crea al arrancar y medir
+no asigna por fila. Prometheus lo raspa (`deploy/prometheus`) y Grafana trae el tablero «SDK de integración». Ver
+[sdk/README.md](../../sdk/README.md#métricas-para-prometheus).
+
+**Prueba de punta a punta.** `scripts/e2e-universidad.sh` levanta con Docker Compose la universidad, el SDK y el motor (proyectos `e2e-*`,
+secretos al vuelo, sin tocar la demo) y comprueba: el catálogo llega al motor; un cambio de cupo y uno de horario hechos en la base se
+reflejan en segundos; el flujo login, combinaciones e inscripción deja el cupo en cero a la vista del motor, y un segundo estudiante recibe
+`sin_cupo` sin quedar a medias. Es un trabajo (`e2e`) de la integración continua. Ver el
+[README de la raíz](../../README.md#prueba-de-punta-a-punta-universidad--sdk--motor).

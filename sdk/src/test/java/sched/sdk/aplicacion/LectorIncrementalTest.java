@@ -1,6 +1,7 @@
 package sched.sdk.aplicacion;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -52,6 +53,11 @@ class LectorIncrementalTest {
             long hashIds = grupos.keySet().stream().mapToLong(String::hashCode).reduce(0, (a, b) -> a ^ b);
             long hashCreditos = creditos.entrySet().stream().mapToLong(e -> (e.getKey() + ":" + e.getValue()).hashCode()).reduce(0, (a, b) -> a ^ b);
             return new Huellas(grupos.size(), hashIds, hashCreditos, maxCreditos);
+        }
+
+        @Override
+        public Instant modificadoEn(String idGrupo) {
+            return marcas.get(idGrupo);
         }
 
         @Override
@@ -114,6 +120,20 @@ class LectorIncrementalTest {
         lector.leer();
         assertEquals(List.of("completa", "cambios"), base.lecturas);
         assertEquals("incremental", lector.infoUltimaLectura().modo());
+    }
+
+    @Test
+    void laMarcaDeModificacionSoloSeOfreceTrasUnaLecturaIncremental() throws Exception {
+        lector.leer();
+        assertNull(lector.modificadoEn("A"), "la lectura completa no trae marcas por grupo");
+        avanzar(2);
+        base.poner(grupo("A", 9));
+        lector.leer();
+        assertEquals(base.marcas.get("A"), lector.modificadoEn("A"));
+        avanzar(100);
+        lector.leer(); // pasó el minuto: lectura completa periódica
+        assertEquals("completa", lector.infoUltimaLectura().modo());
+        assertNull(lector.modificadoEn("A"));
     }
 
     @Test

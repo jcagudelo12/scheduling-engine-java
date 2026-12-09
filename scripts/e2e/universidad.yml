@@ -1,0 +1,14 @@
+# Complemento de university/docker-compose.yml (+ docker-compose.motor.yml) para scripts/e2e-universidad.sh: otro puerto
+# local, sin publicar PostgreSQL, y la red del motor de ESTA prueba (e2e-motor_default) en lugar de la de la demo.
+services:
+  api:
+    ports: !override
+      - "127.0.0.1:${E2E_PUERTO_UNIVERSIDAD:-18070}:8070"
+    labels:
+      traefik.docker.network: e2e-motor_default
+  db:
+    ports: !reset []
+networks:
+  motor:
+    name: e2e-motor_default
+    external: true

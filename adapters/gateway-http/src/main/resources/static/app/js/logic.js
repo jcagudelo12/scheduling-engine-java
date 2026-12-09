@@ -378,6 +378,9 @@ export function creditsText(totalCredits, maxCredits) {
     : `Créditos: ${totalCredits} (el periodo no tiene tope)`;
 }
 
+/** El motor describe cada grupo de un cruce como { course, section }; se acepta también un texto suelto. */
+const choiceName = (choice) => (choice !== null && typeof choice === 'object' ? choice.section : choice);
+
 /** Conflictos de la selección en frases. */
 export function conflictsText(conflicts) {
   const lines = [];
@@ -385,7 +388,7 @@ export function conflictsText(conflicts) {
     lines.push(`Sin cupo: el grupo ${item.section} de ${item.course}.`);
   }
   for (const pair of conflicts?.clashes ?? []) {
-    lines.push(`Cruce de horario entre ${pair.first} y ${pair.second}.`);
+    lines.push(`Cruce de horario entre ${choiceName(pair.first)} y ${choiceName(pair.second)}.`);
   }
   return lines;
 }
@@ -394,7 +397,7 @@ export function conflictsText(conflicts) {
  * Mensaje claro para una respuesta que no fue 200. `body` es el texto crudo (el 503 puede no ser
  * JSON). Devuelve { title, detail }.
  */
-export function errorMessage({ status, body }) {
+export function errorMessage({ status, body }, { universityLogin = false } = {}) {
   let json = null;
   try {
     json = JSON.parse(body);
@@ -403,7 +406,9 @@ export function errorMessage({ status, body }) {
   }
   switch (status) {
     case 401:
-      return { title: 'No autorizado', detail: 'El token falta, es inválido o venció. Pega un token nuevo e inténtalo otra vez.' };
+      return universityLogin
+        ? { title: 'Tu sesión venció', detail: 'La sesión de la universidad dura 10 minutos. Vuelve a entrar con tu código y tu clave.' }
+        : { title: 'No autorizado', detail: 'El token falta, es inválido o venció. Pega un token nuevo e inténtalo otra vez.' };
     case 400:
       return { title: 'Solicitud no válida', detail: json?.message ?? 'Revisa las asignaturas, los filtros y las franjas elegidas.' };
     case 413:
@@ -421,6 +426,126 @@ export function errorMessage({ status, body }) {
     default:
       return { title: 'Error inesperado', detail: `El asistente respondió con el código ${status}.` };
   }
+}
+
+// Universidad: inicio de sesión e inscripción (la universidad es la dueña de los datos; el motor solo sugiere)
+
+/** Ruta de la universidad en el mismo origen que esta página (Traefik la publica, ver university/docker-compose.motor.yml). */
+export const UNIVERSITY_BASE = '/universidad';
+/** Cuánto esperar a la universidad (el login verifica una clave con bcrypt y la inscripción bloquea filas). */
+export const UNIVERSITY_TIMEOUT_MS = 10000;
+
+/** Cuerpo de POST /auth/login, o { error } si falta algo. No recorta la clave: se envía tal como se escribió. */
+export function buildLoginRequest({ code, password }) {
+  const codigo = String(code ?? '').trim();
+  if (!codigo) return { error: 'Escribe tu código de estudiante.' };
+  if (!password) return { error: 'Escribe tu clave.' };
+  return { body: { codigo, clave: password } };
+}
+
+/** Mensaje para una respuesta de login que no fue 200. Nunca revela si el código existe. */
+export function loginErrorMessage({ status }) {
+  switch (status) {
+    case 401:
+      return { title: 'No pudimos iniciar tu sesión', detail: 'El código o la clave no son correctos.' };
+    case 429:
+      return { title: 'Demasiados intentos', detail: 'Espera unos segundos antes de volver a intentarlo.' };
+    case 502:
+    case 503:
+    case 504:
+      return { title: 'La universidad no responde', detail: 'Inténtalo de nuevo en un momento.' };
+    default:
+      return { title: 'No se pudo iniciar la sesión', detail: `La universidad respondió con el código ${status}.` };
+  }
+}
+
+/** Datos del estudiante que devuelve el login, en una frase ("Ana Pérez · ingenieria-de-sistemas · semestre 3"). */
+export function studentText(student) {
+  if (!student || typeof student !== 'object') return '';
+  const parts = [];
+  if (typeof student.nombre === 'string' && student.nombre) parts.push(student.nombre);
+  else if (typeof student.codigo === 'string') parts.push(student.codigo);
+  if (typeof student.programa === 'string' && student.programa) parts.push(student.programa);
+  if (Number.isInteger(student.semestre)) parts.push(`semestre ${student.semestre}`);
+  return parts.join(' · ');
+}
+
+/** "Tu sesión vence en 9 min" / "...en menos de 1 min" / "ya venció", a partir del `exp` del token (segundos). */
+export function sessionText(expSeconds, nowSeconds = Date.now() / 1000) {
+  if (typeof expSeconds !== 'number') return '';
+  const left = Math.floor(expSeconds - nowSeconds);
+  if (left <= 0) return 'Tu sesión ya venció: vuelve a entrar.';
+  if (left < 60) return 'Tu sesión vence en menos de 1 min.';
+  return `Tu sesión vence en ${Math.floor(left / 60)} min.`;
+}
+
+/**
+ * Cuerpo de POST /inscripciones/lote con los grupos de la selección. Los que ya están marcados como inscritos no se
+ * piden otra vez (la universidad respondería "ya estás inscrito"). { error } si no queda ninguno.
+ */
+export function buildEnrollRequest(selection, enrolled) {
+  const done = new Set(enrolled ?? []);
+  const groups = Object.values(selection ?? {}).filter((section) => !done.has(section));
+  if (Object.keys(selection ?? {}).length === 0) return { error: 'Primero elige una combinación.' };
+  if (groups.length === 0) return { error: 'Ya estás inscrito en todos los grupos de esta selección.' };
+  return { body: { grupos: [...groups].sort() }, groups };
+}
+
+/**
+ * Mensaje claro para un fallo de POST /inscripciones/lote. La universidad responde `detail` (en español), `codigo` (el
+ * motivo) y `grupo` (cuál falló); el lote es todo o nada, así que siempre se dice que no se inscribió nada.
+ * Devuelve { title, detail, soldOutSection } (`soldOutSection`: el grupo que se quedó sin cupo, para pedir alternativas).
+ */
+export function enrollmentErrorMessage({ status, body }) {
+  let json = null;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    json = null;
+  }
+  const group = typeof json?.grupo === 'string' ? json.grupo : null;
+  const withGroup = (text) => (group ? `${text} (grupo ${group})` : text);
+  switch (json?.codigo) {
+    case 'sin_cupo':
+      return {
+        title: 'Un grupo se quedó sin cupo',
+        detail: `El grupo ${group ?? ''} se llenó entre la sugerencia y tu inscripción. No se inscribió ninguno de los grupos; `
+          + 'pide alternativas para armar otra combinación.',
+        soldOutSection: group,
+      };
+    case 'choque_de_horario':
+      return { title: 'Choque de horario', detail: `${withGroup('Un grupo se cruza con otro en el que ya estás inscrito')}. No se inscribió ninguno.`, soldOutSection: null };
+    case 'tope_de_creditos':
+      return { title: 'Superarías el tope de créditos', detail: `${json.detail ?? 'Los créditos superan el tope del periodo.'}`, soldOutSection: null };
+    case 'ya_inscrito':
+    case 'otro_grupo_de_la_asignatura':
+      return { title: 'Ya tienes esa asignatura', detail: `${json.detail ?? 'Ya estás inscrito en esa asignatura.'}`, soldOutSection: null };
+    case 'no_habilitada':
+      return { title: 'Asignatura no habilitada', detail: `${withGroup('Esa asignatura no es de tu programa y semestre')}. No se inscribió ninguno.`, soldOutSection: null };
+  }
+  switch (status) {
+    case 401:
+      return { title: 'Tu sesión venció', detail: 'La sesión de la universidad dura 10 minutos. Vuelve a entrar y repite la inscripción.', soldOutSection: null };
+    case 429:
+      return { title: 'Demasiadas solicitudes', detail: 'Espera unos segundos e inténtalo de nuevo.', soldOutSection: null };
+    case 502:
+    case 503:
+    case 504:
+      return { title: 'La universidad no responde', detail: 'No se inscribió nada. Inténtalo de nuevo en un momento.', soldOutSection: null };
+    default:
+      return {
+        title: 'No se pudo inscribir',
+        detail: typeof json?.detail === 'string' ? json.detail : `La universidad respondió con el código ${status}. No se inscribió ningún grupo.`,
+        soldOutSection: null,
+      };
+  }
+}
+
+/** "Quedaste inscrito en 3 grupos (9 créditos)." a partir de la respuesta 201 del lote. */
+export function enrollmentSuccessText(data) {
+  const n = Array.isArray(data?.inscritas) ? data.inscritas.length : 0;
+  const credits = Number.isInteger(data?.creditos) ? ` (${data.creditos} créditos en total este periodo)` : '';
+  return `Quedaste inscrito en ${n} ${n === 1 ? 'grupo' : 'grupos'}${credits}.`;
 }
 
 // Red

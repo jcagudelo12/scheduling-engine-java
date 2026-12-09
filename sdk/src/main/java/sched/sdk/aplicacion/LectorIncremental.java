@@ -43,6 +43,7 @@ public final class LectorIncremental implements FuenteAcademica {
     private Huellas huellas;
     private Instant ultimaCompleta;
     private InfoLectura info;
+    private boolean ultimaFueIncremental;
 
     public LectorIncremental(OrigenIncremental origen, Reloj reloj, Duration solape, Duration completaCada) {
         this.origen = origen;
@@ -75,6 +76,7 @@ public final class LectorIncremental implements FuenteAcademica {
         marca = cambios.marca();
         huellas = cambios.huellas();
         info = new InfoLectura("incremental", cambios.filas(), ms, null);
+        ultimaFueIncremental = true;
         return foto;
     }
 
@@ -88,6 +90,12 @@ public final class LectorIncremental implements FuenteAcademica {
         return info;
     }
 
+    /** Solo tras una lectura incremental: una completa no trae marcas por grupo. */
+    @Override
+    public Instant modificadoEn(String idGrupo) {
+        return ultimaFueIncremental ? origen.modificadoEn(idGrupo) : null;
+    }
+
     private FotoCatalogo completa(String motivo) throws FuenteNoDisponible {
         long inicio = System.nanoTime();
         LecturaCompleta lectura = origen.leerCompleta();
@@ -97,6 +105,7 @@ public final class LectorIncremental implements FuenteAcademica {
         huellas = lectura.huellas();
         ultimaCompleta = reloj.ahora();
         info = new InfoLectura("completa", lectura.filas(), ms, motivo);
+        ultimaFueIncremental = false;
         log.debug("Lectura completa: {}", motivo);
         return foto;
     }

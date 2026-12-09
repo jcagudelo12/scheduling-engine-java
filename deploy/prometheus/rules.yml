@@ -41,3 +41,19 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "La instancia {{ $labels.instance }} no está lista (no recibe tráfico del balanceador)"
+
+  # SDK de integración (sdk/): si deja de sincronizar, el motor se queda con cupos viejos sin que nadie lo note.
+  - name: sched-sdk
+    rules:
+      - alert: SdkSinSincronizar
+        expr: time() - sdk_ultima_sincronizacion_exitosa_seconds > 120
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "El SDK lleva más de 2 minutos sin completar un ciclo sin errores (¿la base o el motor no responden?)"
+      - alert: SdkRetrasoDePublicacionAlto
+        expr: histogram_quantile(0.95, sum by (le) (rate(sdk_retraso_publicacion_seconds_bucket[5m]))) > 15
+        for: 5m
+        labels: {severity: info}
+        annotations:
+          summary: "El 5 % de los cambios de la base tarda más de 15 s en llegar al motor"

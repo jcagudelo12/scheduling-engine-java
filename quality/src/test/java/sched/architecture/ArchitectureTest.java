@@ -107,7 +107,7 @@ class ArchitectureTest {
         ArchRule rule = classes().that().resideInAPackage("sched.sdk..")
                 .should().onlyDependOnClassesThat().resideInAnyPackage(
                         "sched.sdk..", "sched.proto.institution..", "java..", "io.grpc..", "com.google.protobuf..",
-                        "org.slf4j..", "org.postgresql..");
+                        "org.slf4j..", "org.postgresql..", "io.prometheus..", "com.sun.net.httpserver..");
         rule.check(classes);
     }
 
@@ -116,7 +116,7 @@ class ArchitectureTest {
         ArchRule rule = noClasses().that().resideInAnyPackage("sched.sdk.dominio..", "sched.sdk.aplicacion..")
                 .should().dependOnClassesThat().resideInAnyPackage(
                         "sched.sdk.adaptadores..", "sched.proto..", "io.grpc..", "com.google.protobuf..",
-                        "java.sql..", "org.postgresql..");
+                        "java.sql..", "org.postgresql..", "io.prometheus..", "com.sun.net.httpserver..");
         rule.check(classes);
     }
 

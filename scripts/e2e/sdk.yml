@@ -1,0 +1,8 @@
+# Complemento de sdk/docker-compose.yml para scripts/e2e-universidad.sh: se une a las redes de ESTA prueba.
+networks:
+  motor:
+    name: e2e-motor_default
+    external: true
+  universidad:
+    name: e2e-universidad_default
+    external: true

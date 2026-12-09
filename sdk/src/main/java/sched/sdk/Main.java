@@ -6,9 +6,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import sched.sdk.adaptadores.archivo.EstadoArchivo;
 import sched.sdk.adaptadores.grpc.MotorGrpc;
+import sched.sdk.adaptadores.metricas.MetricasPrometheus;
+import sched.sdk.adaptadores.metricas.ServidorMetricas;
 import sched.sdk.adaptadores.postgres.FuentePostgres;
 import sched.sdk.aplicacion.FuenteAcademica;
 import sched.sdk.aplicacion.LectorIncremental;
+import sched.sdk.aplicacion.Metricas;
 import sched.sdk.aplicacion.RelojReal;
 import sched.sdk.aplicacion.Sincronizador;
 
@@ -45,10 +48,24 @@ public final class Main {
             System.exit(2);
             return;
         }
+        Metricas metricas = Metricas.NINGUNA;
+        ServidorMetricas servidorMetricas = null;
+        if (config.metricasPuerto() > 0) {
+            MetricasPrometheus prometheus = new MetricasPrometheus();
+            try {
+                servidorMetricas = ServidorMetricas.iniciar(config.metricasDireccion(), config.metricasPuerto(),
+                        prometheus.registro());
+                metricas = prometheus;
+            } catch (IOException e) {
+                // Las métricas no son críticas: sin ellas el agente sigue sincronizando.
+                log.warn("No se pudo abrir el puerto de métricas {}:{} ({}); el SDK sigue sin métricas",
+                        config.metricasDireccion(), config.metricasPuerto(), e.getMessage());
+            }
+        }
         RelojReal reloj = new RelojReal(parada);
         FuentePostgres postgres = new FuentePostgres(config.dbUrl(), config.dbUsuario(), config.dbClave(),
                 config.sqlGrupos(), config.sqlAsignaturas(), config.sqlReglas(), config.sqlCambios(), config.sqlHuellas(),
-                config.tiempoConsultaMs());
+                config.tiempoConsultaMs()).conMetricas(metricas);
         FuenteAcademica fuente = postgres;
         if (config.deteccion() == Configuracion.Deteccion.INCREMENTAL) {
             if (config.incrementalPosible()) {
@@ -64,7 +81,8 @@ public final class Main {
                 new EstadoArchivo(config.estado()),
                 reloj,
                 new Sincronizador.Parametros(config.intervalo(), config.esperaRespuesta(), java.time.Duration.ofSeconds(30)),
-                () -> parada.getCount() == 0);
+                () -> parada.getCount() == 0,
+                metricas);
 
         Thread principal = Thread.currentThread();
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -77,6 +95,12 @@ public final class Main {
             }
         }, "apagado"));
 
-        sincronizador.ejecutar();
+        try {
+            sincronizador.ejecutar();
+        } finally {
+            if (servidorMetricas != null) {
+                servidorMetricas.close();
+            }
+        }
     }
 }

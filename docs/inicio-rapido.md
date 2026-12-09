@@ -330,6 +330,11 @@ con la explicación de cada cambio. Es un medio de prueba y demostración; el ap
 motor. `/app/**` se sirve **sin token** (son archivos estáticos sin datos de estudiantes); la API
 sigue exigiéndolo.
 
+> **Entrar con una universidad.** Si el [SDK](../sdk/README.md) y la [universidad simulada](../university/README.md) están
+> encendidos junto al motor, la página muestra un formulario para **entrar con el código y la clave del estudiante** (sin pegar
+> tokens), e **inscribir en la universidad** la combinación elegida. Pasos y diseño en el
+> [README de la raíz](../README.md#flujo-completo-del-estudiante-universidad--sdk--motor).
+
 > **Sin escribir comandos:** la pestaña «5. Demo» del [laboratorio de pruebas](../lab/README.md#5-demo) enciende el
 > despliegue seguro (camino B), carga este catálogo y genera el token con un botón.
 
