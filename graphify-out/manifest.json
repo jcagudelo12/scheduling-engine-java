@@ -1,8 +1,8 @@
 {
   ".github/workflows/ci.yml": {
-    "mtime": 1796528416.325146,
-    "seen": 1796779503.4364514,
-    "ast_hash": "0a6283284a6fac8ffb2a344a7e46dfeb",
+    "mtime": 1796819193.9957397,
+    "seen": 1796819212.7731416,
+    "ast_hash": "b0c82d8f310ba0c6edda23be61a4d7d2",
     "semantic_hash": ""
   },
   "adapters/gateway-http/pom.xml": {
@@ -126,15 +126,15 @@
     "semantic_hash": "b344d759903f0c2c507c850437cb685c"
   },
   "adapters/gateway-http/src/main/resources/static/app/js/logic.js": {
-    "mtime": 1796779485.5937145,
-    "seen": 1796779503.4366658,
-    "ast_hash": "dc066f685ad24105ff1370aa17278ef5",
+    "mtime": 1796819193.998136,
+    "seen": 1796819212.7793214,
+    "ast_hash": "30b6f1ae35199b2964b4c4cc0647305a",
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/resources/static/app/js/main.js": {
-    "mtime": 1796779485.5939045,
-    "seen": 1796779503.4366748,
-    "ast_hash": "3a66e5f61f496b8729adb31f1c20f985",
+    "mtime": 1796819193.9983792,
+    "seen": 1796819212.7793317,
+    "ast_hash": "548a3d27c1ad64a6a8903df055f3dee4",
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/test/java/sched/adapters/http/AlternativesControllerTest.java": {
@@ -210,9 +210,9 @@
     "semantic_hash": "36f7c98513a3b148852a75b02e733d06"
   },
   "adapters/gateway-http/src/test/js/logic.test.js": {
-    "mtime": 1796779485.5942752,
-    "seen": 1796779503.436817,
-    "ast_hash": "faf41b98eb2b59bb5f59ea028be251d3",
+    "mtime": 1796819193.9987738,
+    "seen": 1796819212.7836845,
+    "ast_hash": "7520bc69e43ab2898a8cd5db7a7ac7a5",
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/test/js/package.json": {
@@ -654,16 +654,16 @@
     "semantic_hash": "ff74aa9d5fa240776be8c0aff6e2c8c3"
   },
   "deploy/prometheus/prometheus.yml": {
-    "mtime": 1795485795.3287218,
-    "seen": 1796779503.4376512,
-    "ast_hash": "6ef273b06bf79b866280696e7a9ed4ed",
-    "semantic_hash": "6ef273b06bf79b866280696e7a9ed4ed"
+    "mtime": 1796819193.9990814,
+    "seen": 1796819212.8035383,
+    "ast_hash": "c150b30abc47b822c6c69fd14a5731aa",
+    "semantic_hash": ""
   },
   "deploy/prometheus/rules.yml": {
-    "mtime": 1795483880.9750724,
-    "seen": 1796779503.43766,
-    "ast_hash": "54fb14b225bba48fdc935bab7a0b82ce",
-    "semantic_hash": "54fb14b225bba48fdc935bab7a0b82ce"
+    "mtime": 1796819193.9990814,
+    "seen": 1796819212.8035471,
+    "ast_hash": "1516fae2ea0f465834ae598f247adcbd",
+    "semantic_hash": ""
   },
   "deploy/setup-dev.sh": {
     "mtime": 1795486346.7932413,
@@ -918,9 +918,9 @@
     "semantic_hash": ""
   },
   "quality/src/test/java/sched/architecture/ArchitectureTest.java": {
-    "mtime": 1796520184.4477203,
-    "seen": 1796779503.438221,
-    "ast_hash": "a4c8c77f42b6a4b05143ce4da6c3d58a",
+    "mtime": 1796819194.000292,
+    "seen": 1796819212.8147938,
+    "ast_hash": "b40f30ec4722fde20abe23cebd7a9a06",
     "semantic_hash": ""
   },
   "server/pom.xml": {
@@ -1644,9 +1644,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796779485.592858,
-    "seen": 1796779503.440041,
-    "ast_hash": "4d1ee7618dfaa93cba7e3a05e5b30d4c",
+    "mtime": 1796819193.9976816,
+    "seen": 1796819212.8316984,
+    "ast_hash": "5a4923f4e919cb0581739830ae184136",
     "semantic_hash": ""
   },
   "adapters/README.md": {
@@ -1662,9 +1662,9 @@
     "semantic_hash": "7c3f89ed19e911148fcae19e53064333"
   },
   "adapters/gateway-http/src/main/resources/static/app/index.html": {
-    "mtime": 1796779485.5935423,
-    "seen": 1796779503.4400687,
-    "ast_hash": "22202ea0c619688d73dd2e2071ebbce5",
+    "mtime": 1796819193.997952,
+    "seen": 1796819212.8318415,
+    "ast_hash": "db8228ffb0e6c2d165d0b6386c7a8108",
     "semantic_hash": ""
   },
   "application/README.md": {
@@ -1728,9 +1728,9 @@
     "semantic_hash": "43fbe6cba6bd1d549a8f5e0a640b8974"
   },
   "deploy/README.md": {
-    "mtime": 1796528416.4417617,
-    "seen": 1796779503.4404464,
-    "ast_hash": "514d859014208cf720aee40e20bebb7b",
+    "mtime": 1796819193.9989557,
+    "seen": 1796819212.834884,
+    "ast_hash": "208ab292a18ee7c5a7d1380dc726355d",
     "semantic_hash": ""
   },
   "docs/adr/0000-plantilla.md": {
@@ -1812,9 +1812,9 @@
     "semantic_hash": ""
   },
   "docs/api-http.md": {
-    "mtime": 1796779485.5960047,
-    "seen": 1796779503.4406092,
-    "ast_hash": "6d7bae806c5f8fb292fb7455a0897083",
+    "mtime": 1796819193.9996881,
+    "seen": 1796819212.8360605,
+    "ast_hash": "77b9b5a6bf54c53574f8cff452d80c98",
     "semantic_hash": ""
   },
   "docs/arquitectura.md": {
@@ -1872,9 +1872,9 @@
     "semantic_hash": ""
   },
   "docs/inicio-rapido.md": {
-    "mtime": 1796528416.443146,
-    "seen": 1796779503.4406981,
-    "ast_hash": "911ca5ebc711a52882c00ed3914d5bb3",
+    "mtime": 1796819193.9999876,
+    "seen": 1796819212.8367014,
+    "ast_hash": "1a228e05b8341557ffe2d4d0a91e3239",
     "semantic_hash": ""
   },
   "docs/sdk.md": {
@@ -2136,27 +2136,27 @@
     "semantic_hash": ""
   },
   "sdk/docker-compose.yml": {
-    "mtime": 1796520184.8569348,
-    "seen": 1796779503.4382305,
-    "ast_hash": "de4f254ae4eeb001d17cd2faf47f0d3e",
+    "mtime": 1796819194.000574,
+    "seen": 1796819212.8148189,
+    "ast_hash": "3f32477e8fd35da2e31642150073fda3",
     "semantic_hash": ""
   },
   "sdk/pom.xml": {
-    "mtime": 1796520184.4478674,
-    "seen": 1796779503.4382582,
-    "ast_hash": "a75cee419c35a49c2287b7ad071f0462",
+    "mtime": 1796819194.000574,
+    "seen": 1796819212.8150022,
+    "ast_hash": "806c31bee5d683c4fd39c7019681b533",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/Configuracion.java": {
-    "mtime": 1796520184.8653157,
-    "seen": 1796779503.4382675,
-    "ast_hash": "700698014bc8f28f16c46f53599e4242",
+    "mtime": 1796819194.0007396,
+    "seen": 1796819212.8150063,
+    "ast_hash": "684f61b296be4901a8171fa24fc500cf",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/Main.java": {
-    "mtime": 1796520184.8653157,
-    "seen": 1796779503.4382763,
-    "ast_hash": "054200d747ea06703ffcff84a764096f",
+    "mtime": 1796819194.0007396,
+    "seen": 1796819212.8150103,
+    "ast_hash": "8395895dfde07d6c71325ac8b5c77cd8",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/adaptadores/archivo/EstadoArchivo.java": {
@@ -2172,9 +2172,9 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/adaptadores/postgres/FuentePostgres.java": {
-    "mtime": 1796520184.8653157,
-    "seen": 1796779503.4383042,
-    "ast_hash": "a24e9695a4ccfb7c906303bded353aad",
+    "mtime": 1796819194.0017135,
+    "seen": 1796819212.8152883,
+    "ast_hash": "3c484e182e57a9e60471d3b378bff99f",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/CanalDeCambios.java": {
@@ -2190,9 +2190,9 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/FuenteAcademica.java": {
-    "mtime": 1796520184.8653157,
-    "seen": 1796779503.4383318,
-    "ast_hash": "d2c04b0bf918e270c5e28a97edfaf180",
+    "mtime": 1796819194.0017135,
+    "seen": 1796819212.8155549,
+    "ast_hash": "f0014d3cb09339de05fd9be81f1e28aa",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/Motor.java": {
@@ -2232,9 +2232,9 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/Sincronizador.java": {
-    "mtime": 1796520184.8653157,
-    "seen": 1796779503.4384303,
-    "ast_hash": "7b5dfead0755b944655e444c968673c5",
+    "mtime": 1796819194.0017397,
+    "seen": 1796819212.8162055,
+    "ast_hash": "fe5bc00103c989b63b945e59c3b7c30e",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/dominio/Cambio.java": {
@@ -2280,9 +2280,9 @@
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/ConfiguracionTest.java": {
-    "mtime": 1796520184.8653157,
-    "seen": 1796779503.4385042,
-    "ast_hash": "d477e3780d389843c8a6dc1d44a4cd12",
+    "mtime": 1796819194.0017397,
+    "seen": 1796819212.8169236,
+    "ast_hash": "5f6215ee520e0d1dccce8f709415ef9f",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/adaptadores/archivo/EstadoArchivoTest.java": {
@@ -2298,15 +2298,15 @@
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/adaptadores/postgres/FuentePostgresTest.java": {
-    "mtime": 1796520184.8653157,
-    "seen": 1796779503.4385333,
-    "ast_hash": "8e420eda569dea66a8f999b5e72ccc6d",
+    "mtime": 1796819194.0017397,
+    "seen": 1796819212.817148,
+    "ast_hash": "136ad519e7b4db9c2de994b38a362e93",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/aplicacion/SincronizadorTest.java": {
-    "mtime": 1796520184.4505012,
-    "seen": 1796779503.4385614,
-    "ast_hash": "b53b5ff30ed4a21d7db728011b6f8834",
+    "mtime": 1796819194.0027397,
+    "seen": 1796819212.817263,
+    "ast_hash": "f06e8166a7194af3e014c7d485bcb6ad",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/dominio/ConstructorDeFotoTest.java": {
@@ -2340,9 +2340,9 @@
     "semantic_hash": ""
   },
   "university/app/main.py": {
-    "mtime": 1796520184.451763,
-    "seen": 1796779503.439869,
-    "ast_hash": "864cf6f4de6c1fe7181269ff548cc262",
+    "mtime": 1796819194.0027397,
+    "seen": 1796819212.8305392,
+    "ast_hash": "056f956af7e2ae9099e5314b823096a5",
     "semantic_hash": ""
   },
   "university/app/migrar.py": {
@@ -2352,9 +2352,9 @@
     "semantic_hash": ""
   },
   "university/app/reglas.py": {
-    "mtime": 1796520184.4519606,
-    "seen": 1796779503.439887,
-    "ast_hash": "5b2d63a230d3eee339590b9edf72c3e0",
+    "mtime": 1796819194.0027397,
+    "seen": 1796819212.8306155,
+    "ast_hash": "41be970a7d4e0fc83d0fe62ec52bb6bf",
     "semantic_hash": ""
   },
   "university/app/semilla.py": {
@@ -2382,9 +2382,9 @@
     "semantic_hash": ""
   },
   "university/start.sh": {
-    "mtime": 1796520184.4527628,
-    "seen": 1796779503.4399319,
-    "ast_hash": "21103dbb0c5d81bea0010a90f53992dc",
+    "mtime": 1796819194.0027397,
+    "seen": 1796819212.8309026,
+    "ast_hash": "a3f29e1181a895ad13817247683ceb16",
     "semantic_hash": ""
   },
   "university/tests/conftest.py": {
@@ -2412,21 +2412,21 @@
     "semantic_hash": ""
   },
   "docs/adr/0014-universidad-simulada-y-sdk.md": {
-    "mtime": 1796520184.831658,
-    "seen": 1796779503.440583,
-    "ast_hash": "821d4c797495866978eec470cdd9ae6a",
+    "mtime": 1796819193.9995008,
+    "seen": 1796819212.8359122,
+    "ast_hash": "9a0fd19045acae6b1f99629275875cbd",
     "semantic_hash": ""
   },
   "sdk/README.md": {
-    "mtime": 1796520184.8567817,
-    "seen": 1796779503.440778,
-    "ast_hash": "45d28ca289f083e6ab11ce1b0243f945",
+    "mtime": 1796819194.000574,
+    "seen": 1796819212.8372352,
+    "ast_hash": "2121a07340d17d3e1f8b4da8b8c0c217",
     "semantic_hash": ""
   },
   "university/README.md": {
-    "mtime": 1796520184.8673272,
-    "seen": 1796779503.4410603,
-    "ast_hash": "41c33ca3049a92b2c1965a5b424b44c6",
+    "mtime": 1796819194.0027397,
+    "seen": 1796819212.8396702,
+    "ast_hash": "2be9281e1e062427f339d5dffafb4e82",
     "semantic_hash": ""
   },
   "university/requirements.txt": {
@@ -2460,21 +2460,21 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/LectorIncremental.java": {
-    "mtime": 1796520184.8653157,
-    "seen": 1796779503.438355,
-    "ast_hash": "be9c9c465acec22ccd9ace917ef8b0c5",
+    "mtime": 1796819194.0017135,
+    "seen": 1796819212.8155594,
+    "ast_hash": "336c7e520e9cb250ef035db99421875a",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/OrigenIncremental.java": {
-    "mtime": 1796520184.8653157,
-    "seen": 1796779503.4383748,
-    "ast_hash": "6c5c6ce4a1e9ad9314bf9481e4e38c32",
+    "mtime": 1796819194.0017135,
+    "seen": 1796819212.8156936,
+    "ast_hash": "4b23f0e79cf7b58856572066e12e8c75",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/aplicacion/LectorIncrementalTest.java": {
-    "mtime": 1796520184.8653157,
-    "seen": 1796779503.4385426,
-    "ast_hash": "c7e2904f43563785c26541e29229e866",
+    "mtime": 1796819194.0017397,
+    "seen": 1796819212.8171515,
+    "ast_hash": "8a518eb58316d088ddee7dc5cc08b181",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/aplicacion/SincronizadorIncrementalTest.java": {
@@ -2979,6 +2979,84 @@
     "mtime": 1796816596.8661823,
     "seen": 1796816614.2936661,
     "ast_hash": "f35e9fca88aa72e7afc9a02c93145bd3",
+    "semantic_hash": ""
+  },
+  "deploy/grafana/dashboards/sdk-de-integracion.json": {
+    "mtime": 1796819193.9990814,
+    "seen": 1796819212.802916,
+    "ast_hash": "6e6943c377d6af20f66221e166fc2a89",
+    "semantic_hash": ""
+  },
+  "scripts/e2e-universidad.sh": {
+    "mtime": 1796819194.000292,
+    "seen": 1796819212.8147984,
+    "ast_hash": "2707f086bb5f0904e1bfef965e8dfcef",
+    "semantic_hash": ""
+  },
+  "scripts/e2e/motor.yml": {
+    "mtime": 1796819194.000292,
+    "seen": 1796819212.8148026,
+    "ast_hash": "1fd5dbaa8dec651217c556970aa032ad",
+    "semantic_hash": ""
+  },
+  "scripts/e2e/sdk.yml": {
+    "mtime": 1796819194.000574,
+    "seen": 1796819212.8148065,
+    "ast_hash": "a687ff4bb0f2103d50c2d5b28754180e",
+    "semantic_hash": ""
+  },
+  "scripts/e2e/universidad.yml": {
+    "mtime": 1796819194.000574,
+    "seen": 1796819212.8148105,
+    "ast_hash": "0c8f296c46504c89a0af3b731b922078",
+    "semantic_hash": ""
+  },
+  "scripts/e2e_universidad.py": {
+    "mtime": 1796819194.000574,
+    "seen": 1796819212.8148146,
+    "ast_hash": "342957c79c81de881ba88d09b9bc3f01",
+    "semantic_hash": ""
+  },
+  "sdk/src/main/java/sched/sdk/adaptadores/metricas/MetricasPrometheus.java": {
+    "mtime": 1796819194.0007396,
+    "seen": 1796819212.8152797,
+    "ast_hash": "141d319dfa1824940002ee1bc4a4efa8",
+    "semantic_hash": ""
+  },
+  "sdk/src/main/java/sched/sdk/adaptadores/metricas/ServidorMetricas.java": {
+    "mtime": 1796819194.0017135,
+    "seen": 1796819212.815284,
+    "ast_hash": "e866713b49aecb567c7aae30e8e5685a",
+    "semantic_hash": ""
+  },
+  "sdk/src/main/java/sched/sdk/aplicacion/Metricas.java": {
+    "mtime": 1796819194.0017135,
+    "seen": 1796819212.8155634,
+    "ast_hash": "c8b805fd680428059c9d646cc0c1b5e2",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/adaptadores/metricas/MetricasPrometheusTest.java": {
+    "mtime": 1796819194.0017397,
+    "seen": 1796819212.8171442,
+    "ast_hash": "524d5ea9553fbe721a491e00587715b4",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/aplicacion/SincronizadorMetricasTest.java": {
+    "mtime": 1796819194.0017397,
+    "seen": 1796819212.817259,
+    "ast_hash": "a2fc46ddfa89292b340b22b2bd6aef44",
+    "semantic_hash": ""
+  },
+  "university/docker-compose.motor.yml": {
+    "mtime": 1796819194.0027397,
+    "seen": 1796819212.8307643,
+    "ast_hash": "af9702437f4d1baaf6e79b06e510207b",
+    "semantic_hash": ""
+  },
+  "university/tests/test_inscripcion_lote.py": {
+    "mtime": 1796819194.0027397,
+    "seen": 1796819212.8311265,
+    "ast_hash": "1d364fb36d62b805acdb412d4d1fe839",
     "semantic_hash": ""
   }
 }
