@@ -14,6 +14,12 @@ despliegue con Docker se llega a ella a través de Traefik, en `localhost:8080`.
 > con que se comparan las combinaciones (menos días, menos huecos, más cupo, menos cambios de sede,
 > `avoid`): campo `criteria`, ver [Criterios de orden](#criterios-de-orden).
 
+> **Rutas que no son del motor.** En el despliegue de desarrollo, el mismo Traefik puede publicar bajo `/universidad/...` la API de la
+> [universidad simulada](../university/README.md#entrar-desde-la-página-del-motor-app-con-esta-universidad) (inicio de sesión e
+> inscripción), para que el cliente web `/app/` hable con las dos desde un solo origen. No forman parte de este contrato: el motor no las
+> conoce ni cambia ninguna de sus rutas o respuestas. El token que esa universidad emite en `POST /universidad/auth/login` es del
+> formato descrito abajo.
+
 ## Autenticación
 
 Las solicitudes de consulta (`/combinations`, `/alternatives`) exigen un **token firmado por la

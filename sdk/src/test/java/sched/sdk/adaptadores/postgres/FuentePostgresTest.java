@@ -276,4 +276,37 @@ class FuentePostgresTest {
             assertEquals(3, f.conexionesAbiertas());
         }
     }
+
+    @Test
+    void cuentaLasReconexionesYGuardaCuandoSeModificoCadaGrupoLeido() throws Exception {
+        int[] reconexiones = {0};
+        sched.sdk.aplicacion.Metricas metricas = new sched.sdk.aplicacion.Metricas() {
+            @Override
+            public void reconexionJdbc() {
+                reconexiones[0]++;
+            }
+        };
+        try (FuentePostgres f = fuente("sdk_lector", "lector-clave").conMetricas(metricas)) {
+            Instant antes = Instant.now().minusSeconds(5);
+            LecturaCambios c = f.leerCambios(Instant.EPOCH);
+            assertEquals(0, reconexiones[0], "la primera conexión no es una reconexión");
+            for (String id : c.idsLeidos()) {
+                Instant modificado = f.modificadoEn(id);
+                assertTrue(modificado != null && modificado.isAfter(antes.minusSeconds(3600)), id + " -> " + modificado);
+            }
+            assertNull(f.modificadoEn("no-existe"));
+            admin("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'sdk_lector'");
+            f.leerCambios(Instant.EPOCH);
+            assertEquals(1, reconexiones[0]);
+        }
+    }
+
+    @Test
+    void sinMetricasNoSeGuardanMarcasPorGrupo() throws Exception {
+        try (FuentePostgres f = fuente("sdk_lector", "lector-clave")) {
+            LecturaCambios c = f.leerCambios(Instant.EPOCH);
+            assertTrue(c.idsLeidos().size() > 0);
+            c.idsLeidos().forEach(id -> assertNull(f.modificadoEn(id)));
+        }
+    }
 }

@@ -43,6 +43,11 @@ public interface OrigenIncremental {
     record LecturaCambios(Set<String> idsLeidos, Map<String, Grupo> grupos, Instant marca, Huellas huellas, int filas) {
     }
 
+    /** Cuándo se modificó el grupo, según la última {@link #leerCambios}; {@code null} si no se sabe. Ver {@link FuenteAcademica#modificadoEn}. */
+    default Instant modificadoEn(String idGrupo) {
+        return null;
+    }
+
     LecturaCompleta leerCompleta() throws FuenteNoDisponible;
 
     /** Las huellas y los grupos con marca de modificación posterior a {@code desde}, en una sola transacción. */

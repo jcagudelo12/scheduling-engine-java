@@ -1,0 +1,9 @@
+# Complemento de deploy/docker-compose.yml para la prueba de punta a punta (scripts/e2e-universidad.sh).
+# Solo cambia lo que publica: el balanceador queda en 127.0.0.1 con un puerto propio (no choca con la demo, en el 8080) y
+# la ingesta no se publica (el SDK la alcanza por la red de Compose).
+services:
+  lb:
+    ports: !override
+      - "127.0.0.1:${E2E_PUERTO_MOTOR:-18080}:80"
+  ingest:
+    ports: !reset []

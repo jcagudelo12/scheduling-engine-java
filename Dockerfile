@@ -38,6 +38,8 @@ COPY --from=sdk-builder /app/sdk/target/sched-sdk.jar /app/sched-sdk.jar
 # El estado (último seq confirmado) va en un volumen. Las claves y direcciones llegan por variables de entorno
 # (SDK_*): nunca se guardan en la imagen.
 ENV SDK_ESTADO=/var/lib/sched-sdk/estado.json
+# 9464: métricas para Prometheus (GET /metrics, SDK_METRICAS_PUERTO); no debe publicarse fuera de la red interna.
+EXPOSE 9464
 VOLUME /var/lib/sched-sdk
 USER sched
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/sched-sdk.jar"]

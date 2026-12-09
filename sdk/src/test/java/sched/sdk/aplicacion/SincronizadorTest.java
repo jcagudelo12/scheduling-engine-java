@@ -29,7 +29,7 @@ class SincronizadorTest {
 
     // ---- Falsos ----
 
-    static final class FuenteFalsa implements FuenteAcademica {
+    static class FuenteFalsa implements FuenteAcademica {
         FotoCatalogo actual;
         int fallos;
 

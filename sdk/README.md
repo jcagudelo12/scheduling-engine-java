@@ -49,7 +49,7 @@ puede hacer `SELECT` sobre ellas. Las lecturas de un ciclo ocurren en **una sola
 Una universidad real puede apuntar a **sus propias tablas** sin tocar el código: basta darle al SDK sus tres consultas
 (`SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS`) con **las mismas columnas** (se leen por nombre; `shift` y
 `campus` pueden ser `NULL`). Para el modo incremental, además `SDK_SQL_CAMBIOS` (igual que grupos, más `updated_at`, con
-`WHERE updated_at > ?`) y `SDK_SQL_HUELLAS` (`group_count, group_id_hash, credits_hash, max_credits` y `db_now`, la hora
+`WHERE updated_at > ?`; el SDK lee `updated_at` para medir el retraso de publicación y, si una consulta propia no la trae, solo se deja de medir) y `SDK_SQL_HUELLAS` (`group_count, group_id_hash, credits_hash, max_credits` y `db_now`, la hora
 de la base: `now()`). Si cambia las tres primeras y no estas dos, el SDK lee todo cada vez (modo `completa`) y lo avisa.
 
 Antes de enviar, el SDK **valida** cada grupo con las mismas reglas del motor (identificadores `[A-Za-z0-9._-]{1,64}`,
@@ -79,6 +79,8 @@ Todo por variables de entorno (en Docker, en `sdk/docker-compose.yml`).
 | `SDK_SOLAPE_MS` | no | `10000` | Solo `incremental`: cuánto hacia atrás de la última marca se vuelve a pedir. Debe ser mayor que la transacción de escritura más larga de la universidad |
 | `SDK_LECTURA_COMPLETA_CADA_MS` | no | `60000` | Solo `incremental`: cada cuánto se hace una lectura completa de respaldo (solo compara). `0` = nunca |
 | `SDK_DB_TIMEOUT_CONSULTA_MS` | no | `5000` | Tiempo máximo de cada consulta; pasado ese tiempo la base la cancela y el SDK lo reintenta en el siguiente ciclo |
+| `SDK_METRICAS_PUERTO` | no | `9464` | Puerto del endpoint `GET /metrics` para Prometheus (ver [Métricas](#métricas-para-prometheus)). `0` lo desactiva |
+| `SDK_METRICAS_DIRECCION` | no | `0.0.0.0` | Interfaz en la que escucha `/metrics` (en Docker no se publica al equipo; fuera de Docker conviene `127.0.0.1`) |
 | `SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS` | no | las tres vistas | Consultas propias (mismas columnas) |
 | `SDK_SQL_CAMBIOS`, `SDK_SQL_HUELLAS` | no | `sdk_grupos_cambios` y `sdk_huellas` | Consultas propias para el modo incremental (ver "Qué lee") |
 
@@ -108,6 +110,9 @@ sdk/start.sh stop     # apagarlo (el volumen con el último seq se conserva)
 `sdk/start.sh` comprueba antes que el motor y la universidad estén en marcha y, si no, le dice qué ejecutar. El
 contenedor se une a las **dos redes** de Docker (`sched-engine_default` para llegar a `ingest:50051` y
 `universidad_default` para llegar a `db:5432`), monta `deploy/certs/client` de solo lectura y no publica puertos.
+
+Todo esto junto, de punta a punta y sin dejar rastro, lo comprueba solo
+[`scripts/e2e-universidad.sh`](../README.md#prueba-de-punta-a-punta-universidad--sdk--motor) (es la prueba de integración continua).
 
 Para ver que funciona: entre a <http://127.0.0.1:8070/docs>, inicie sesión y consulte `POST /combinations` del
 motor con ese token ([README de la universidad](../university/README.md)); luego, con `PUT /admin/grupos/{codigo}` y
@@ -212,6 +217,40 @@ Con una base pequeña como esta los dos modos están muy por debajo del tope de 
 producción es el tamaño real de la base y que exista una marca de modificación confiable. Lo que queda del costo incremental
 es casi todo la consulta de huellas (que recorre las tablas de grupos y horarios).
 
+## Métricas para Prometheus
+
+El SDK sirve `GET /metrics` (puerto `SDK_METRICAS_PUERTO`, 9464 por defecto) en el formato de texto de Prometheus, para saber
+**sin leer el registro** si está sincronizando, cuánto le cuesta a la base y cuánto tardan los cambios en llegar al motor.
+Usa el cliente oficial `prometheus-metrics-core` (sin Micrometer) y el servidor HTTP que ya trae el JDK: ninguna otra
+dependencia. Si el puerto no se puede abrir, el SDK **sigue sincronizando** sin métricas (avisa en el registro).
+
+| Métrica | Tipo | Qué cuenta |
+|---|---|---|
+| `sdk_ciclos_total{tipo}` | contador | Lecturas de la base, por `tipo`: `incremental` o `completo` |
+| `sdk_lectura_duracion_seconds{tipo}` | histograma | Cuánto tarda cada lectura de la base, por `tipo` |
+| `sdk_filas_leidas_total{tipo}` | contador | Filas que devolvió la base (el costo que el SDK le pone a la universidad) |
+| `sdk_cambios_publicados_total{tipo}` | contador | Cambios que el motor confirmó: `cupos`, `actualizado` (grupo nuevo o con horario, sede, jornada o cupo total distinto) y `borrado` |
+| `sdk_cargas_completas_total` | contador | Cargas completas del catálogo al motor (arranque, resincronización, créditos...) |
+| `sdk_retraso_publicacion_seconds` | histograma | Segundos entre el cambio en la base (su marca `updated_at`) y la confirmación del motor. Solo en modo `incremental`; incluye el intervalo de lectura. Si el reloj de la base y el del SDK difieren, se ve como sesgo |
+| `sdk_errores_total{origen}` | contador | Errores recuperables: `base` (no se pudo leer), `motor` (no responde o rechazó una carga) y `stream` (se cayó el flujo de cambios) |
+| `sdk_reconexiones_jdbc_total` | contador | Veces que se reabrió la conexión JDBC porque se había caído |
+| `sdk_ultima_sincronizacion_ok` | gauge | `1` si el último ciclo terminó sin errores de la base ni del motor, `0` si no |
+| `sdk_ultima_sincronizacion_exitosa_seconds` | gauge | Hora (segundos desde 1970) del último ciclo sin errores: `time() - ...` es "cuánto hace que está bien" |
+| `sdk_ultimo_seq` | gauge | Último `seq` confirmado por el motor |
+| `sdk_stream_abierto` | gauge | `1` si el flujo `SyncChanges` hacia el motor está abierto |
+
+**Costo.** Todos los medidores (y cada combinación de etiquetas) se crean una sola vez al arrancar; medir es sumar un número a
+un objeto que ya existe. Las filas se cuentan **de una vez al final de cada lectura**, nunca fila por fila, y las métricas no
+agregan nada al recorrido de las filas. Lo único por fila es guardar, en las lecturas **incrementales** (unas pocas filas, las
+modificadas) y solo con métricas activas, la marca `updated_at` de cada grupo para medir el retraso; las lecturas completas no
+la leen. Una prueba ([`MetricasPrometheusTest`](src/test/java/sched/sdk/adaptadores/metricas/MetricasPrometheusTest.java)) comprueba que
+medir no asigna memoria por fila ni busca etiquetas en el camino caliente. Sin "exemplars" (enlaces a trazas): el SDK no tiene trazas.
+
+**Verlas.** En el despliegue de [`deploy/`](../deploy/README.md) con el perfil `observability`, Prometheus ya raspa al SDK
+(trabajo `sched-sdk`, `sdk:9464` por la red de Docker; el SDK **no publica** el puerto al equipo) y Grafana trae el tablero
+**"SDK de integración"**. Dos alertas de ejemplo: `SdkSinSincronizar` (más de 2 minutos sin un ciclo bueno) y
+`SdkRetrasoDePublicacionAlto`. A mano, con el SDK corriendo en su máquina: `curl http://127.0.0.1:9464/metrics`.
+
 ### Qué pasa cuando algo falla
 
 | Situación | Qué hace el SDK |
@@ -256,15 +295,17 @@ Arquitectura hexagonal propia (un solo módulo Maven, `sched-sdk`):
 sdk/src/main/java/sched/sdk/
   dominio/       lógica pura: Grupo, Franja, FotoCatalogo, Cambio, Diferencias (de dos fotos a eventos), ConstructorDeFoto
   aplicacion/    el ciclo (Sincronizador), LectorIncremental (la lectura de solo lo que cambió) y sus puertos:
-                 FuenteAcademica, OrigenIncremental, Motor, CanalDeCambios, EstadoLocal, Reloj
+                 FuenteAcademica, OrigenIncremental, Motor, CanalDeCambios, EstadoLocal, Reloj, Metricas
   adaptadores/
+    metricas/    MetricasPrometheus (los medidores) y ServidorMetricas (GET /metrics con el servidor HTTP del JDK)
     postgres/    FuentePostgres: JDBC con consultas configurables, una conexión reutilizada, lectura completa e incremental
     grpc/        MotorGrpc: LoadCatalog en bloques y un SyncChanges persistente (mTLS o sin TLS)
     archivo/     EstadoArchivo: el último seq en un JSON, escrito de forma atómica (archivo temporal + renombrar)
   Configuracion  variables de entorno      Main  composición y apagado ordenado
 ```
 
-Pruebas (`./mvnw -pl sdk test`): `Diferencias` y la agrupación de filas (puras), el ciclo con puertos falsos
+Pruebas (`./mvnw -pl sdk test`): las métricas (qué se mide en cada situación del ciclo, el formato de `/metrics`, que medir no
+asigna por fila), `Diferencias` y la agrupación de filas (puras), el ciclo con puertos falsos
 (arranque, secuencia, resincronización, rechazo, reconexión, ciclo interrumpido), el `LectorIncremental` con una base falsa
 (fundir cambios, solape sin eventos repetidos, huellas, créditos, lectura completa periódica), el adaptador gRPC contra un
 servidor falso en el mismo proceso (bloques, un solo stream) y el adaptador PostgreSQL contra una base real en un

@@ -1,5 +1,6 @@
 """API de la universidad simulada. La documentación interactiva está en /docs (ver university/README.md)."""
 import hmac
+import re
 from contextlib import asynccontextmanager
 from datetime import time
 
@@ -45,7 +46,12 @@ def crear_app(config: cfg_mod.Config | None = None) -> FastAPI:
 
     @app.exception_handler(reglas.ErrorNegocio)
     async def _error_negocio(_: Request, e: reglas.ErrorNegocio):
-        return JSONResponse(status_code=e.estado, content={"detail": e.detalle})
+        contenido = {"detail": e.detalle}
+        if e.codigo:
+            contenido["codigo"] = e.codigo
+        if e.grupo:
+            contenido["grupo"] = e.grupo
+        return JSONResponse(status_code=e.estado, content=contenido)
 
     def conexion(request: Request):
         with request.app.state.pool.connection() as con:   # confirma al salir bien, revierte si hay error
@@ -146,6 +152,20 @@ def crear_app(config: cfg_mod.Config | None = None) -> FastAPI:
     def inscribirme(cuerpo: Inscribir, codigo: str = Depends(estudiante_actual), con=Depends(conexion)):
         """Errores: 403 asignatura no habilitada; 409 sin cupo, choque de horario o ya inscrito; 422 tope de créditos."""
         return reglas.inscribir(con, codigo, cuerpo.grupo)
+
+    class InscribirLote(BaseModel):
+        grupos: list[str] = Field(min_length=1, max_length=reglas.MAX_LOTE,
+                                  description="Códigos de grupo (uno por asignatura), por ejemplo los de una combinación del motor")
+
+    @app.post("/inscripciones/lote", status_code=201, tags=["inscripción"], summary="Inscribirme en varios grupos a la vez")
+    def inscribirme_en_lote(cuerpo: InscribirLote, codigo: str = Depends(estudiante_actual), con=Depends(conexion)):
+        """Todo o nada: si un grupo falla (sin cupo, choque de horario, tope de créditos...) no se inscribe ninguno. El error
+        trae `codigo` (el motivo, por ejemplo `sin_cupo`) y `grupo` (cuál falló). Lo usa la página /app/ con la combinación
+        que eligió el estudiante."""
+        for g in cuerpo.grupos:
+            if not re.fullmatch(ID, g):
+                raise HTTPException(422, f"Código de grupo no válido: {g[:70]!r}.")
+        return reglas.inscribir_lote(con, codigo, cuerpo.grupos)
 
     @app.delete("/inscripciones/{grupo}", tags=["inscripción"], summary="Cancelar mi inscripción (devuelve el cupo)")
     def cancelar(grupo: str, codigo: str = Depends(estudiante_actual), con=Depends(conexion)):

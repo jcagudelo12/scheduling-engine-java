@@ -80,10 +80,55 @@ del usuario de solo lectura del SDK. La llave que firma los tokens es la de desa
    `403` asignatura no habilitada, `409` sin cupo, choque de horario o ya inscrito, `422` tope de créditos.
 8. **GET /estudiantes/me/inscripciones** muestra lo inscrito y los créditos; **DELETE /inscripciones/{grupo}**
    cancela y devuelve el cupo.
+9. **POST /inscripciones/lote** con `{"grupos": ["<grupo1>", "<grupo2>"]}` inscribe **varios grupos de una vez** (hasta 12; es lo que
+   hace la página `/app/` con la combinación que elige el estudiante). Es **todo o nada**: si uno falla, no se inscribe ninguno. El error
+   trae, además de `detail`, el `codigo` del motivo (`sin_cupo`, `choque_de_horario`, `tope_de_creditos`, `ya_inscrito`,
+   `otro_grupo_de_la_asignatura`, `no_habilitada`, `grupo_no_existe`...) y el `grupo` que falló. La inscripción sencilla también trae `codigo`.
 
 El token es el mismo que aceptará el motor de horarios: su campo `courses` trae las asignaturas habilitadas del
 nivel del estudiante que tienen grupos (hasta 12, el máximo del motor). La universidad usa ese mismo token para
 reconocerlo (verifica la firma con la llave pública derivada de la privada).
+
+## Entrar desde la página del motor (`/app/`) con esta universidad
+
+El cliente web del motor (<http://127.0.0.1:8080/app/>) deja entrar con el código y la clave de un estudiante, pedirle al motor
+combinaciones de horario e **inscribir la elegida aquí**. La universidad es la dueña de los datos: el motor solo **sugiere**.
+
+```text
+  navegador en http://127.0.0.1:8080  (UN solo origen: sin CORS)
+    ├─ /app/, /combinations, /alternatives   ->  Traefik  ->  motor (verifica el token)
+    └─ /universidad/...                      ->  Traefik  ->  esta API (le quita el prefijo /universidad)
+```
+
+1. La página hace `POST /universidad/auth/login` con el código y la clave. La universidad contesta con **el mismo token** que acepta
+   el motor (firmado con la llave de desarrollo que el motor ya reconoce, 10 minutos). No hay intercambio de tokens ni llave nueva.
+2. Con ese token, la página pide `/combinations` al motor: sus asignaturas (`courses`) salen del propio token.
+3. Al elegir una combinación, el botón **"Inscribirme en esta combinación"** hace `POST /universidad/inscripciones/lote`. Si un grupo se
+   llenó entre la sugerencia y la inscripción (o hay un choque, o se supera el tope de créditos), la página lo explica, **no se inscribe
+   nada** y, si fue por cupo, le pide al motor alternativas que conserven el resto.
+
+**Qué se publica por el motor.** Solo lo que el estudiante necesita: `/universidad/salud`, `/universidad/auth/login`,
+`/universidad/estudiantes/me*` y `/universidad/inscripciones*`. **No** se publican `/admin`, `/docs` ni la consulta de catálogo
+(`/asignaturas`): siguen solo en `127.0.0.1:8070`. El inicio de sesión tiene un límite propio mucho más estricto (5 por segundo por IP,
+ráfaga de 10: verificar una clave cuesta CPU y es lo que se intentaría adivinar). Lo define
+[`docker-compose.motor.yml`](docker-compose.motor.yml): etiquetas de Traefik y la unión a la red del motor.
+
+**Cómo se activa.** Basta encender el motor **antes** de la universidad: `university/start.sh` añade ese complemento solo cuando existe
+la red del motor (`sched-engine_default`).
+
+```sh
+lab/run-demo.sh                      # 1. el motor (con su catálogo de demostración, o SIN_CATALOGO_DEMO=1 para que lo ponga el SDK)
+university/start.sh                  # 2. la universidad: dice "También por el motor..." si quedó publicada
+sdk/start.sh                         # 3. (si quiere ver cambios reales) el SDK. Con el SDK, el catálogo del motor ES el de esta universidad
+```
+
+Abra <http://127.0.0.1:8080/app/>: aparece el formulario "Código de estudiante / Clave" (si la universidad no está publicada en ese origen,
+la página sigue como antes, con el token a mano). Los códigos van de `E000001`; la clave es `UNIVERSIDAD_CLAVE_DEMO` (ver arriba).
+Para que las combinaciones traigan los grupos **de esta** universidad hace falta el SDK; con el catálogo de demostración del motor
+(`lab/run-demo.sh` a secas) los grupos son otros y la inscripción dirá que no existen.
+
+**Solo desarrollo.** Es HTTP sin cifrar y todos los estudiantes comparten una clave. En una universidad real el inicio de sesión lo hace
+su sistema de identidad y el TLS se termina en su ingress. Decisiones y pendientes: [ADR 0014](../docs/adr/0014-universidad-simulada-y-sdk.md#nota-2026-12-09-flujo-del-estudiante-métricas-del-sdk-y-prueba-de-punta-a-punta).
 
 ## Administrar el catálogo
 
@@ -178,6 +223,7 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requi
 ```
 
 Las pruebas que usan base de datos lanzan un PostgreSQL desechable con Docker (puerto aleatorio en `127.0.0.1`) y
-**se omiten con un aviso** si Docker no está disponible. Cubren el token, las reglas de inscripción, la
+**se omiten con un aviso** si Docker no está disponible. Cubren el token, las reglas de inscripción, la inscripción
+en lote (todo o nada, con el motivo y el grupo que falló), la
 concurrencia (dos pedidos por el último cupo: gana uno), la administración, el sembrado determinista, las vistas con
 el usuario de solo lectura y que cada escritura de un grupo actualiza `actualizado_en` (la marca de la lectura incremental).

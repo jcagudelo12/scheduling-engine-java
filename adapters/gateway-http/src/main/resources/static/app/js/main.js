@@ -6,6 +6,8 @@ import {
   conflictsText, courseColors, creditsText, decodeTokenPayload, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters,
   minutesToHHMM, newRequestId, noOptionsText, parseCourses, reasonText, sectionExtraText, selectionFrom,
   slotsText, timeoutFromQuery, tooManyWindows,
+  UNIVERSITY_BASE, UNIVERSITY_TIMEOUT_MS, buildEnrollRequest, buildLoginRequest, enrollmentErrorMessage,
+  enrollmentSuccessText, loginErrorMessage, sessionText, studentText,
 } from './logic.js';
 
 const TOKEN_KEY = 'sched.token'; // solo sessionStorage: nunca localStorage
@@ -15,6 +17,8 @@ const $ = (id) => document.getElementById(id);
 const state = {
   token: '',
   tokenInfo: null,
+  university: null, // { student } si el token viene de iniciar sesión en la universidad; solo en memoria
+  enrolling: false,
   cells: new Set(), // franjas a evitar
   allowedCells: new Set(), // franjas en que puede asistir (filtro estricto)
   selection: {}, // { curso: grupo }
@@ -57,7 +61,8 @@ function loadToken() {
 function applyToken() {
   const withToken = state.token !== '';
   state.tokenInfo = withToken ? decodeTokenPayload(state.token) : null;
-  $('token').value = state.token;
+  // El token de la universidad no se muestra ni se guarda: vive solo en state.token.
+  $('token').value = state.university ? '' : state.token;
   $('modo-con-token').hidden = !withToken;
   $('modo-sin-token').hidden = withToken;
   const status = $('estado-token');
@@ -74,12 +79,14 @@ function applyToken() {
   }
   status.textContent = info.expired
     ? 'El token ya venció: el motor lo rechazará. Pega uno nuevo.'
-    : 'Token cargado (guardado solo en esta pestaña).';
+    : state.university ? 'Entraste con tu cuenta de la universidad.' : 'Token cargado (guardado solo en esta pestaña).';
   $('token-estudiante').textContent = info.studentId || '(sin identificador)';
   $('token-asignaturas').replaceChildren(...info.courses.map((c) => el('li', { text: c })));
 }
 
 $('usar-token').addEventListener('click', () => {
+  state.university = null;
+  renderSession();
   const value = $('token').value.trim();
   if (value) sessionStorage.setItem(TOKEN_KEY, value);
   else sessionStorage.removeItem(TOKEN_KEY);
@@ -87,10 +94,93 @@ $('usar-token').addEventListener('click', () => {
   applyToken();
 });
 $('olvidar-token').addEventListener('click', () => {
+  state.university = null;
+  renderSession();
   sessionStorage.removeItem(TOKEN_KEY);
   state.token = '';
   applyToken();
 });
+
+// Sesión de la universidad: el estudiante entra con su código y su clave; la universidad (que firma con la llave que el
+// motor ya reconoce) le da un token de 10 minutos. Mismo origen (Traefik): sin CORS. La clave se borra del campo en cuanto
+// se envía y nunca se guarda; el token queda solo en state.token (memoria, no sessionStorage).
+
+async function universityAvailable() {
+  try {
+    const response = await fetch(`${UNIVERSITY_BASE}/salud`, { cache: 'no-store' });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+function renderSession() {
+  const open = state.university !== null;
+  $('sesion-cerrada').hidden = open;
+  $('sesion-abierta').hidden = !open;
+  $('inscripcion-universidad').hidden = !open || $('seccion-seleccion').hidden;
+  if (open) {
+    $('sesion-estudiante').textContent = studentText(state.university.student);
+    $('sesion-vigencia').textContent = sessionText(state.tokenInfo?.exp);
+  }
+}
+
+/** La sesión terminó (vencida o cerrada): se olvida el token y se pide entrar de nuevo. */
+function endSession(message) {
+  state.university = null;
+  state.token = '';
+  applyToken();
+  renderSession();
+  $('resultado-login').replaceChildren(message ? el('div', { cls: 'notice notice-warn' }, el('p', { text: message })) : '');
+}
+
+async function login(event) {
+  event.preventDefault();
+  const request = buildLoginRequest({ code: $('codigo-universidad').value, password: $('clave-universidad').value });
+  const box = $('resultado-login');
+  if (request.error) return void box.replaceChildren(el('div', { cls: 'notice notice-error' }, el('p', { text: request.error })));
+  const button = $('entrar');
+  button.disabled = true;
+  box.replaceChildren();
+  const result = await callEngine({
+    fetchImpl: (url, init) => fetch(url, init),
+    url: `${UNIVERSITY_BASE}/auth/login`,
+    body: request.body,
+    timeoutMs: UNIVERSITY_TIMEOUT_MS,
+    requestId: newRequestId(),
+  });
+  button.disabled = false;
+  $('clave-universidad').value = '';
+  if (result.kind !== 'ok') {
+    const { title, detail } = result.kind === 'http'
+      ? loginErrorMessage(result)
+      : { title: 'La universidad no responde', detail: 'Revisa tu conexión e inténtalo de nuevo.' };
+    return void box.replaceChildren(el('div', { cls: 'notice notice-error' }, el('p', {}, el('strong', { text: title })), el('p', { text: detail })));
+  }
+  sessionStorage.removeItem(TOKEN_KEY); // un token pegado antes ya no es el que vale
+  state.token = String(result.data.token ?? '');
+  state.university = { student: result.data.estudiante ?? null };
+  state.selection = {};
+  state.sectionsById = new Map();
+  state.enrolled = new Set();
+  state.alerted = new Set();
+  $('seccion-seleccion').hidden = true;
+  $('codigo-universidad').value = '';
+  applyToken();
+  renderSession();
+  clearNotice();
+}
+
+$('form-login').addEventListener('submit', login);
+$('salir').addEventListener('click', () => endSession(null));
+// La sesión dura 10 minutos: se muestra cuánto queda y se cierra sola al vencer.
+setInterval(() => {
+  if (!state.university) return;
+  if (state.tokenInfo?.ok && state.tokenInfo.exp !== null && state.tokenInfo.exp * 1000 <= Date.now()) {
+    return endSession('Tu sesión venció. Vuelve a entrar con tu código y tu clave.');
+  }
+  $('sesion-vigencia').textContent = sessionText(state.tokenInfo?.exp);
+}, 15000);
 
 /** Estudiante y asignaturas según el modo; null y un aviso si falta algo. */
 function identity() {
@@ -345,7 +435,8 @@ function showFailure(container, result) {
     showNotice(TIMEOUT_MESSAGE);
     return;
   }
-  const { title, detail } = errorMessage(result);
+  const { title, detail } = errorMessage(result, { universityLogin: state.university !== null });
+  if (result.status === 401 && state.university) endSession(`${title}. ${detail}`);
   container.replaceChildren(el('div', { cls: 'notice notice-error', attrs: { role: 'alert' } },
     el('p', {}, el('strong', { text: title })),
     el('p', { text: detail }),
@@ -453,12 +544,15 @@ function renderSelection() {
       alert));
   }
   renderSimulationHelp();
+  $('inscripcion-universidad').hidden = state.university === null;
+  $('inscribir-combinacion').disabled = state.enrolling;
 }
 
 /** Para que el motor también vea el cupo en 0, la institución simulada envía el cambio (solo demo). */
 function renderSimulationHelp() {
   const box = $('ayuda-simulacion');
-  if (state.alerted.size === 0) return void (box.hidden = true);
+  // Con la universidad conectada el cupo sí cambia de verdad: no hay nada que simular.
+  if (state.alerted.size === 0 || state.university) return void (box.hidden = true);
   const commands = [...state.alerted].map((id) =>
     `java -jar simulation/target/sched-simulation.jar seats ${state.catalogSeq + 1} ${id} 0 --plaintext`);
   box.replaceChildren(
@@ -540,6 +634,53 @@ async function requestAlternatives() {
   container.replaceChildren(box);
 }
 
+// Inscripción en la universidad (la dueña de los datos): todo o nada, con el error claro si falla.
+
+async function enrollSelection() {
+  if (!state.university || state.enrolling) return;
+  const request = buildEnrollRequest(state.selection, state.enrolled);
+  const box = $('resultado-inscripcion');
+  if (request.error) return void box.replaceChildren(el('div', { cls: 'notice notice-warn' }, el('p', { text: request.error })));
+  state.enrolling = true;
+  $('inscribir-combinacion').disabled = true;
+  $('inscribir-combinacion').textContent = 'Inscribiendo…';
+  box.replaceChildren();
+  const result = await callEngine({
+    fetchImpl: (url, init) => fetch(url, init),
+    url: `${UNIVERSITY_BASE}/inscripciones/lote`,
+    token: state.token,
+    body: request.body,
+    timeoutMs: UNIVERSITY_TIMEOUT_MS,
+    requestId: newRequestId(),
+  });
+  state.enrolling = false;
+  $('inscribir-combinacion').textContent = 'Inscribirme en esta combinación';
+  if (result.kind === 'ok') {
+    request.groups.forEach((id) => state.enrolled.add(id));
+    state.alerted.clear();
+    renderSelection();
+    $('resultado-inscripcion').replaceChildren(el('div', { cls: 'notice notice-ok' }, el('p', { text: enrollmentSuccessText(result.data) })));
+    return;
+  }
+  renderSelection();
+  if (result.kind !== 'http') {
+    // Sin respuesta no se sabe si la universidad alcanzó a inscribir: se dice así, sin asumir nada.
+    return void $('resultado-inscripcion').replaceChildren(el('div', { cls: 'notice notice-error', attrs: { role: 'alert' } },
+      el('p', {}, el('strong', { text: 'La universidad no respondió a tiempo' })),
+      el('p', { text: 'No sabemos si se alcanzó a inscribir. Revisa tu inscripción en la plataforma de la universidad antes de intentarlo otra vez.' })));
+  }
+  const { title, detail, soldOutSection } = enrollmentErrorMessage(result);
+  if (result.status === 401) endSession(`${title}. ${detail}`);
+  $('resultado-inscripcion').replaceChildren(el('div', { cls: 'notice notice-error', attrs: { role: 'alert' } },
+    el('p', {}, el('strong', { text: title })), el('p', { text: detail }),
+    el('p', { cls: 'muted', text: `Código de solicitud para soporte: ${result.requestId}` })));
+  // El grupo agotado se pasa al motor como "sin cupo" y se piden alternativas que conserven el resto.
+  if (soldOutSection && state.university && state.sectionsById.has(soldOutSection)) {
+    state.alerted.add(soldOutSection);
+    requestAlternatives();
+  }
+}
+
 // Arranque
 
 const clearAvoid = setupHourGrid({ gridId: 'grilla-evitar', cells: state.cells, onChange: updateAvoidSummary });
@@ -552,5 +693,11 @@ setupCriteria();
 updateAvoidSummary();
 updateAllowedSummary();
 loadToken();
+$('inscribir-combinacion').addEventListener('click', enrollSelection);
+// Si la universidad está publicada en este mismo origen (Traefik), se ofrece entrar con ella; si no, queda el token a mano.
+universityAvailable().then((available) => {
+  $('acceso-universidad').hidden = !available;
+  $('acceso-manual').open = !available;
+});
 $('ver-combinaciones').addEventListener('click', seeCombinations);
 $('pedir-alternativas').addEventListener('click', requestAlternatives);

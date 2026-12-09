@@ -97,4 +97,22 @@ class ConfiguracionTest {
         env.put("SDK_SQL_HUELLAS", "SELECT 3");
         assertTrue(Configuracion.desde(env).incrementalPosible());
     }
+
+    @Test
+    void lasMetricasVienenActivasEnElPuertoPorDefectoYSePuedenCambiarODesactivar() {
+        Configuracion c = Configuracion.desde(minimo());
+        assertEquals(9464, c.metricasPuerto());
+        assertEquals("0.0.0.0", c.metricasDireccion());
+        Map<String, String> env = minimo();
+        env.put("SDK_METRICAS_PUERTO", "9999");
+        env.put("SDK_METRICAS_DIRECCION", "127.0.0.1");
+        assertEquals(9999, Configuracion.desde(env).metricasPuerto());
+        assertEquals("127.0.0.1", Configuracion.desde(env).metricasDireccion());
+        env.put("SDK_METRICAS_PUERTO", "0");
+        assertEquals(0, Configuracion.desde(env).metricasPuerto());
+        env.put("SDK_METRICAS_PUERTO", "70000");
+        assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env));
+        env.put("SDK_METRICAS_PUERTO", "abc");
+        assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env));
+    }
 }

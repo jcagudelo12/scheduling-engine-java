@@ -1,0 +1,54 @@
+# Complemento de docker-compose.yml: publica la API de la universidad por el MISMO origen que el cliente web del motor,
+# a través del Traefik del motor (deploy/docker-compose.yml, servicio "lb"):
+#
+#   http://127.0.0.1:8080/app/          el cliente web (lo sirve el motor)
+#   http://127.0.0.1:8080/universidad/  la universidad: solo /auth/login, /estudiantes/me*, /inscripciones* y /salud
+#
+# Así la página habla con las dos sin CORS (ni credenciales ni tokens salen a otro origen) y la CSP de /app/
+# (connect-src 'self') sigue igual de estricta. NO se publica la administración (/admin), ni /docs, ni el catálogo
+# (/asignaturas): el estudiante no los necesita. La clave de administración nunca pasa por aquí.
+#
+# university/start.sh lo añade solo cuando la red del motor (sched-engine_default) ya existe; a mano:
+#   docker compose -f university/docker-compose.yml -f university/docker-compose.motor.yml --env-file university/.env up -d
+#
+# SOLO DESARROLLO: es HTTP sin cifrar y la clave de demostración es la misma para todos los estudiantes. En una
+# universidad real el TLS se termina en su ingress y el inicio de sesión lo hace su sistema de identidad.
+name: universidad
+
+services:
+  api:
+    networks: [default, motor]
+    labels:
+      traefik.enable: "true"
+      # Traefik del motor solo mira los contenedores de su pila (ver --providers.docker.constraints en deploy/).
+      sched.stack: deploy
+      # La API está en dos redes: Traefik debe usar la del motor.
+      traefik.docker.network: sched-engine_default
+      traefik.http.services.universidad.loadbalancer.server.port: "8070"
+      traefik.http.middlewares.universidad-strip.stripprefix.prefixes: /universidad
+      # El resto de la universidad (consultas e inscripciones): mismos límites por IP que el motor.
+      traefik.http.routers.universidad.rule: Path(`/universidad/salud`) || PathPrefix(`/universidad/estudiantes/me`) || PathPrefix(`/universidad/inscripciones`)
+      traefik.http.routers.universidad.entrypoints: web
+      traefik.http.routers.universidad.service: universidad
+      traefik.http.routers.universidad.priority: "100"
+      traefik.http.routers.universidad.middlewares: universidad-strip,universidad-ratelimit,universidad-bodylimit
+      traefik.http.middlewares.universidad-ratelimit.ratelimit.average: ${RATE_LIMIT_AVERAGE:-50}
+      traefik.http.middlewares.universidad-ratelimit.ratelimit.period: 1s
+      traefik.http.middlewares.universidad-ratelimit.ratelimit.burst: ${RATE_LIMIT_BURST:-100}
+      traefik.http.middlewares.universidad-ratelimit.ratelimit.sourcecriterion.ipstrategy.depth: "0"
+      traefik.http.middlewares.universidad-bodylimit.buffering.maxrequestbodybytes: "16384"
+      # El inicio de sesión (verifica una clave con bcrypt: cuesta CPU y es lo que se intentaría adivinar): mucho más estricto.
+      traefik.http.routers.universidad-login.rule: Path(`/universidad/auth/login`)
+      traefik.http.routers.universidad-login.entrypoints: web
+      traefik.http.routers.universidad-login.service: universidad
+      traefik.http.routers.universidad-login.priority: "110"
+      traefik.http.routers.universidad-login.middlewares: universidad-strip,universidad-login-ratelimit,universidad-bodylimit
+      traefik.http.middlewares.universidad-login-ratelimit.ratelimit.average: ${UNIVERSIDAD_LOGIN_RATE:-5}
+      traefik.http.middlewares.universidad-login-ratelimit.ratelimit.period: 1s
+      traefik.http.middlewares.universidad-login-ratelimit.ratelimit.burst: ${UNIVERSIDAD_LOGIN_BURST:-10}
+      traefik.http.middlewares.universidad-login-ratelimit.ratelimit.sourcecriterion.ipstrategy.depth: "0"
+
+networks:
+  motor:
+    name: sched-engine_default
+    external: true

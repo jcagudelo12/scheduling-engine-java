@@ -94,3 +94,40 @@ jobs:
           tags: sched-${{ matrix.nombre }}:ci
           cache-from: type=gha,scope=${{ matrix.nombre }}
           cache-to: type=gha,mode=max,scope=${{ matrix.nombre }}
+
+  # Prueba de punta a punta: la universidad simulada, el SDK y el motor juntos (scripts/e2e-universidad.sh, ver README.md).
+  # Espera a que el job "docker" haya construido las imágenes: aquí se reutiliza SU caché (scope motor y sdk), así que
+  # solo reconstruye lo que cambió. El script genera sus propios certificados y claves, y sale con código distinto de 0
+  # (mostrando el registro de cada servicio) si algo falla.
+  e2e:
+    name: Punta a punta (universidad + SDK + motor)
+    needs: docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      # Las imágenes quedan en el Docker local (load) con los nombres que usan los archivos de Compose.
+      - name: Imagen del motor
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: sched-engine-java:dev
+          cache-from: type=gha,scope=motor
+      - name: Imagen del SDK
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: sdk
+          load: true
+          tags: sched-sdk-java:dev
+          cache-from: type=gha,scope=sdk
+      - name: Imagen de la universidad
+        uses: docker/build-push-action@v7
+        with:
+          context: university
+          load: true
+          tags: universidad-api:dev
+      - name: Prueba de punta a punta
+        run: E2E_SIN_CONSTRUIR=1 scripts/e2e-universidad.sh
