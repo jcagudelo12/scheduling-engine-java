@@ -89,6 +89,21 @@ class ConfiguracionTest {
     }
 
     @Test
+    void laHuellaSeCalculaCadaCincoCiclosPorDefectoYSePuedeCambiar() {
+        assertEquals(Configuracion.HUELLA_CADA_POR_DEFECTO, Configuracion.desde(minimo()).huellaCada());
+        assertEquals(5, Configuracion.HUELLA_CADA_POR_DEFECTO);
+        Map<String, String> env = minimo();
+        env.put("SDK_HUELLA_CADA", "1");
+        assertEquals(1, Configuracion.desde(env).huellaCada());
+        env.put("SDK_HUELLA_CADA", "30");
+        assertEquals(30, Configuracion.desde(env).huellaCada());
+        for (String malo : new String[] {"0", "-2", "abc", "10001"}) {
+            env.put("SDK_HUELLA_CADA", malo);
+            assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env), malo);
+        }
+    }
+
+    @Test
     void conConsultasPropiasSinConsultasDeCambiosLoIncrementalNoEsPosible() {
         Map<String, String> env = minimo();
         env.put("SDK_SQL_GRUPOS", "SELECT 1");

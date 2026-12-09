@@ -145,3 +145,23 @@ cambiaron): el pool de conexiones se bloqueaba con más de 40 solicitudes simult
 mantenía una conexión durante bcrypt) y el proceso se quedaba sin descriptores de archivo (límite de 1.024 de Docker). Con eso, el cuello de botella
 es el inicio de sesión (bcrypt, ~5 por segundo por núcleo) y, sin él, la CPU de PostgreSQL por la cola de los grupos populares. La consistencia
 (sin sobreinscripción, sin inscripciones a medias, catálogo del motor igual a la base) se cumplió en todos los niveles.
+
+## Nota (2026-12-09): la huella del SDK cada N ciclos
+
+La conclusión 2 de las [medidas del SDK](../../sdk/medidas/README.md) anotaba una mejora pendiente: la huella (`sdk_huellas`) era ~85 % del tiempo de
+consultas del modo incremental. Ahora el SDK la calcula solo en 1 de cada N ciclos (`SDK_HUELLA_CADA`, **5 por defecto**; 1 = en todos, el
+comportamiento anterior). En los demás ciclos pide solo la hora de la base (`SELECT now()`, la marca del ciclo siguiente) y los grupos
+modificados. La lectura completa de seguridad cada 60 s no cambia.
+
+- **Qué se pierde, y qué no.** Los cambios de cupo, horario o sede, y los grupos nuevos, tienen marca (`updated_at`) y se ven en **todos** los ciclos:
+  su retraso no depende de N. Lo único que solo ve la huella es un **borrado** de grupo y un cambio de **créditos o tope de créditos**.
+- **Peor caso.** Ese cambio se ve a lo sumo **N ciclos** después: `N × (intervalo + lo que tarda la lectura)`, ~10 s con N = 5 y 2 s de intervalo,
+  y nunca más que `SDK_LECTURA_COMPLETA_CADA_MS` (60 s), porque la lectura completa de respaldo también compara todo. Es un orden de magnitud
+  mayor que el retraso de un cupo (~2 s) pero estos cambios son raros (el catálogo no se borra durante la matrícula; los créditos se fijan
+  antes del periodo) y no afectan a una matrícula en curso: un grupo borrado sigue ofrecido unos segundos más, y quien lo elija recibe el
+  error de la universidad, que es la que inscribe.
+- **Por qué 5.** Medido (1 871 grupos, [resultados](../../bench/results/2026-12-09-huella-cada-n.md)): con N = 5 el tiempo de consultas del SDK baja
+  un 68 % en reposo y un 51 % con 5 matrículas por segundo; N = 10 o 30 ganan 3 a 11 puntos más y llevan el peor caso a 20 s o 60 s.
+- **Observable.** `sdk_huellas_total{estado="calculada"|"omitida"}` en las métricas del SDK.
+- **Sigue abierto** lo de siempre para producción (supuesto S3, marca de modificación confiable en la base real): el valor de N debe revisarse con
+  el tamaño y el costo reales de la huella en esa base; quien no acepte el retraso adicional fija `SDK_HUELLA_CADA=1`.

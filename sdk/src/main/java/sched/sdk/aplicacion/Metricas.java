@@ -22,6 +22,13 @@ public interface Metricas {
     default void lectura(boolean completa, long filas, long milisegundos) {
     }
 
+    /**
+     * Las huellas (conjunto de grupos y créditos) se calcularon ({@code true}, en una lectura completa o en un ciclo
+     * incremental que tocaba) o se omitieron en un ciclo incremental ({@code false}, ver {@code SDK_HUELLA_CADA}).
+     */
+    default void huella(boolean calculada) {
+    }
+
     /** El motor confirmó un cambio. */
     default void cambioPublicado(TipoCambio tipo) {
     }

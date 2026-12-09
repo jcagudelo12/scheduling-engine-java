@@ -27,6 +27,8 @@ services:
       SDK_DETECCION: ${SDK_DETECCION:-incremental}
       SDK_SOLAPE_MS: ${SDK_SOLAPE_MS:-10000}
       SDK_LECTURA_COMPLETA_CADA_MS: ${SDK_LECTURA_COMPLETA_CADA_MS:-60000}
+      # Cada cuántos ciclos incrementales se calcula la huella del catálogo (1 = en todos). Ver sdk/README.md.
+      SDK_HUELLA_CADA: ${SDK_HUELLA_CADA:-5}
       # Métricas para Prometheus (GET /metrics). Sin "ports": no se publican al equipo; solo Prometheus (deploy/, perfil
       # "observability"), que está en la red del motor, las raspa como sdk:9464. 0 = desactivadas.
       SDK_METRICAS_PUERTO: ${SDK_METRICAS_PUERTO:-9464}

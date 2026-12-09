@@ -16,7 +16,7 @@ public record Configuracion(
         String sqlGrupos, String sqlAsignaturas, String sqlReglas, String sqlCambios, String sqlHuellas,
         String motor, boolean tls, Path tlsCert, Path tlsLlave, Path tlsCa,
         Duration intervalo, Duration esperaRespuesta, Duration esperaCarga, int gruposPorBloque, Path estado,
-        Deteccion deteccion, Duration solape, Duration lecturaCompletaCada, int tiempoConsultaMs,
+        Deteccion deteccion, Duration solape, Duration lecturaCompletaCada, int huellaCada, int tiempoConsultaMs,
         int metricasPuerto, String metricasDireccion) {
 
     /** Cómo detecta los cambios: leyendo solo lo modificado (con redes de seguridad) o leyendo todo cada vez. */
@@ -26,6 +26,9 @@ public record Configuracion(
 
     /** Puerto de {@code /metrics} si no se indica otro (el habitual de los exportadores de Prometheus para agentes). */
     public static final int PUERTO_METRICAS_POR_DEFECTO = 9464;
+
+    /** Ciclos entre cálculos de la huella si no se indica otro. */
+    public static final int HUELLA_CADA_POR_DEFECTO = 5;
 
     /** Un valor obligatorio falta o es inválido. */
     public static final class ConfiguracionInvalida extends RuntimeException {
@@ -79,8 +82,21 @@ public record Configuracion(
                 Path.of(valor(env, "SDK_ESTADO", "sdk-estado.json")),
                 deteccion, Duration.ofMillis(entero(env, "SDK_SOLAPE_MS", 10_000)),
                 Duration.ofMillis(enteroOCero(env, "SDK_LECTURA_COMPLETA_CADA_MS", 60_000)),
+                huellaCada(env),
                 (int) entero(env, "SDK_DB_TIMEOUT_CONSULTA_MS", FuentePostgres.TIEMPO_CONSULTA_MS),
                 puertoMetricas(env), valor(env, "SDK_METRICAS_DIRECCION", "0.0.0.0"));
+    }
+
+    /**
+     * {@code SDK_HUELLA_CADA}: cada cuántos ciclos incrementales se calcula la huella del catálogo (por defecto
+     * {@value #HUELLA_CADA_POR_DEFECTO}; 1 = en todos, como antes).
+     */
+    private static int huellaCada(Map<String, String> env) {
+        long n = entero(env, "SDK_HUELLA_CADA", HUELLA_CADA_POR_DEFECTO);
+        if (n > 10_000) {
+            throw new ConfiguracionInvalida("SDK_HUELLA_CADA debe estar entre 1 y 10000");
+        }
+        return (int) n;
     }
 
     /** {@code SDK_METRICAS_PUERTO}: 9464 por defecto; {@code 0} desactiva el endpoint {@code /metrics}. */
@@ -157,7 +173,7 @@ public record Configuracion(
     @Override
     public String toString() {
         return "Configuracion[db=" + dbUrl + ", usuario=" + dbUsuario + ", motor=" + motor + ", tls=" + tls
-                + ", deteccion=" + deteccion + ", solape=" + solape + ", lecturaCompletaCada=" + lecturaCompletaCada
+                + ", deteccion=" + deteccion + ", solape=" + solape + ", lecturaCompletaCada=" + lecturaCompletaCada + ", huellaCada=" + huellaCada
                 + ", metricas=" + (metricasPuerto == 0 ? "desactivadas" : metricasDireccion + ":" + metricasPuerto)
                 + ", intervalo=" + intervalo + ", gruposPorBloque=" + gruposPorBloque + ", estado=" + estado + "]";
     }

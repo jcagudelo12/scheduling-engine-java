@@ -78,6 +78,7 @@ Todo por variables de entorno (en Docker, en `sdk/docker-compose.yml`).
 | `SDK_DETECCION` | no | `incremental` | `incremental` = lee solo los grupos modificados (con solape, huellas y lectura completa periódica, ver abajo); `completa` = lee **todo** en cada ciclo, como la v1 |
 | `SDK_SOLAPE_MS` | no | `10000` | Solo `incremental`: cuánto hacia atrás de la última marca se vuelve a pedir. Debe ser mayor que la transacción de escritura más larga de la universidad |
 | `SDK_LECTURA_COMPLETA_CADA_MS` | no | `60000` | Solo `incremental`: cada cuánto se hace una lectura completa de respaldo (solo compara). `0` = nunca |
+| `SDK_HUELLA_CADA` | no | `5` | Solo `incremental`: la huella del catálogo (ver abajo) se calcula en 1 de cada N ciclos; `1` = en todos (el comportamiento anterior). Cuanto mayor, menos trabajo para la base y más tarda en verse un **borrado** o un cambio de **créditos**: peor caso `N × SDK_INTERVALO_MS`, y nunca más que `SDK_LECTURA_COMPLETA_CADA_MS` (ver [Retraso de lo que solo ve la huella](#retraso-de-lo-que-solo-ve-la-huella)) |
 | `SDK_DB_TIMEOUT_CONSULTA_MS` | no | `5000` | Tiempo máximo de cada consulta; pasado ese tiempo la base la cancela y el SDK lo reintenta en el siguiente ciclo |
 | `SDK_METRICAS_PUERTO` | no | `9464` | Puerto del endpoint `GET /metrics` para Prometheus (ver [Métricas](#métricas-para-prometheus)). `0` lo desactiva |
 | `SDK_METRICAS_DIRECCION` | no | `0.0.0.0` | Interfaz en la que escucha `/metrics` (en Docker no se publica al equipo; fuera de Docker conviene `127.0.0.1`) |
@@ -195,6 +196,27 @@ cada 2 s). Cada lectura es una transacción corta; la conexión no queda "en tra
 (`SDK_DB_TIMEOUT_CONSULTA_MS`). Si la conexión se cae (la base se reinició, un cortafuegos la cortó), la reabre y reintenta
 en el acto; otros fallos se avisan (`WARN`) y se reintentan en el siguiente ciclo, como antes.
 
+### Retraso de lo que solo ve la huella
+
+La huella es lo más caro de un ciclo incremental (recorre las tablas de grupos, horarios y asignaturas), así que con
+`SDK_HUELLA_CADA=N` solo se calcula en 1 de cada N ciclos; los otros ciclos hacen una consulta trivial (`SELECT now()`) para tener la marca y
+leen los grupos modificados, igual que siempre. Qué cambia y qué no:
+
+| Qué ocurre en la base | Quién lo ve | Retraso máximo hasta que el motor lo sabe |
+|---|---|---|
+| Cambio de **cupo**, horario, sede... de un grupo (la aplicación actualiza `updated_at`) | la lectura de cambios, en **cada** ciclo | el de siempre: un intervalo (2 s) más lo que tarda el motor; **no depende de N** |
+| Un grupo **nuevo** (alta) | la lectura de cambios, en cada ciclo (tiene marca) | igual que el cupo; la huella lo "confirma" después con una lectura completa redundante que no envía nada |
+| Un grupo **borrado** o que deja de tener horario | solo la huella (no deja fila que leer) | hasta **N ciclos**: `N × (SDK_INTERVALO_MS + lo que tarda la lectura)`, unos 10 s con N = 5 |
+| Cambio de **créditos** de una asignatura o del tope de créditos | solo la huella (no tienen marca) | igual: hasta N ciclos |
+| Cualquier cambio sin tocar `updated_at` | la lectura completa de respaldo | hasta `SDK_LECTURA_COMPLETA_CADA_MS` (60 s), no cambia |
+
+Como la lectura completa de respaldo también compara todo, **el retraso de un borrado o de un cambio de créditos nunca pasa de lo que
+valga `SDK_LECTURA_COMPLETA_CADA_MS`** (60 s por defecto, 30 ciclos), aunque `SDK_HUELLA_CADA` sea enorme. El peor caso con el valor por
+defecto se da cuando el borrado ocurre justo después de calcular una huella: se ve en la huella del 5.º ciclo siguiente, a ~10 s
+(5 ciclos de 2 s; algo más si la base tarda) y, en promedio, a la mitad. Para quien necesite verlo en el siguiente ciclo, basta
+`SDK_HUELLA_CADA=1`. Las métricas `sdk_huellas_total{estado="calculada"|"omitida"}` (ver [Métricas](#métricas-para-prometheus)) dicen
+cuántas se calcularon y cuántas se omitieron.
+
 ### Medidas (2026-12-05, universidad simulada)
 
 Tres minutos por corrida, en reposo y con 5 matrículas por segundo; consultas del SDK según `pg_stat_statements`
@@ -215,7 +237,10 @@ El incremental lee de 19 a 29 veces menos filas y gasta de 3,7 a 5 veces menos t
 el intervalo de 2 s). "Pérdidas ninguna" = al terminar, el motor y la base coinciden en cada asignatura revisada (unas 250 a 290).
 Con una base pequeña como esta los dos modos están muy por debajo del tope de TI del ADR 0010 (5 % de CPU); lo que decide en
 producción es el tamaño real de la base y que exista una marca de modificación confiable. Lo que queda del costo incremental
-es casi todo la consulta de huellas (que recorre las tablas de grupos y horarios).
+es casi todo la consulta de huellas (que recorre las tablas de grupos y horarios); por eso la huella se calcula solo cada
+`SDK_HUELLA_CADA` ciclos (5 por defecto): en una corrida del 2026-12-09 (1 871 grupos, en reposo) el tiempo de consultas del SDK bajó de
+149 a 47 ms por minuto (-68 %), y con 5 matrículas por segundo de 172 a 83 (-51 %), sin cambiar el retraso de los cambios de
+cupo. Resultados y límites: [`bench/results/2026-12-09-huella-cada-n.md`](../bench/results/2026-12-09-huella-cada-n.md).
 
 ## Métricas para Prometheus
 
@@ -230,6 +255,7 @@ dependencia. Si el puerto no se puede abrir, el SDK **sigue sincronizando** sin 
 | `sdk_lectura_duracion_seconds{tipo}` | histograma | Cuánto tarda cada lectura de la base, por `tipo` |
 | `sdk_filas_leidas_total{tipo}` | contador | Filas que devolvió la base (el costo que el SDK le pone a la universidad) |
 | `sdk_cambios_publicados_total{tipo}` | contador | Cambios que el motor confirmó: `cupos`, `actualizado` (grupo nuevo o con horario, sede, jornada o cupo total distinto) y `borrado` |
+| `sdk_huellas_total{estado}` | contador | Huellas del catálogo, `calculada` u `omitida` (ver `SDK_HUELLA_CADA`). Cuentan las de las lecturas completas y las de los ciclos incrementales: con N = 5 y un catálogo quieto, `omitida` crece cuatro veces más rápido que `calculada` |
 | `sdk_cargas_completas_total` | contador | Cargas completas del catálogo al motor (arranque, resincronización, créditos...) |
 | `sdk_retraso_publicacion_seconds` | histograma | Segundos entre el cambio en la base (su marca `updated_at`) y la confirmación del motor. Solo en modo `incremental`; incluye el intervalo de lectura. Si el reloj de la base y el del SDK difieren, se ve como sesgo |
 | `sdk_errores_total{origen}` | contador | Errores recuperables: `base` (no se pudo leer), `motor` (no responde o rechazó una carga) y `stream` (se cayó el flujo de cambios) |

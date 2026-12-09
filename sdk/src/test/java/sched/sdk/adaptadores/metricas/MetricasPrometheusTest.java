@@ -30,7 +30,8 @@ class MetricasPrometheusTest {
         for (String esperado : new String[] {
                 "sdk_ciclos_total{tipo=\"incremental\"} 0.0", "sdk_ciclos_total{tipo=\"completo\"} 0.0",
                 "sdk_cambios_publicados_total{tipo=\"cupos\"} 0.0", "sdk_errores_total{origen=\"stream\"} 0.0",
-                "sdk_reconexiones_jdbc_total 0.0", "sdk_cargas_completas_total 0.0", "sdk_ultima_sincronizacion_ok 0.0",
+                "sdk_reconexiones_jdbc_total 0.0", "sdk_huellas_total{estado=\"calculada\"} 0.0",
+                "sdk_huellas_total{estado=\"omitida\"} 0.0", "sdk_cargas_completas_total 0.0", "sdk_ultima_sincronizacion_ok 0.0",
                 "sdk_stream_abierto 0.0", "sdk_retraso_publicacion_seconds_count 0",
                 "sdk_lectura_duracion_seconds_count{tipo=\"completo\"} 0"}) {
             assertTrue(t.contains(esperado), "falta " + esperado + " en:\n" + t);
@@ -48,6 +49,9 @@ class MetricasPrometheusTest {
         m.cambioPublicado(TipoCambio.ACTUALIZADO);
         m.cambioPublicado(TipoCambio.BORRADO);
         m.cargaCompleta();
+        m.huella(true);
+        m.huella(false);
+        m.huella(false);
         m.error(Origen.BASE);
         m.error(Origen.MOTOR);
         m.error(Origen.MOTOR);
@@ -68,6 +72,8 @@ class MetricasPrometheusTest {
         assertTrue(t.contains("sdk_cambios_publicados_total{tipo=\"actualizado\"} 1.0"), t);
         assertTrue(t.contains("sdk_cambios_publicados_total{tipo=\"borrado\"} 1.0"), t);
         assertTrue(t.contains("sdk_cargas_completas_total 1.0"), t);
+        assertTrue(t.contains("sdk_huellas_total{estado=\"calculada\"} 1.0"), t);
+        assertTrue(t.contains("sdk_huellas_total{estado=\"omitida\"} 2.0"), t);
         assertTrue(t.contains("sdk_errores_total{origen=\"base\"} 1.0"), t);
         assertTrue(t.contains("sdk_errores_total{origen=\"motor\"} 2.0"), t);
         assertTrue(t.contains("sdk_reconexiones_jdbc_total 1.0"), t);

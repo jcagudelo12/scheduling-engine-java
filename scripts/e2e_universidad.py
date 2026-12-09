@@ -262,8 +262,9 @@ def main():
         exigir(valor('sdk_cambios_publicados_total{tipo="actualizado"}') >= 1, "el SDK no contó el cambio de horario")
         exigir(valor("sdk_retraso_publicacion_seconds_count") >= 1, "el SDK no midió el retraso de publicación")
         exigir(valor('sdk_ciclos_total{tipo="incremental"}') >= 1, "el SDK no hizo lecturas incrementales")
+        exigir(valor('sdk_huellas_total{estado="calculada"}') >= 1, "el SDK no contó ninguna huella calculada")
         exigir(valor("sdk_ultima_sincronizacion_ok") == 1.0 and valor("sdk_stream_abierto") == 1.0, "el SDK no figura sincronizado")
-        ok("sdk_cambios_publicados_total, sdk_retraso_publicacion_seconds, sdk_ciclos_total y el estado de sincronización")
+        ok("sdk_cambios_publicados_total, sdk_retraso_publicacion_seconds, sdk_ciclos_total, sdk_huellas_total y el estado de sincronización")
 
     resumen = ", ".join(f"{k}: {v:.1f} s" for k, v in tiempos.items())
     print(f"\nTODO BIEN. Tiempo hasta que el motor lo vio -> {resumen}", flush=True)

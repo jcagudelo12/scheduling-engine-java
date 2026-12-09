@@ -1,0 +1,2 @@
+Estudiantes consultados: 167; asignaturas verificadas: 252; grupos conocidos: 1359 (llenos: 132); grupos ofrecidos revisados: 1789; catalog_seq vistos: [5751]
+RESULTADO: todo coincide

@@ -6,6 +6,11 @@ Cuánto le cuesta al SDK la base de datos de la universidad simulada, en sus dos
 desarrollo con una base **simulada**: sirven para comparar los modos entre sí, no para prometer cifras de una base real
 (eso sigue dependiendo del supuesto S3 del ADR 0010).
 
+> **2026-12-09:** la mejora que queda anotada en la conclusión 2 (pedir la huella cada N ciclos) ya está hecha
+> (`SDK_HUELLA_CADA`). Su medición, con `medir.py --huella-cada N`, está en
+> [`bench/results/2026-12-09-huella-cada-n.md`](../../bench/results/2026-12-09-huella-cada-n.md) y sus datos en
+> `2026-12-09-huella-cada/`. Las tablas de abajo son del 2026-12-05 y corresponden a `N = 1` (la huella en todos los ciclos).
+
 ## Qué se midió y cómo
 
 Cada corrida dura **3 minutos** (el modo `ninguno` es la referencia sin SDK, 1 minuto) y se repite en dos escenarios:
@@ -28,6 +33,7 @@ Reproducir (necesita el motor con `SIN_CATALOGO_DEMO=1`, `university/start.sh` y
 
 ```sh
 python3 sdk/medidas/medir.py --modo incremental --escenario trafico --duracion 180 --tamano 1871-grupos --salida sdk/medidas/mi-corrida
+python3 sdk/medidas/medir.py --modo incremental --escenario reposo --huella-cada 1 --duracion 120 --salida sdk/medidas/mi-corrida-n1   # SDK_HUELLA_CADA
 python3 sdk/medidas/medir.py --modo completa    --escenario reposo  --duracion 180 --salida sdk/medidas/mi-corrida-2
 python3 sdk/medidas/medir.py --modo incremental --escenario trafico --estudiantes 30000 ...   # universidad grande (4 400 grupos)
 python3 sdk/medidas/resumir.py sdk/medidas/mi-corrida                                           # tabla Markdown

@@ -37,7 +37,7 @@ public interface OrigenIncremental {
     }
 
     /**
-     * Solo los grupos modificados. {@code idsLeidos} son todos los grupos que vinieron; {@code grupos} los que, además, son
+     * Solo los grupos modificados. {@code huellas} es {@code null} si no se pidieron. {@code idsLeidos} son todos los grupos que vinieron; {@code grupos} los que, además, son
      * válidos (un grupo leído y no válido debe desaparecer de la foto, igual que en una lectura completa).
      */
     record LecturaCambios(Set<String> idsLeidos, Map<String, Grupo> grupos, Instant marca, Huellas huellas, int filas) {
@@ -52,4 +52,13 @@ public interface OrigenIncremental {
 
     /** Las huellas y los grupos con marca de modificación posterior a {@code desde}, en una sola transacción. */
     LecturaCambios leerCambios(Instant desde) throws FuenteNoDisponible;
+
+    /**
+     * Igual que {@link #leerCambios(Instant)}, pero con {@code conHuellas = false} no calcula las huellas (la parte más
+     * cara: recorre las tablas enteras) y {@link LecturaCambios#huellas()} viene {@code null}; la marca de la base se
+     * obtiene igual. Por defecto ignora la petición y calcula las huellas.
+     */
+    default LecturaCambios leerCambios(Instant desde, boolean conHuellas) throws FuenteNoDisponible {
+        return leerCambios(desde);
+    }
 }

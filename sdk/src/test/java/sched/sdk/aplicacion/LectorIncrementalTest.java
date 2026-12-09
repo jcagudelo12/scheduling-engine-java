@@ -38,6 +38,8 @@ class LectorIncrementalTest {
         Instant ahora = Instant.parse("2027-01-01T10:00:00Z");
         final List<String> lecturas = new ArrayList<>();
         final List<Instant> desdePedidos = new ArrayList<>();
+        /** Por cada lectura de cambios, si se pidieron las huellas. */
+        final List<Boolean> huellasPedidas = new ArrayList<>();
 
         void poner(Grupo g) {
             grupos.put(g.id(), g);
@@ -64,6 +66,13 @@ class LectorIncrementalTest {
         public LecturaCompleta leerCompleta() {
             lecturas.add("completa");
             return new LecturaCompleta(new FotoCatalogo(grupos, creditos, maxCreditos), ahora, huellas(), grupos.size() + 2);
+        }
+
+        @Override
+        public LecturaCambios leerCambios(Instant desde, boolean conHuellas) {
+            LecturaCambios l = leerCambios(desde);
+            huellasPedidas.add(conHuellas);
+            return conHuellas ? l : new LecturaCambios(l.idsLeidos(), l.grupos(), l.marca(), null, l.filas() - 1);
         }
 
         @Override
@@ -105,6 +114,35 @@ class LectorIncrementalTest {
             }
         };
         return new LectorIncremental(base, relojFalso, solape, completaCada);
+    }
+
+    LectorIncremental nuevoConHuellaCada(int huellaCada, Metricas metricas) {
+        Reloj relojFalso = new Reloj() {
+            @Override
+            public Instant ahora() {
+                return reloj;
+            }
+
+            @Override
+            public void dormir(Duration d) {
+            }
+        };
+        return new LectorIncremental(base, relojFalso, Duration.ofSeconds(10), Duration.ZERO, huellaCada).conMetricas(metricas);
+    }
+
+    /** Cuenta las huellas calculadas y omitidas que informa el lector. */
+    static final class ContadorDeHuellas implements Metricas {
+        int calculadas;
+        int omitidas;
+
+        @Override
+        public void huella(boolean calculada) {
+            if (calculada) {
+                calculadas++;
+            } else {
+                omitidas++;
+            }
+        }
     }
 
     void avanzar(long segundos) {
@@ -278,6 +316,72 @@ class LectorIncrementalTest {
         }, Duration.ofSeconds(10), Duration.ZERO);
         otro.leer();
         assertEquals(Set.of("B"), otro.leer().grupos().keySet());
+    }
+
+    @Test
+    void conHuellaCadaNSoloSeCalculaUnaDeCadaNLecturasIncrementales() throws Exception {
+        ContadorDeHuellas contador = new ContadorDeHuellas();
+        lector = nuevoConHuellaCada(3, contador);
+        lector.leer();                                    // primera lectura: completa, trae huellas
+        for (int i = 0; i < 7; i++) {
+            avanzar(2);
+            lector.leer();
+        }
+        assertEquals(List.of(false, false, true, false, false, true, false), base.huellasPedidas);
+        assertEquals(1 + 2, contador.calculadas, "la lectura completa y dos ciclos incrementales");
+        assertEquals(5, contador.omitidas);
+    }
+
+    @Test
+    void conHuellaCadaUnoSeCalculaEnTodosLosCiclos() throws Exception {
+        ContadorDeHuellas contador = new ContadorDeHuellas();
+        lector = nuevoConHuellaCada(1, contador);
+        lector.leer();
+        for (int i = 0; i < 4; i++) {
+            avanzar(2);
+            lector.leer();
+        }
+        assertEquals(List.of(true, true, true, true), base.huellasPedidas);
+        assertEquals(5, contador.calculadas);
+        assertEquals(0, contador.omitidas);
+    }
+
+    @Test
+    void unBorradoSoloSeVeAlTocarLaHuellaPeroUnCambioDeCupoSeVeEnElActo() throws Exception {
+        lector = nuevoConHuellaCada(3, Metricas.NINGUNA);
+        lector.leer();
+        avanzar(2);
+        base.borrar("B");
+        base.poner(grupo("A", 9));
+        FotoCatalogo ciclo1 = lector.leer();              // sin huella: el cupo de A se ve, el borrado de B todavía no
+        assertEquals(9, ciclo1.grupos().get("A").cuposLibres());
+        assertTrue(ciclo1.grupos().containsKey("B"));
+        assertEquals("incremental", lector.infoUltimaLectura().modo());
+        avanzar(2);
+        assertTrue(lector.leer().grupos().containsKey("B"));      // ciclo 2: tampoco
+        avanzar(2);
+        FotoCatalogo ciclo3 = lector.leer();              // ciclo 3: toca la huella, ve el borrado y lee todo
+        assertEquals(Set.of("A"), ciclo3.grupos().keySet());
+        assertEquals("completa", lector.infoUltimaLectura().modo());
+    }
+
+    @Test
+    void laLecturaCompletaPeriodicaTopaElRetrasoDeLosCambiosQueSoloVeLaHuella() throws Exception {
+        // Con una huella cada 1000 ciclos, el borrado igual se ve en la lectura completa de respaldo (cada 60 s).
+        Reloj relojFalso = new Reloj() {
+            public Instant ahora() { return reloj; }
+            public void dormir(Duration d) { }
+        };
+        lector = new LectorIncremental(base, relojFalso, Duration.ofSeconds(10), Duration.ofSeconds(60), 1000);
+        lector.leer();
+        avanzar(2);
+        base.borrar("B");
+        assertTrue(lector.leer().grupos().containsKey("B"));
+        avanzar(30);
+        assertTrue(lector.leer().grupos().containsKey("B"));
+        avanzar(30);
+        assertEquals(Set.of("A"), lector.leer().grupos().keySet(), "a los 62 s entra la lectura completa de respaldo");
+        assertEquals("lectura completa periódica", lector.infoUltimaLectura().motivo());
     }
 
     @Test

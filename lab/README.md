@@ -248,20 +248,22 @@ con los que quedan, el motor arma solo combinaciones sin choques y con cupo):
     (da igual mayúsculas o minúsculas).
   - *Franjas en que puedo asistir*: marque bloques en la cuadrícula verde. Un grupo solo queda si **todas** sus clases
     caen completas dentro de lo marcado.
-- **Sedes que aceptas** (opcional, se suma a lo anterior): `Sede Norte`, `Sede Centro`.
+- **Sedes que aceptas** (opcional, se suma a lo anterior): en el catálogo de demostración son `Fraternidad`, `Robledo`,
+  `Castilla` y `Prado` (con el catálogo sintético, `Sede Norte` y `Sede Centro`).
 
-Pruebas sugeridas con el estudiante `P0001` y sus 5 asignaturas:
+Pruebas sugeridas con el estudiante `P0001` y sus 6 asignaturas (las del ejemplo que imprime `demo-catalog`; son materias
+reales del ITM, así que los nombres y créditos son los del plan de estudios, pero los grupos y horarios son inventados):
 
 | Qué hacer | Qué debería verse |
 |---|---|
-| *Sin filtro* → **Ver combinaciones** | 1 combinación; cada grupo muestra su jornada y su sede |
-| *Jornada* `noche` | Mensaje: «Con los filtros elegidos, estas asignaturas no tienen ningún grupo disponible: …» |
+| *Sin filtro* → **Ver combinaciones** | Una o varias combinaciones; cada grupo muestra su jornada y su sede |
+| *Jornada* `noche` | Lo más probable: «Con los filtros elegidos, estas asignaturas no tienen ningún grupo disponible: …» |
 | *Franjas* de lunes a viernes, 18:00 a 22:00 | El mismo tipo de mensaje, con las asignaturas que no tienen grupos en esas horas |
-| *Sede* `Sede Norte` | «No hay ninguna combinación…» sin asignaturas vacías: cada una tiene grupos en esa sede, pero chocan entre sí |
+| *Sede* `Robledo` | Menos combinaciones, o «No hay ninguna combinación…» si los grupos de esa sede chocan entre sí |
 
-Con 5 asignaturas casi cualquier filtro deja alguna sin grupos. Para ver combinaciones que **sobrevivan** a un filtro,
-genere el token solo con `MEC07-2,MEC07-3`: sin filtro salen 3 combinaciones, y con *Jornada* `tarde, noche` siguen
-saliendo 3. Las reglas completas están en [docs/api-http.md](../docs/api-http.md) y en el
+Con 6 asignaturas casi cualquier filtro deja alguna sin grupos. Para ver combinaciones que **sobrevivan** a un filtro,
+genere el token con solo 2 o 3 de las asignaturas del ejemplo y filtre por una jornada amplia (`mañana, tarde`). Como la
+semilla es fija, el catálogo sale siempre igual; si algún resultado de la tabla no coincide, cambie de asignaturas. Las reglas completas están en [docs/api-http.md](../docs/api-http.md) y en el
 [ADR 0013](../docs/adr/0013-filtros-estrictos-del-estudiante.md).
 
 #### Sin el laboratorio: desde la consola
@@ -278,7 +280,7 @@ Hace los mismos pasos 1 a 5 de arriba y termina con `LISTA: abra http://127.0.0.
 token (vale 10 minutos; con otras asignaturas cambie `--courses`):
 
 ```bash
-java -jar simulation/target/sched-simulation.jar token --key deploy/keys/private/dev-1.key --kid dev-1 --student P0001 --courses MEC07-3,MEC07-5,MEC07-1,MEC07-2,MEC07-4 --iss institucion-dev --aud sched-engine
+java -jar simulation/target/sched-simulation.jar token --key deploy/keys/private/dev-1.key --kid dev-1 --student P0001 --courses <las asignaturas que imprimió demo-catalog> --iss institucion-dev --aud sched-engine
 ```
 
 (Si `simulation/target/sched-simulation.jar` no existe, compílelo una vez con

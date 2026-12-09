@@ -12,6 +12,7 @@ import sched.simulation.analysis.AnalysisCli;
 import sched.simulation.calibration.CalibrationCli;
 import sched.simulation.experiment.DemoCatalog;
 import sched.simulation.experiment.ExperimentCli;
+import sched.simulation.experiment.RealDemoCatalog;
 import sched.simulation.sensitivity.SensitivityCli;
 import sched.proto.institution.v1.LoadCatalogResponse;
 import sched.proto.institution.v1.SyncStatus;
@@ -24,7 +25,7 @@ import sched.proto.institution.v1.SyncStatus;
  * java -jar simulation/target/sched-simulation.jar load [escenario.json] [seq]
  * java -jar simulation/target/sched-simulation.jar seats &lt;seq&gt; &lt;grupo&gt; &lt;cupos&gt;
  * java -jar simulation/target/sched-simulation.jar seat-storm --rate &lt;n&gt; --duration &lt;s&gt; --sections &lt;archivo&gt; [--seq 2] [--start-at &lt;epoch ms&gt;]
- * java -jar simulation/target/sched-simulation.jar demo-catalog --out &lt;scenario.json&gt; [--seed n]
+ * java -jar simulation/target/sched-simulation.jar demo-catalog --out &lt;scenario.json&gt; [--seed n] [--catalogo real|sintetico] [--plans &lt;planes.json&gt;]
  * java -jar simulation/target/sched-simulation.jar experiment --config &lt;json&gt; --out &lt;dir&gt; [--seed n] [--profiles n] [--analyze]
  * java -jar simulation/target/sched-simulation.jar calibrate --config &lt;json&gt; --out &lt;dir&gt; [--budget n] [--profiles n] [--seed n]
  * java -jar simulation/target/sched-simulation.jar sensitivity --config &lt;json&gt; --out &lt;dir&gt; [--profiles n] [--replications r]
@@ -57,8 +58,11 @@ public final class Main {
               keygen --out <dir> --kid <kid>     genera un par Ed25519 (<kid>.key privada, <kid>.pem pública)
               token --key <pem> --kid <kid> --student <id> --courses A,B --iss <emisor> --aud <audiencia> [--ttl s]
                                                  imprime un token firmado para Authorization: Bearer (--ttl: 600 s)
-              demo-catalog --out <scenario.json> [--seed n]
-                                                 exporta una oferta sintética (estilo ITM) para el cliente web; cárgala con load
+              demo-catalog --out <scenario.json> [--seed n] [--catalogo real|sintetico] [--plans <planes.json>]
+                                                 exporta el catálogo de la demo para el cliente web; cárgalo con load.
+                                                 Por defecto (real): materias y créditos reales del ITM de
+                                                 bench/itm/planes.json y grupos sintéticos; sintetico: la oferta
+                                                 inventada de siempre
               experiment --config <json> --out <dir> [--seed n] [--profiles n] [--analyze]
                                                  experimento pareado A (reactivo) frente a B (asistido)
               calibrate --config <json> --out <dir> [--budget n] [--profiles n] [--seed n]
@@ -120,8 +124,14 @@ public final class Main {
             }
             case "demo-catalog" -> {
                 Cli cli = Cli.parse(args);
-                System.out.println(DemoCatalog.write(Path.of(cli.required("--out")),
-                        Long.parseLong(cli.options().getOrDefault("--seed", "42"))));
+                long seed = Long.parseLong(cli.options().getOrDefault("--seed", "42"));
+                String kind = cli.options().getOrDefault("--catalogo", "real");
+                switch (kind) {
+                    case "real" -> System.out.println(RealDemoCatalog.write(Path.of(cli.required("--out")), seed,
+                            Path.of(cli.options().getOrDefault("--plans", RealDemoCatalog.DEFAULT_PLANS))));
+                    case "sintetico" -> System.out.println(DemoCatalog.write(Path.of(cli.required("--out")), seed));
+                    default -> throw new IllegalArgumentException("--catalogo debe ser real o sintetico");
+                }
             }
             case "experiment" -> designHolds(ExperimentCli.experiment(List.of(args).subList(1, args.length)));
             case "analyze" -> designHolds(AnalysisCli.analyze(List.of(args).subList(1, args.length)));

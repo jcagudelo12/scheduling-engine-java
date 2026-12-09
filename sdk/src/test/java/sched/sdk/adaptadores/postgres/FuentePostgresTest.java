@@ -164,6 +164,58 @@ class FuentePostgresTest {
     }
 
     @Test
+    void sinHuellasLaLecturaDeCambiosTraeLosMismosGruposYLaMarcaPeroSinCalcularLaHuella() throws Exception {
+        admin("UPDATE grupos SET actualizado_en = now() WHERE codigo = 'FIS1-1'");
+        try (FuentePostgres f = fuente("sdk_lector", "lector-clave")) {
+            Instant desde = Instant.now().minus(Duration.ofMinutes(10));
+            LecturaCambios con = f.leerCambios(desde, true);
+            LecturaCambios sin = f.leerCambios(desde, false);
+
+            assertNull(sin.huellas());
+            assertEquals(f.leerCompleta().huellas(), con.huellas());
+            assertEquals(con.idsLeidos(), sin.idsLeidos());
+            assertEquals(con.grupos(), sin.grupos());
+            assertEquals(con.filas(), sin.filas(), "la fila de huellas o la de la hora");
+            assertTrue(Duration.between(sin.marca(), Instant.now()).abs().compareTo(Duration.ofSeconds(30)) < 0,
+                    "la marca es la hora de la base aunque no haya huellas");
+            // Y la conexión sigue sirviendo después de una lectura sin huellas.
+            assertEquals(con.huellas(), f.leerCambios(desde, true).huellas());
+        }
+    }
+
+    @Test
+    void conHuellaCadaNElLectorSigueLosCambiosDeCupoYVeLosBorradosAlTocarLaHuella() throws Exception {
+        admin("INSERT INTO grupos (codigo, asignatura, periodo, cupo_total, cupo_libre) VALUES ('H-BORRAR', 'FIS1', '2027-1', 5, 5)",
+                "INSERT INTO horarios (grupo, dia, hora_inicio, hora_fin) VALUES ('H-BORRAR', 2, '08:00', '10:00')");
+        try (FuentePostgres f = fuente("sdk_lector", "lector-clave")) {
+            var reloj = new sched.sdk.aplicacion.Reloj() {
+                public Instant ahora() { return Instant.now(); }
+                public void dormir(Duration d) { }
+            };
+            var contador = new int[2];   // calculadas, omitidas
+            var lector = new sched.sdk.aplicacion.LectorIncremental(f, reloj, Duration.ofSeconds(10), Duration.ZERO, 3)
+                    .conMetricas(new sched.sdk.aplicacion.Metricas() {
+                        @Override
+                        public void huella(boolean calculada) {
+                            contador[calculada ? 0 : 1]++;
+                        }
+                    });
+            assertTrue(lector.leer().grupos().containsKey("H-BORRAR"));          // completa (con huellas)
+
+            admin("DELETE FROM grupos WHERE codigo = 'H-BORRAR'", "UPDATE grupos SET cupo_libre = 7 WHERE codigo = 'FIS1-1'",
+                    "UPDATE grupos SET actualizado_en = now() WHERE codigo = 'FIS1-1'");
+            var ciclo1 = lector.leer();                                           // incremental sin huella
+            assertEquals(7, ciclo1.grupos().get("FIS1-1").cuposLibres(), "el cupo se ve en el acto");
+            assertTrue(ciclo1.grupos().containsKey("H-BORRAR"), "el borrado aún no");
+            assertTrue(lector.leer().grupos().containsKey("H-BORRAR"));         // ciclo 2: tampoco
+            assertTrue(!lector.leer().grupos().containsKey("H-BORRAR"), "ciclo 3: toca la huella y se ve el borrado");
+            assertEquals("completa", lector.infoUltimaLectura().modo());
+            assertEquals(3, contador[0], "calculadas: la lectura completa inicial, el ciclo 3 y la lectura completa que provoca");
+            assertEquals(2, contador[1], "omitidas: los ciclos 1 y 2");
+        }
+    }
+
+    @Test
     void laMarcaEsLaHoraDeLaBaseYNoLaDeEsteEquipo() throws Exception {
         try (FuentePostgres f = fuente("sdk_lector", "lector-clave")) {
             Instant marca = f.leerCompleta().marca();
