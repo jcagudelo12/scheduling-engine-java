@@ -1,6 +1,6 @@
 # 0006. Devolver las 5 mejores combinaciones con ramificación y poda y filtros del estudiante
 
-- **Estado:** Aceptado (implementación parcial: ver las notas del [2026-11-23](#nota-de-implementación-2026-11-23) y del [2026-12-08](#nota-2026-12-08-criterios-ordenados-del-estudiante))
+- **Estado:** Aceptado (implementación parcial: ver las notas del [2026-11-23](#nota-de-implementación-2026-11-23) y del [2026-12-08](#nota-2026-12-08-criterios-ordenados-del-estudiante); [cola larga](#nota-2026-12-08-recorte-de-la-cola-larga-de-la-búsqueda))
 - **Fecha:** 2026-09-29
 
 ## Contexto
@@ -185,3 +185,21 @@ Los tres filtros que esta tabla dejaba pendientes ya están: ver la
 [nota del ADR 0013](0013-filtros-estrictos-del-estudiante.md#nota-2026-12-08-días-libres-máximo-de-minutos-por-día-y-mínimo-de-créditos).
 El máximo por día es la única restricción entre cursos nueva y la comprueba el solver (con *forward checking*)
 en las dos búsquedas.
+
+## Nota (2026-12-08): recorte de la cola larga de la búsqueda
+
+Casi todas las solicitudes se resuelven en unas decenas de nodos, pero unas pocas exploran decenas de miles (y, con
+criterios o con el máximo de minutos por día, algunas llegan al tiempo máximo con `complete=false`). Se midió dónde y
+por qué, y se agregaron **podas exactas que no cambian el resultado ni el orden de exploración** (en la ruta de un solo costo
+el orden decide qué empates quedan, así que no se cambió ni el orden de variables ni el de valores). Las dos búsquedas
+las activan solo tras 200 nodos seguidos sin guardar ninguna combinación (una búsqueda que sigue avanzando, y el caso común, no las tocan):
+
+- **Cota semanal del tope diario** (`DailyLimit`): lo menos que los cursos restantes aportarán en toda la semana debe caber en lo
+  que queda de los días (lo que falta hasta el tope en cada día en que algún curso restante puede tener clase).
+- **Poda por soporte de los grupos viables** (`improvable`): una combinación que mejora a la peor solo usa grupos "viables"
+  (su costo no pasa del mínimo de su curso más lo que le sobra a la peor) y cada uno necesita un grupo viable compatible en cada
+  otro curso; también se revisa el tope diario con solo esos grupos. Sin soporte, el nodo se corta.
+- **Grupos equivalentes** (`Equivalence`): si un grupo se exploró sin dejar ninguna combinación, los de su curso con las mismas franjas
+  se saltan.
+
+Medidas, evidencia byte a byte y lo descartado: [`bench/results/cola-de-busqueda.md`](../../bench/results/cola-de-busqueda.md).

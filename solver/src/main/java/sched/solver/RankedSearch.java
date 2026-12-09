@@ -52,6 +52,10 @@ import sched.domain.WeekSpans;
  * aditivo o el cupo, la cota de ese primer componente solo crece a lo largo de esa lista y se corta el
  * recorrido en cuanto supera a la peor.
  *
+ * <p><b>Cola larga.</b> Igual que en {@link ForwardCheckingSolver}, tras {@value Equivalence#AFTER_NODES} nodos seguidos
+ * sin guardar ninguna combinación se activan los grupos equivalentes ({@link Equivalence}: mismas franjas, sede, cupo y costos) y la poda por soporte de
+ * los grupos viables para el primer criterio ({@code improvable}); ninguna cambia el resultado, que es único.
+ *
  * <p>Estado incremental por nivel (sin asignar memoria en el bucle): valores parciales, máscara de días y
  * cupo mínimo por nivel; y, si hay huecos o cambios de sede, las clases elegidas de cada día en arreglos
  * ordenados que se actualizan al probar un grupo y se deshacen al volver.
@@ -139,6 +143,20 @@ final class RankedSearch {
     private final Comparator<Entry> output;
     private final PriorityQueue<Entry> top;
 
+    /** Clase de equivalencia de cada grupo; null mientras no se calcule (o si no hay equivalentes). */
+    private int[] equivalent;
+    /** Por clase, el nodo en que un grupo de la clase se exploró sin conseguir nada. */
+    private long[] failedAt;
+    /** Combinaciones guardadas hasta ahora (para saber si un subárbol consiguió algo). */
+    private long recorded;
+    /** Nodo a partir del cual se activan las podas de la cola larga; avanza cada vez que se guarda una combinación. */
+    private long enableAt;
+    /** Poda por soporte de los grupos que aún pueden mejorar a la peor (se activa junto con las equivalencias). */
+    private boolean strong;
+    private int checks;
+    private int cuts;
+    private long[][] viable;
+
     RankedSearch(
             Problem problem,
             Section[] sections,
@@ -152,6 +170,7 @@ final class RankedSearch {
         this.courseOf = courseOf;
         this.stats = stats;
         this.budget = budget;
+        this.enableAt = stats.equivalenceAfter;
         this.daily = problem.maxDayMinutes() > 0 ? new DailyLimit(problem.maxDayMinutes(), sections, n) : null;
         int m = sections.length;
         this.words = Math.max((m + 63) >>> 6, 1);
@@ -431,6 +450,11 @@ final class RankedSearch {
             return;
         }
         stats.nodes++;
+        long nodeId = stats.nodes;
+        if (nodeId > enableAt) {
+            enableAt = Long.MAX_VALUE;
+            enableEquivalence();
+        }
         if (level == n) {
             record();
             return;
@@ -456,6 +480,9 @@ final class RankedSearch {
             }
         }
         scanDomains(level);
+        if (strong && cutByLackOfSupport(level)) {
+            return;
+        }
         if (full()) {
             // Si ya ni el mejor caso de este nodo mejora a la peor, solo queda decidir por ids: se asignan los
             // cursos en el orden de la solicitud, así la cota por ids es exacta y la poda es mucho más fuerte.
@@ -467,25 +494,36 @@ final class RankedSearch {
         aggregate(level, v);
 
         long[] dv = domains[level][v];
+        int[] same = equivalent;
         for (int g : order[v]) {
-            if ((dv[g >>> 6] & (1L << g)) == 0) {
+            if ((dv[g >>> 6] & (1L << g)) == 0 || same != null && failedAt[same[g]] == nodeId) {
                 continue;
             }
             // Si el primer componente (aditivo o cupo) ya supera a la peor, también los grupos siguientes.
             if (full() && firstExceeds(level, g)) {
                 break;
             }
+            long before = recorded;
             if (daily != null && !daily.fits(level, g)) {
+                if (same != null) {
+                    failedAt[same[g]] = nodeId;
+                }
                 continue;
             }
             apply(level, g);
             chosen[v] = g;
             if (full() && prunable(level, v, g)) {
                 undo(g);
+                if (same != null) {
+                    failedAt[same[g]] = nodeId;
+                }
                 continue;
             }
             if (!filter(level, v, g)) {
                 undo(g);
+                if (same != null) {
+                    failedAt[same[g]] = nodeId;
+                }
                 continue;
             }
             assigned[v] = true;
@@ -495,7 +533,166 @@ final class RankedSearch {
             if (budget.expired()) {
                 return;
             }
+            if (same != null && recorded == before) {
+                failedAt[same[g]] = nodeId;
+            }
         }
+    }
+
+    /**
+     * Busca grupos equivalentes (mismas franjas, sede, cupo y costos) y activa la poda por soporte. Se llama una vez,
+     * cuando la búsqueda ya exploró muchos nodos.
+     */
+    private void enableEquivalence() {
+        if (sections.length < stats.minSections) {
+            return;
+        }
+        int m = sections.length;
+        long[] campusKey = new long[m];
+        long[] seatsKey = new long[m];
+        for (int g = 0; g < m; g++) {
+            campusKey[g] = campus[g];
+            seatsKey[g] = seats[g];
+        }
+        long[] leadKey = ranking.lead() != null ? cost[0] : new long[m];
+        equivalent = Equivalence.classes(order, spans, campusKey, seatsKey, avoidOf, leadKey);
+        if (equivalent != null) {
+            failedAt = new long[m];
+        }
+        viable = new long[n][words];
+        strong = true;
+    }
+
+    /**
+     * {@code true} si el nodo no tiene nada que encontrar (ver {@link #improvable}). Sin tope diario y sin la lista
+     * llena no se revisa (no recorta nada que la verificación hacia adelante no haya recortado ya). Si revisar casi
+     * nunca corta, se apaga.
+     */
+    private boolean cutByLackOfSupport(int level) {
+        boolean full = full();
+        if (daily == null && !full) {
+            return false;
+        }
+        if (!improvable(level, full)) {
+            cuts++;
+            return true;
+        }
+        if (++checks == Equivalence.USEFUL_AFTER && cuts * Equivalence.USEFUL_RATIO < checks) {
+            strong = false;
+        }
+        return false;
+    }
+
+    /**
+     * Con la lista llena, {@code false} si ninguna combinación de este nodo puede mejorar a la peor (o igualarla en
+     * el primer criterio). Se arma, por curso sin asignar, el conjunto de grupos "viables" para el primer criterio
+     * (los que aún caben en la cota: costo aditivo, días o cupo) y se descartan los que no tienen un grupo viable
+     * compatible en cada otro curso (una pasada) o que no caben en el tope diario con lo que aportan los demás.
+     * Si un curso se queda sin ninguno, o el costo mínimo que suman los viables ya pasa de la peor, el nodo no sirve.
+     * No toca los dominios de la búsqueda: el resultado y el orden de exploración son los de siempre.
+     */
+    private boolean improvable(int level, boolean full) {
+        // Sin la lista llena cualquier combinación sirve: solo se comprueba que el nodo pueda completarse.
+        long worst = full ? top.peek().vector[0] : Long.MAX_VALUE / 4;
+        int first = full ? kind[0] : -1;
+        boolean additiveFirst = first == LEAD || first == AVOID;
+        long slack = 0;
+        if (additiveFirst) {
+            long sum = 0;
+            for (int c = 0; c < n; c++) {
+                if (!assigned[c]) {
+                    sum += minAdd[c][0];
+                }
+            }
+            slack = worst - value[level][0] - sum;
+            if (slack < 0) {
+                return false;
+            }
+        }
+        for (int c = 0; c < n; c++) {
+            if (assigned[c]) {
+                continue;
+            }
+            long[] bits = viable[c];
+            long[] d = domains[level][c];
+            for (int w = 0; w < words; w++) {
+                long x = d[w];
+                long keep = x;
+                while (x != 0) {
+                    int g = (w << 6) + Long.numberOfTrailingZeros(x);
+                    x &= x - 1;
+                    boolean ok = switch (first) {
+                        case LEAD, AVOID -> cost[0][g] - minAdd[c][0] <= slack;
+                        case DAYS_KIND -> Integer.bitCount(mask[level] | dayMask[g]) <= worst;
+                        case SEATS -> -(long) Math.min(minSeats[level], seats[g]) <= worst;
+                        default -> true;
+                    };
+                    if (!ok) {
+                        keep &= ~(1L << g);
+                    }
+                }
+                bits[w] = keep;
+            }
+        }
+        if (daily != null) {
+            daily.begin();
+            for (int c = 0; c < n; c++) {
+                if (!assigned[c] && !daily.restrictAt(level, viable[c])) {
+                    return false;
+                }
+            }
+            if (!daily.feasibleAt(level)) {
+                return false;
+            }
+        }
+        long total = 0;
+        for (int c = 0; c < n; c++) {
+            if (assigned[c]) {
+                continue;
+            }
+            long[] bits = viable[c];
+            long min = Long.MAX_VALUE;
+            for (int w = 0; w < words; w++) {
+                long b = bits[w];
+                while (b != 0) {
+                    int g = (w << 6) + Long.numberOfTrailingZeros(b);
+                    b &= b - 1;
+                    long[] conf = conflicts[g];
+                    if (conf == null) {
+                        conf = conflicts[g] = conflictsOf(g);
+                    }
+                    if (!hasViableSupport(c, conf)) {
+                        bits[w] &= ~(1L << g);
+                    } else if (additiveFirst && cost[0][g] < min) {
+                        min = cost[0][g];
+                    } else if (!additiveFirst) {
+                        min = 0;
+                    }
+                }
+            }
+            if (min == Long.MAX_VALUE) {
+                return false;
+            }
+            total += min;
+        }
+        return !additiveFirst || value[level][0] + total <= worst;
+    }
+
+    private boolean hasViableSupport(int c, long[] conf) {
+        for (int o = 0; o < n; o++) {
+            if (assigned[o] || o == c) {
+                continue;
+            }
+            long[] other = viable[o];
+            long any = 0;
+            for (int w = 0; w < words; w++) {
+                any |= other[w] & ~conf[w];
+            }
+            if (any == 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -816,9 +1013,14 @@ final class RankedSearch {
     private void record() {
         long[] vector = value[n].clone();
         Entry entry = new Entry(vector, chosen.clone());
+        if (enableAt != Long.MAX_VALUE) {
+            enableAt = stats.nodes + Math.min(stats.equivalenceAfter, 1L << 40);
+        }
         if (!full()) {
+            recorded++;
             top.add(entry);
         } else if (compare(entry, top.peek()) < 0) {
+            recorded++;
             top.poll();
             top.add(entry);
         }

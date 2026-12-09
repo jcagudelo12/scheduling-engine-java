@@ -46,6 +46,16 @@ import sched.domain.WeekSpans;
  * caben (también falla si lo mínimo que aportarán ya pasa del tope). Los grupos que él solos lo pasan se descartan al
  * armar. Sin tope no se crea nada y la búsqueda es la de siempre.
  *
+ * <p><b>Cola larga.</b> Las pocas solicitudes que exploran miles de nodos se atacan con tres podas exactas que no
+ * cambian el orden de exploración ni el resultado, y que solo se activan cuando la búsqueda lleva
+ * {@value Equivalence#AFTER_NODES} nodos seguidos sin guardar ninguna combinación (el caso común, y una búsqueda que
+ * avanza, no pagan nada): (1) <i>grupos equivalentes</i>
+ * ({@link Equivalence}): si un grupo se exploró sin dejar ninguna combinación, sus equivalentes (mismas franjas) se
+ * saltan; (2) <i>soporte de los viables</i> ({@code improvable}): un grupo solo cuenta si tiene un compatible en cada
+ * otro curso restante y, con la lista llena, si su costo no pasa del mínimo de su curso más lo que le sobra a la
+ * peor; sin soporte no hay combinación posible en el nodo; (3) con tope diario, la cota semanal de
+ * {@link DailyLimit}. Ver {@code bench/results/cola-de-busqueda.md}.
+ *
  * <p>Tiempo máximo: si {@link Problem#timeLimit()} vence, la búsqueda se corta y se devuelve lo
  * encontrado con {@code complete = false}. Con costo, entonces, son las mejores combinaciones
  * halladas hasta ese momento y no un top-K garantizado. El reloj se lee cada
@@ -60,6 +70,13 @@ public final class ForwardCheckingSolver implements Solver {
         long conflictRows;
         /** Veces que {@code idOrdered} se declaró pero no se cumplía y se usó la ordenación general. */
         long idOrderFallbacks;
+        /**
+         * Nodos seguidos sin guardar ninguna combinación a partir de los cuales la búsqueda activa las podas de la cola
+         * larga (0 = desde el primer nodo); solo para pruebas.
+         */
+        long equivalenceAfter = Equivalence.AFTER_NODES;
+        /** Candidatos mínimos para activar las podas de la cola larga; solo para pruebas (0 = siempre). */
+        int minSections = Equivalence.MIN_SECTIONS;
     }
 
     @Override
@@ -140,6 +157,19 @@ public final class ForwardCheckingSolver implements Solver {
         private final Budget budget;
         /** Tope de minutos de clase por día; null si no hay. */
         private final DailyLimit daily;
+        /** Clase de equivalencia de cada grupo; null mientras no se calcule (o si no hay equivalentes). */
+        private int[] equivalent;
+        /** Por clase, el nodo en que un grupo de la clase se exploró sin conseguir nada. */
+        private long[] failedAt;
+        /** Combinaciones guardadas hasta ahora (para saber si un subárbol consiguió algo). */
+        private long recorded;
+        /** Nodo a partir del cual se activan las podas de la cola larga; avanza cada vez que se guarda una combinación. */
+        private long enableAt;
+        /** Poda por soporte de los grupos de costo viable (se activa junto con las equivalencias; ver {@link #improvable}). */
+        private boolean strong;
+        private int checks;
+        private int cuts;
+        private long[][] viable;
         private final Comparator<Entry> output;
         /** Con costo: las mejores hasta ahora (la peor arriba). */
         private final PriorityQueue<Entry> top;
@@ -154,6 +184,7 @@ public final class ForwardCheckingSolver implements Solver {
             this.courseOf = courseOf;
             this.stats = stats;
             this.budget = budget;
+            this.enableAt = stats.equivalenceAfter;
             int m = sections.length;
             this.words = Math.max((m + 63) >>> 6, 1);
 
@@ -326,6 +357,11 @@ public final class ForwardCheckingSolver implements Solver {
                 return;
             }
             stats.nodes++;
+            long nodeId = stats.nodes;
+            if (nodeId > enableAt) {
+                enableAt = Long.MAX_VALUE;
+                enableEquivalence();
+            }
             if (level == n) {
                 record(cost);
                 return;
@@ -353,10 +389,14 @@ public final class ForwardCheckingSolver implements Solver {
                 sumMin += min;
             }
             long othersMin = sumMin - vMin;
+            if (strong && cutByLackOfSupport(level, cost, sumMin)) {
+                return;
+            }
 
             long[] dv = domains[level][v];
+            int[] same = equivalent;
             for (int g : order[v]) {
-                if ((dv[g >>> 6] & (1L << g)) == 0) {
+                if ((dv[g >>> 6] & (1L << g)) == 0 || same != null && failedAt[same[g]] == nodeId) {
                     continue;
                 }
                 long next = cost + costs[g];
@@ -364,10 +404,11 @@ public final class ForwardCheckingSolver implements Solver {
                 if (full() && (!costed || next + othersMin >= top.peek().cost)) {
                     break;
                 }
-                if (daily != null && !daily.fits(level, g)) {
-                    continue;
-                }
-                if (!filter(level, v, g)) {
+                long before = recorded;
+                if (daily != null && !daily.fits(level, g) || !filter(level, v, g)) {
+                    if (same != null) {
+                        failedAt[same[g]] = nodeId;
+                    }
                     continue;
                 }
                 assigned[v] = true;
@@ -377,7 +418,141 @@ public final class ForwardCheckingSolver implements Solver {
                 if (budget.expired()) {
                     return;
                 }
+                if (same != null && recorded == before) {
+                    failedAt[same[g]] = nodeId;
+                }
             }
+        }
+
+        /** Busca grupos equivalentes (mismas franjas); si hay, la búsqueda deja de repetirlos. */
+        private void enableEquivalence() {
+            if (sections.length < stats.minSections) {
+                return;
+            }
+            // Solo las franjas: dentro de un curso los grupos van por costo creciente, así que el primero de la clase en
+            // explorarse es el más barato, y si él no consigue nada sus equivalentes (iguales o más caros) tampoco.
+            equivalent = Equivalence.classes(order, spans);
+            if (equivalent != null) {
+                failedAt = new long[sections.length];
+            }
+            viable = new long[n][words];
+            strong = true;
+        }
+
+        /**
+         * {@code true} si el nodo no tiene nada que encontrar (ver {@link #improvable}). Sin tope diario y sin cota de
+         * costo el soporte entre cursos no recorta nada que la verificación hacia adelante no haya recortado ya
+         * (medido: mismos nodos), así que ahí no se paga. Si revisar casi nunca corta, se apaga.
+         */
+        private boolean cutByLackOfSupport(int level, long cost, long sumMin) {
+            boolean bounded = costed && full();
+            if (!bounded && daily == null) {
+                return false;
+            }
+            // Con la lista llena (y costo) solo importan las combinaciones que mejoran a la peor; si no, cualquiera.
+            long limit = bounded ? top.peek().cost : Long.MAX_VALUE;
+            long slack = bounded ? limit - 1 - (cost + sumMin) : Long.MAX_VALUE / 4;
+            if (slack < 0) {
+                return true;
+            }
+            if (!improvable(level, cost, slack, limit)) {
+                cuts++;
+                return true;
+            }
+            if (++checks == Equivalence.USEFUL_AFTER && cuts * Equivalence.USEFUL_RATIO < checks) {
+                strong = false;
+            }
+            return false;
+        }
+
+        /**
+         * {@code false} si ninguna combinación de este nodo puede completarse o, con la lista llena y costo
+         * ({@code limit} es el costo de la peor), mejorar a la peor. Una combinación que mejora gasta a lo sumo {@code slack} más que la suma de los mínimos en cada curso, así que
+         * cada grupo suyo es de "costo viable" (su costo no pasa del mínimo de su curso más {@code slack}) y, además,
+         * tiene que convivir con un grupo viable en cada otro curso sin asignar. Se quitan los viables sin soporte
+         * (una pasada) y, si un curso se queda sin ninguno o los mínimos nuevos ya no mejoran a la peor, el nodo no
+         * sirve. No cambia los dominios de la búsqueda (el orden de exploración es el de siempre): solo corta nodos
+         * donde no hay nada que encontrar.
+         */
+        private boolean improvable(int level, long cost, long slack, long limit) {
+            for (int c = 0; c < n; c++) {
+                if (assigned[c]) {
+                    continue;
+                }
+                long[] bits = viable[c];
+                Arrays.fill(bits, 0);
+                long[] d = domains[level][c];
+                long min = -1;
+                for (int g : order[c]) {
+                    if ((d[g >>> 6] & (1L << g)) == 0) {
+                        continue;
+                    }
+                    if (min < 0) {
+                        min = costs[g];
+                    } else if (costs[g] > min + slack) {
+                        break;
+                    }
+                    bits[g >>> 6] |= 1L << g;
+                }
+            }
+            if (daily != null) {
+                // El tope diario con solo los grupos viables: sus mínimos por día y por semana son más altos.
+                daily.begin();
+                for (int c = 0; c < n; c++) {
+                    if (!assigned[c] && !daily.restrictAt(level, viable[c])) {
+                        return false;
+                    }
+                }
+                if (!daily.feasibleAt(level)) {
+                    return false;
+                }
+            }
+            long sum = 0;
+            for (int c = 0; c < n; c++) {
+                if (assigned[c]) {
+                    continue;
+                }
+                long[] bits = viable[c];
+                long min = Long.MAX_VALUE;
+                for (int w = 0; w < words; w++) {
+                    long b = bits[w];
+                    while (b != 0) {
+                        int g = (w << 6) + Long.numberOfTrailingZeros(b);
+                        b &= b - 1;
+                        long[] conf = conflicts[g];
+                        if (conf == null) {
+                            conf = conflicts[g] = conflictsOf(g);
+                        }
+                        if (!hasViableSupport(c, conf)) {
+                            bits[w] &= ~(1L << g);
+                        } else if (costs[g] < min) {
+                            min = costs[g];
+                        }
+                    }
+                }
+                if (min == Long.MAX_VALUE) {
+                    return false;
+                }
+                sum += min;
+            }
+            return cost + sum < limit;
+        }
+
+        private boolean hasViableSupport(int c, long[] conf) {
+            for (int o = 0; o < n; o++) {
+                if (assigned[o] || o == c) {
+                    continue;
+                }
+                long[] other = viable[o];
+                long any = 0;
+                for (int w = 0; w < words; w++) {
+                    any |= other[w] & ~conf[w];
+                }
+                if (any == 0) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static int firstIn(long[] domain, int[] order) {
@@ -435,12 +610,18 @@ public final class ForwardCheckingSolver implements Solver {
         }
 
         private void record(long cost) {
+            if (enableAt != Long.MAX_VALUE) {
+                enableAt = stats.nodes + Math.min(stats.equivalenceAfter, 1L << 40);
+            }
             if (!costed) {
                 // Sin costo todas valen lo mismo: las primeras k son el resultado y la búsqueda se detiene.
+                recorded++;
                 found.add(new Entry(cost, chosen.clone()));
             } else if (!full()) {
+                recorded++;
                 top.add(new Entry(cost, chosen.clone()));
             } else if (cost < top.peek().cost) {
+                recorded++;
                 top.poll();
                 top.add(new Entry(cost, chosen.clone()));
             }
