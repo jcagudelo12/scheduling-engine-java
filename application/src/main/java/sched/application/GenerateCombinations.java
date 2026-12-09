@@ -31,6 +31,12 @@ import sched.solver.Solver;
  * con los grupos que quedan. Si un curso se queda sin ningún grupo, no hay combinaciones y se
  * informa en {@link Combinations#coursesWithoutOptions()}.
  *
+ * <p>Dos filtros no son por grupo. El tope de minutos de clase por día ({@code max_daily_minutes}) es una restricción
+ * entre cursos y la comprueba el solver ({@link Problem#maxDayMinutes()}); el grupo que él solo ya lo supera se
+ * descarta antes, con los demás filtros. El mínimo de créditos ({@code min_credits}) no depende de los grupos: como
+ * toda combinación incluye todos los cursos pedidos, se compara una vez con la suma de sus créditos y, si no se
+ * alcanza, no se busca y la respuesta es vacía con {@link Combinations#emptyReason()}.
+ *
  * <p>Las preferencias del estudiante no descartan combinaciones: las ordenan por penalización
  * (ver {@link Preferences}) y se devuelven las {@code maxResults} de menor penalización.
  *
@@ -51,7 +57,8 @@ public final class GenerateCombinations {
             int totalCredits,
             int maxCredits,
             List<Section> candidates,
-            Map<SectionId, Integer> seats) {
+            Map<SectionId, Integer> seats,
+            boolean belowMinCredits) {
     }
 
     private final Solver solver;
@@ -85,18 +92,24 @@ public final class GenerateCombinations {
         Snapshot snapshot = replica.read((catalog, stale) -> {
             int total = catalog.totalCredits(student.eligibleCourses());
             EnrollmentRules rules = catalog.rules();
-            // Si se excede el tope no se leen los grupos: la búsqueda no se va a hacer.
-            List<Section> candidates = CreditCheck.exceeds(total, rules.maxCredits())
+            // Toda combinación incluye todos los cursos pedidos: el mínimo de créditos se decide una vez, aquí.
+            boolean below = !student.filters().meetsMinCredits(total);
+            // Si se excede el tope (o no se llega al mínimo) no se leen los grupos: la búsqueda no se va a hacer.
+            List<Section> candidates = below || CreditCheck.exceeds(total, rules.maxCredits())
                     ? List.of()
                     : catalog.openSectionsOf(student.eligibleCourses(), student.filters()::admits);
             // Solo si el estudiante pidió ordenar por cupo: el cupo de cada candidato (el solver recibe grupos, no cupos).
             Map<SectionId, Integer> seats = student.criteria().contains(Criterion.SEATS)
                     ? Ranks.seatsOf(catalog, candidates)
                     : Map.of();
-            return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, seats);
+            return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, seats, below);
         });
 
         CreditCheck.verify(snapshot.totalCredits(), snapshot.maxCredits());
+        if (snapshot.belowMinCredits()) {
+            return new Combinations(snapshot.seq(), snapshot.stale(), snapshot.totalCredits(), snapshot.maxCredits(),
+                    List.of(), true, List.of(), EmptyReason.MIN_CREDITS_NOT_MET);
+        }
 
         // Las preferencias son restricciones suaves: solo ordenan. Sin ellas el costo es cero y el
         // solver corta en cuanto reúne maxResults; con ellas devuelve las de menor penalización.
@@ -109,7 +122,7 @@ public final class GenerateCombinations {
                 : new Ranking(null, student.criteria(), cost, Ranks.seatsFunction(snapshot.seats()));
         Problem problem = new Problem(
                 student.eligibleCourses(), snapshot.candidates(), maxResults, ranking == null ? cost : SectionCost.ZERO,
-                searchTimeout, true, ranking);
+                searchTimeout, true, ranking, student.filters().maxDailyMinutes());
         long started = System.nanoTime();
         SearchResult found = solver.search(problem);
         metrics.searchFinished(EngineMetrics.Operation.COMBINATIONS, Duration.ofNanos(System.nanoTime() - started),

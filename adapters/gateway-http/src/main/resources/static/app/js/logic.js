@@ -152,8 +152,41 @@ export function filtersFrom({ mode, shiftsText, campusesText, allowedCells }) {
 }
 
 /** `true` si la solicitud lleva algún filtro estricto. */
-export const hasFilters = ({ shifts, campuses, allowed }) =>
-  (shifts?.length ?? 0) > 0 || (campuses?.length ?? 0) > 0 || (allowed?.length ?? 0) > 0;
+export const hasFilters = ({ shifts, campuses, allowed, freeDays, maxDailyMinutes, minCredits }) =>
+  (shifts?.length ?? 0) > 0 || (campuses?.length ?? 0) > 0 || (allowed?.length ?? 0) > 0
+  || (freeDays?.length ?? 0) > 0 || (maxDailyMinutes ?? 0) > 0 || (minCredits ?? 0) > 0;
+
+const MAX_DAILY_MINUTES = 24 * 60;
+const MAX_MIN_CREDITS = 500;
+
+/**
+ * Días libres, máximo de horas de clase por día y mínimo de créditos de la pantalla a los campos de la solicitud
+ * (`free_days`, `max_daily_minutes`, `min_credits`). `freeDays` son las claves de día marcadas; las horas se
+ * escriben en entero o decimal ("4", "4,5") y se envían en minutos. Un campo vacío = sin ese filtro. Devuelve
+ * { freeDays, maxDailyMinutes, minCredits, error }; `error` es un texto para el estudiante o null.
+ */
+export function extraFiltersFrom({ freeDays, maxDailyHoursText, minCreditsText }) {
+  const result = { freeDays: [], maxDailyMinutes: 0, minCredits: 0, error: null };
+  const days = [...new Set(freeDays ?? [])];
+  if (days.some((day) => !dayByKey.has(day))) result.error = 'Día libre no válido.';
+  else result.freeDays = DAYS.map((d) => d.key).filter((key) => days.includes(key));
+  const hoursText = String(maxDailyHoursText ?? '').trim().replace(',', '.');
+  if (hoursText) {
+    const hours = /^\d+(\.\d+)?$/.test(hoursText) ? Number(hoursText) : NaN;
+    const minutes = Math.round(hours * 60);
+    if (!(minutes >= 1 && minutes <= MAX_DAILY_MINUTES)) {
+      result.error ??= 'Las horas de clase por día deben ser un número mayor que 0 y de hasta 24 (por ejemplo 6 o 4,5).';
+    } else result.maxDailyMinutes = minutes;
+  }
+  const creditsText = String(minCreditsText ?? '').trim();
+  if (creditsText) {
+    const credits = /^\d+$/.test(creditsText) ? Number(creditsText) : NaN;
+    if (!(credits >= 1 && credits <= MAX_MIN_CREDITS)) {
+      result.error ??= `Los créditos mínimos deben ser un entero entre 1 y ${MAX_MIN_CREDITS}.`;
+    } else result.minCredits = credits;
+  }
+  return result;
+}
 
 // Criterios para ordenar las combinaciones (ADR 0006)
 
@@ -215,7 +248,9 @@ export function scoresText(scores) {
  * envían. Sin token (SCHED_AUTH=none) van en el cuerpo. `criteria` solo se envía si el estudiante
  * eligió alguno: sin él el motor ordena únicamente por las franjas a evitar.
  */
-export function buildCombinationsRequest({ studentId, courses, avoid, withToken, shifts, campuses, allowed, criteria }) {
+export function buildCombinationsRequest({
+  studentId, courses, avoid, withToken, shifts, campuses, allowed, criteria, freeDays, maxDailyMinutes, minCredits,
+}) {
   const body = {};
   if (!withToken) {
     body.student_id = studentId;
@@ -225,6 +260,9 @@ export function buildCombinationsRequest({ studentId, courses, avoid, withToken,
   if (shifts && shifts.length > 0) body.shifts = shifts;
   if (campuses && campuses.length > 0) body.campuses = campuses;
   if (allowed && allowed.length > 0) body.allowed = allowed;
+  if (freeDays && freeDays.length > 0) body.free_days = freeDays;
+  if (maxDailyMinutes > 0) body.max_daily_minutes = maxDailyMinutes;
+  if (minCredits > 0) body.min_credits = minCredits;
   if (criteria && criteria.length > 0) body.criteria = criteria;
   return body;
 }
@@ -232,8 +270,11 @@ export function buildCombinationsRequest({ studentId, courses, avoid, withToken,
 /** `selection` es { curso: grupo }; `enrolled`, lista de grupos que deben estar en `selection`. */
 export function buildAlternativesRequest({
   studentId, courses, avoid, withToken, selection, enrolled, shifts, campuses, allowed, criteria,
+  freeDays, maxDailyMinutes, minCredits,
 }) {
-  const body = buildCombinationsRequest({ studentId, courses, avoid, withToken, shifts, campuses, allowed, criteria });
+  const body = buildCombinationsRequest({
+    studentId, courses, avoid, withToken, shifts, campuses, allowed, criteria, freeDays, maxDailyMinutes, minCredits,
+  });
   body.selection = { ...selection };
   const chosen = new Set(Object.values(selection));
   const kept = (enrolled ?? []).filter((section) => chosen.has(section));
@@ -318,6 +359,17 @@ export function noOptionsText(courses, filtersActive) {
   return filtersActive
     ? `Con los filtros elegidos, estas asignaturas no tienen ningún grupo disponible: ${list}. Prueba con otros filtros o quítalos.`
     : `Estas asignaturas no tienen ningún grupo con cupo disponible: ${list}.`;
+}
+
+/**
+ * Por qué la respuesta está vacía cuando el motor lo dice (`empty_reason`); null si no hay motivo.
+ * `min_credits_not_met`: los cursos pedidos no suman el mínimo de créditos que se exigió.
+ */
+export function emptyReasonText(reason, totalCredits, minCredits) {
+  if (reason !== 'min_credits_not_met') return null;
+  const found = Number.isInteger(totalCredits) ? `suman ${totalCredits}` : 'no alcanzan';
+  const wanted = minCredits > 0 ? ` y pediste al menos ${minCredits}` : '';
+  return `Las asignaturas que pediste ${found} créditos${wanted}. Agrega asignaturas o baja el mínimo de créditos.`;
 }
 
 export function creditsText(totalCredits, maxCredits) {

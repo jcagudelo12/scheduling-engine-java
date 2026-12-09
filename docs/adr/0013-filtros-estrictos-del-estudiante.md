@@ -92,3 +92,38 @@ vacío y sin ninguna pista de cuál curso o filtro tenía la culpa.
   estudiante pidió excluir de forma explícita. Se prefirió la regla estricta.
 - **No exentar los grupos inscritos en `/alternatives`:** el motor propondría cambiar un grupo que el
   estudiante ya tiene inscrito solo porque no cumple un filtro que eligió después.
+
+## Nota (2026-12-08): días libres, máximo de minutos por día y mínimo de créditos
+
+Se implementan los tres filtros estrictos que quedaban pendientes en "Consecuencias". Detalle de la API en
+[api-http.md](../api-http.md#filtros-del-estudiante); medición en
+[bench/results/filtros-estrictos.md](../../bench/results/filtros-estrictos.md).
+
+1. **`free_days`: filtro por grupo.** Un grupo con alguna clase en un día libre no pasa. Se decide en
+   `StudentFilters.admits`, antes de buscar, igual que la sede. Usa los mismos nombres de día que las ventanas
+   (`monday` ... `sunday`), no abreviaturas.
+2. **`max_daily_minutes`: restricción entre cursos, comprobada por el solver.** Se pide en **minutos** (como
+   `start_minute`), de 1 a 1440. Cada clase cuenta en el día en que empieza (la misma regla de los criterios).
+   Un grupo que él solo ya pasa el tope se descarta antes de buscar (`admits`). El resto lo hacen
+   `ForwardCheckingSolver` y `RankedSearch` de forma incremental (`DailyLimit`): al elegir un grupo se suman sus
+   minutos por día en arreglos reservados por nivel (sin asignar memoria en el bucle), se rechaza el que pasa el
+   tope y, como *forward checking*, se quitan de los dominios de los cursos que faltan los grupos que ya no caben;
+   además se falla si lo **menos** que aportarán entre todos los cursos restantes ya pasa el tope en algún día. El
+   oráculo `BacktrackingSolver` lo comprueba con la definición directa (suma por día de cada combinación).
+   `Problem` recibe el tope en `maxDayMinutes` (0 = sin tope). Sin el filtro no se crea nada de esto y la búsqueda
+   es la de antes, nodo por nodo. Aplica también a los grupos inscritos de `/alternatives`: es una propiedad de la
+   combinación, no de un grupo.
+3. **`min_credits`: se decide una vez, no en la búsqueda.** Toda combinación incluye **todos** los cursos pedidos
+   (si a uno no le queda ningún grupo, no hay combinaciones; el solver nunca omite cursos), así que sus créditos
+   son siempre los de `total_credits`. Por eso el filtro compara esa suma con el mínimo antes de buscar y, si no
+   se alcanza, responde `200` vacío con `"empty_reason": "min_credits_not_met"`, sin leer grupos ni buscar. El
+   campo `empty_reason` solo aparece en ese caso (el JSON sin los filtros nuevos es idéntico al de antes); se
+   prefirió a mezclarlo con `courses_without_options`, que significa "este curso no tiene grupos". Si el total
+   también supera el tope del periodo, manda el `422` de siempre. Si algún día la combinación pudiera omitir
+   cursos, el mínimo pasaría a ser una restricción con cota en la búsqueda.
+4. **Compatibilidad.** Sin los filtros nuevos la respuesta es idéntica byte a byte (volcado sha256 de ~34.755
+   respuestas por escenario, sin cambios) y el costo es el mismo.
+
+Alternativas descartadas: pedir `max_daily_hours` (las horas decimales invitan a errores de redondeo y el resto
+de la API habla en minutos; el cliente web sí pregunta en horas y convierte); filtrar el máximo por día solo por
+grupo (dejaría pasar combinaciones que juntas lo superan).

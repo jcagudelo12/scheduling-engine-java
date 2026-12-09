@@ -89,6 +89,22 @@ final class RequestValidation {
         return values;
     }
 
+    /**
+     * Un entero opcional ({@code null} = ausente, devuelve 0) entre {@code min} y {@code max}. Rechaza los decimales
+     * ({@code 90.5}) en lugar de truncarlos.
+     */
+    static int optionalInt(String field, Number value, int min, int max) {
+        if (value == null) {
+            return 0;
+        }
+        boolean whole = value instanceof Integer || value instanceof Long || value instanceof Short
+                || value instanceof Byte || value instanceof java.math.BigInteger;
+        if (!whole || value.longValue() < min || value.longValue() > max) {
+            throw new InvalidRequestException(field + ": debe ser un entero entre " + min + " y " + max);
+        }
+        return value.intValue();
+    }
+
     static void checkSize(String field, int size, int max) {
         if (size > max) {
             throw new InvalidRequestException(field + ": " + size + " elementos, el máximo es " + max);

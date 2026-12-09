@@ -84,6 +84,8 @@ final class RankedSearch {
     private final boolean[] assigned;
     private final ForwardCheckingSolver.Stats stats;
     private final Budget budget;
+    /** Tope de minutos de clase por día; null si no hay. */
+    private final DailyLimit daily;
 
     /** Tipo de cada componente del vector. */
     private final int[] kind;
@@ -150,6 +152,7 @@ final class RankedSearch {
         this.courseOf = courseOf;
         this.stats = stats;
         this.budget = budget;
+        this.daily = problem.maxDayMinutes() > 0 ? new DailyLimit(problem.maxDayMinutes(), sections, n) : null;
         int m = sections.length;
         this.words = Math.max((m + 63) >>> 6, 1);
         this.nv = ranking.size();
@@ -472,6 +475,9 @@ final class RankedSearch {
             if (full() && firstExceeds(level, g)) {
                 break;
             }
+            if (daily != null && !daily.fits(level, g)) {
+                continue;
+            }
             apply(level, g);
             chosen[v] = g;
             if (full() && prunable(level, v, g)) {
@@ -782,6 +788,9 @@ final class RankedSearch {
         if (conf == null) {
             conf = conflicts[g] = conflictsOf(g);
         }
+        if (daily != null) {
+            daily.begin();
+        }
         for (int c = 0; c < n; c++) {
             if (assigned[c] || c == v) {
                 continue;
@@ -797,8 +806,11 @@ final class RankedSearch {
             if (any == 0) {
                 return false;
             }
+            if (daily != null && !daily.restrict(level, to)) {
+                return false;
+            }
         }
-        return true;
+        return daily == null || daily.feasible(level);
     }
 
     private void record() {

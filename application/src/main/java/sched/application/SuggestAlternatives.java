@@ -90,7 +90,8 @@ public final class SuggestAlternatives {
             int maxCredits,
             List<Section> candidates,
             Map<CourseId, Selected> selected,
-            Map<SectionId, Integer> seats) {
+            Map<SectionId, Integer> seats,
+            boolean belowMinCredits) {
     }
 
     private final Solver solver;
@@ -151,7 +152,9 @@ public final class SuggestAlternatives {
         Snapshot snapshot = replica.read((catalog, stale) -> {
             int total = catalog.totalCredits(student.eligibleCourses());
             EnrollmentRules rules = catalog.rules();
-            boolean exceeds = CreditCheck.exceeds(total, rules.maxCredits());
+            // Si no se llega al mínimo de créditos pedido no hay nada que buscar (igual que con el tope).
+            boolean below = !student.filters().meetsMinCredits(total);
+            boolean exceeds = below || CreditCheck.exceeds(total, rules.maxCredits());
             List<Section> candidates = new ArrayList<>(
                     exceeds ? List.of() : catalog.openSectionsOf(student.eligibleCourses(), student.filters()::admits));
             boolean ownAdded = false;
@@ -183,10 +186,15 @@ public final class SuggestAlternatives {
             Map<SectionId, Integer> seats = student.criteria().contains(Criterion.SEATS)
                     ? Ranks.seatsOf(catalog, candidates)
                     : Map.of();
-            return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, selected, seats);
+            return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, selected, seats, below);
         });
 
         CreditCheck.verify(snapshot.totalCredits(), snapshot.maxCredits());
+        if (snapshot.belowMinCredits()) {
+            return new Alternatives(snapshot.seq(), snapshot.stale(), snapshot.totalCredits(), snapshot.maxCredits(),
+                    false, new Conflicts(List.of(), List.of()), List.of(), true, List.of(),
+                    EmptyReason.MIN_CREDITS_NOT_MET);
+        }
 
         for (Selected s : snapshot.selected().values()) {
             if (s.section() != null && !s.section().course().equals(s.course())) {
@@ -220,7 +228,8 @@ public final class SuggestAlternatives {
                         Ranks.seatsFunction(snapshot.seats()));
         // idOrdered: los candidatos salen de openSectionsOf (y de su reordenamiento por curso e id): ver Problem#idOrdered.
         Problem problem = new Problem(
-                student.eligibleCourses(), snapshot.candidates(), maxAlternatives, cost, searchTimeout, true, ranking);
+                student.eligibleCourses(), snapshot.candidates(), maxAlternatives, cost, searchTimeout, true, ranking,
+                student.filters().maxDailyMinutes());
 
         long started = System.nanoTime();
         SearchResult found = solver.search(problem);

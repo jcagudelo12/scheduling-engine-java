@@ -14,6 +14,7 @@ Paquete `sched.solver` (`src/main/java/sched/solver/`):
 | `ForwardCheckingSolver` | **El solver por defecto** (`SCHED_SOLVER=forward-checking`). Búsqueda con retroceso, *forward checking* y MRV; con costo, ramificación y poda para las *k* mejores. Calcula los cruces entre grupos de forma perezosa (solo los de los grupos que prueba), con las franjas precalculadas de cada `Section` |
 | `BacktrackingSolver` | La **línea base** (`SCHED_SOLVER=backtracking`): enumeración con retroceso y poda por cruce par a par. Sirve para comparar y para validar al otro. El comando `simulate` del simulador usa siempre este |
 | `Ranking`, `RankedSearch`, `Metrics` | **Criterios ordenados del estudiante** (días con clase, huecos, `avoid`, cupo, cambios de sede; `Problem.ranking`). `RankedSearch` es la ramificación y poda con un **vector de costos** comparado en orden lexicográfico (una cota por criterio, estado incremental por nivel y desempate exacto por ids de grupo); `Metrics` es la definición directa de cada criterio, que usa `BacktrackingSolver` como oráculo en las pruebas. Sin `ranking` nada de esto se usa y el camino es el de siempre. Ver el [ADR 0006](../docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-2026-12-08-criterios-ordenados-del-estudiante) |
+| `DailyLimit` | **Tope de minutos de clase por día** (`Problem.maxDayMinutes`, 0 = sin tope; filtro `max_daily_minutes` del estudiante). Lo usan `ForwardCheckingSolver` y `RankedSearch`: suma por día los minutos de lo elegido en arreglos reservados al armar la búsqueda (sin memoria en el bucle), rechaza el grupo que pasa del tope y, como *forward checking*, quita de los cursos que faltan los grupos que ya no caben. `BacktrackingSolver` lo comprueba con la definición directa. Sin tope no se crea y el camino es el de siempre. Ver el [ADR 0013](../docs/adr/0013-filtros-estrictos-del-estudiante.md#nota-2026-12-08-días-libres-máximo-de-minutos-por-día-y-mínimo-de-créditos) |
 | `Problem`, `SectionCost` | La entrada: cursos, grupos candidatos, cuántos resultados, un costo opcional por grupo, un tiempo máximo y `idOrdered` (promesa de que los candidatos de cada curso vienen ordenados por id, como los entrega `Catalog.openSectionsOf`; evita comparar textos al desempatar) |
 | `SearchResult`, `Scored` | La salida: las combinaciones (con su costo) y si la búsqueda **terminó** o se cortó por el tiempo |
 | `Budget` | Ayuda: el reloj de la búsqueda. (Las franjas como intervalos ya no se arman aquí: viven en `sched.domain.WeekSpans` y se calculan una vez por grupo) |
@@ -36,7 +37,7 @@ Los algoritmos están explicados con un ejemplo pequeño en
 ```
 
 `RankingTest` compara, con criterios aleatorios (orden, empates, sedes y cupos), el top-K de `ForwardCheckingSolver` con la enumeración
-exhaustiva de `BacktrackingSolver`: mismas combinaciones, mismo orden y mismos puntajes.
+exhaustiva de `BacktrackingSolver`: mismas combinaciones, mismo orden y mismos puntajes. `DailyLimitTest` hace lo mismo con el tope de minutos por día activo (con y sin criterios, con y sin costo).
 
 Incluye [pruebas basadas en propiedades (jqwik)](../docs/conceptos-base.md#pruebas-basadas-en-propiedades-jqwik)
 que comparan los dos solvers con una enumeración exhaustiva. Umbral de cobertura: 93 % de líneas y 90 % de ramas.
