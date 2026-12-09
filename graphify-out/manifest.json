@@ -1644,9 +1644,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796819193.9976816,
-    "seen": 1796819212.8316984,
-    "ast_hash": "5a4923f4e919cb0581739830ae184136",
+    "mtime": 1796830702.7413023,
+    "seen": 1796830721.9118533,
+    "ast_hash": "785f123c67f6fcc90acd76378dbc664b",
     "semantic_hash": ""
   },
   "adapters/README.md": {
@@ -1674,9 +1674,9 @@
     "semantic_hash": ""
   },
   "bench/README.md": {
-    "mtime": 1796779485.59528,
-    "seen": 1796779503.4400861,
-    "ast_hash": "5b4cb893a4538107bef55bbf8ca1d05e",
+    "mtime": 1796830702.741599,
+    "seen": 1796830721.9121687,
+    "ast_hash": "7b273811b47f0f93f0914590da42eed5",
     "semantic_hash": ""
   },
   "bench/requirements.txt": {
@@ -2334,15 +2334,15 @@
     "semantic_hash": ""
   },
   "university/app/config.py": {
-    "mtime": 1796520184.451603,
-    "seen": 1796779503.4398596,
-    "ast_hash": "1c4d360086f671d411feb910cc1d19dd",
+    "mtime": 1796830702.7450404,
+    "seen": 1796830721.9107502,
+    "ast_hash": "61d8cd6bb76ccd1833b51d669e6d6822",
     "semantic_hash": ""
   },
   "university/app/main.py": {
-    "mtime": 1796819194.0027397,
-    "seen": 1796819212.8305392,
-    "ast_hash": "056f956af7e2ae9099e5314b823096a5",
+    "mtime": 1796830702.745218,
+    "seen": 1796830721.9107537,
+    "ast_hash": "b30bd02289a4ecbb8f9f3b188fdee69a",
     "semantic_hash": ""
   },
   "university/app/migrar.py": {
@@ -2358,9 +2358,9 @@
     "semantic_hash": ""
   },
   "university/app/semilla.py": {
-    "mtime": 1796520184.4520772,
-    "seen": 1796779503.439896,
-    "ast_hash": "ac7580bf0a9ec6639e65eff4db164488",
+    "mtime": 1796830702.7454038,
+    "seen": 1796830721.910905,
+    "ast_hash": "28999d54db586281fc12a0936014fb10",
     "semantic_hash": ""
   },
   "university/app/tokens.py": {
@@ -2370,15 +2370,15 @@
     "semantic_hash": ""
   },
   "university/docker-compose.yml": {
-    "mtime": 1796520184.8675878,
-    "seen": 1796779503.439914,
-    "ast_hash": "0a6c016abad45bbe5e16733c827cd44c",
+    "mtime": 1796830702.7454038,
+    "seen": 1796830721.9110498,
+    "ast_hash": "6b9b8aaf65848ad21074f228473818a6",
     "semantic_hash": ""
   },
   "university/seed.py": {
-    "mtime": 1796520184.4526775,
-    "seen": 1796779503.439923,
-    "ast_hash": "5b158db500579066bea75c3a655bea61",
+    "mtime": 1796830702.7454038,
+    "seen": 1796830721.9110534,
+    "ast_hash": "9ddcf961bf65cfa35abc7630839dff02",
     "semantic_hash": ""
   },
   "university/start.sh": {
@@ -2394,15 +2394,15 @@
     "semantic_hash": ""
   },
   "university/tests/test_inscripcion.py": {
-    "mtime": 1796520184.452946,
-    "seen": 1796779503.4399595,
-    "ast_hash": "11bbdfb2f9aafddb03354f3cb435598e",
+    "mtime": 1796830702.7454038,
+    "seen": 1796830721.9112713,
+    "ast_hash": "6289d9e0ce5e53908b8c017a23bc786d",
     "semantic_hash": ""
   },
   "university/tests/test_semilla.py": {
-    "mtime": 1796520184.4531014,
-    "seen": 1796779503.4399688,
-    "ast_hash": "36a21e0c6b540dd76d6c6efb6f3dcd6d",
+    "mtime": 1796830702.7454038,
+    "seen": 1796830721.911358,
+    "ast_hash": "d5fdbdac939b3eef4a6025573788ce84",
     "semantic_hash": ""
   },
   "university/tests/test_tokens.py": {
@@ -2412,9 +2412,9 @@
     "semantic_hash": ""
   },
   "docs/adr/0014-universidad-simulada-y-sdk.md": {
-    "mtime": 1796819193.9995008,
-    "seen": 1796819212.8359122,
-    "ast_hash": "9a0fd19045acae6b1f99629275875cbd",
+    "mtime": 1796830702.744671,
+    "seen": 1796830721.9162955,
+    "ast_hash": "57289687d046fe505cbc566d6aa3116c",
     "semantic_hash": ""
   },
   "sdk/README.md": {
@@ -2424,9 +2424,9 @@
     "semantic_hash": ""
   },
   "university/README.md": {
-    "mtime": 1796819194.0027397,
-    "seen": 1796819212.8396702,
-    "ast_hash": "2be9281e1e062427f339d5dffafb4e82",
+    "mtime": 1796830702.744671,
+    "seen": 1796830721.920288,
+    "ast_hash": "069044e8720e9cb443db9e0c3334005c",
     "semantic_hash": ""
   },
   "university/requirements.txt": {
@@ -3057,6 +3057,156 @@
     "mtime": 1796819194.0027397,
     "seen": 1796819212.8311265,
     "ast_hash": "1d364fb36d62b805acdb412d4d1fe839",
+    "semantic_hash": ""
+  },
+  "bench/dia-de-matricula.sh": {
+    "mtime": 1796830702.7418852,
+    "seen": 1796830721.8774803,
+    "ast_hash": "72c54ecf1b1371139730a00eddfba6ea",
+    "semantic_hash": ""
+  },
+  "bench/load-matricula.js": {
+    "mtime": 1796830702.742023,
+    "seen": 1796830721.8781595,
+    "ast_hash": "daccff30bde0542ea27f6e9934bcf186",
+    "semantic_hash": ""
+  },
+  "bench/matricula/motor.yml": {
+    "mtime": 1796830702.742023,
+    "seen": 1796830721.8783607,
+    "ast_hash": "cdcd523d069d40c9fa13eb5be0e4edd6",
+    "semantic_hash": ""
+  },
+  "bench/matricula/sdk.yml": {
+    "mtime": 1796830702.7421908,
+    "seen": 1796830721.8783655,
+    "ast_hash": "0598b5ff321d75c15bca32f6e8a723e0",
+    "semantic_hash": ""
+  },
+  "bench/matricula/universidad.yml": {
+    "mtime": 1796830702.7421908,
+    "seen": 1796830721.8783698,
+    "ast_hash": "0f310858af929d5ffb82eeff726c4930",
+    "semantic_hash": ""
+  },
+  "bench/matricula_resumen.py": {
+    "mtime": 1796830702.7421908,
+    "seen": 1796830721.8783743,
+    "ast_hash": "37280aa3868c8bb1f52a466d075e72fa",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-antes-1000.json": {
+    "mtime": 1796830702.7421908,
+    "seen": 1796830721.8792145,
+    "ast_hash": "91d71b009f97369511723864737adcd1",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-antes-300.json": {
+    "mtime": 1796830702.7421908,
+    "seen": 1796830721.8792198,
+    "ast_hash": "0576ee5ddbdc0b250910f3ed18bf355b",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-antes-600.json": {
+    "mtime": 1796830702.7421908,
+    "seen": 1796830721.8792243,
+    "ast_hash": "bbb774e31c6b57bd7f781ce5d6ba693a",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-despues-1000.json": {
+    "mtime": 1796830702.7421908,
+    "seen": 1796830721.8792286,
+    "ast_hash": "377921bf6d117cd208328f33f4e469c8",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-despues-300.json": {
+    "mtime": 1796830702.7421908,
+    "seen": 1796830721.8792331,
+    "ast_hash": "af3c1196f7ef4fc7b52682032804409e",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-despues-600.json": {
+    "mtime": 1796830702.74284,
+    "seen": 1796830721.8792374,
+    "ast_hash": "d372d53a57ea4d729d36734fb803ec2e",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-escala-5000.json": {
+    "mtime": 1796830702.74284,
+    "seen": 1796830721.8792417,
+    "ast_hash": "d42fc5296c80935ddbbb32d615c40021",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-escala-8000.json": {
+    "mtime": 1796830702.74284,
+    "seen": 1796830721.879246,
+    "ast_hash": "0d8c34cd272ca98c1c894ae1e93f7e8a",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sdk500-2500.json": {
+    "mtime": 1796830702.74284,
+    "seen": 1796830721.8792505,
+    "ast_hash": "682305d3923c3cb6015bba611b511fc5",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sesion-1000.json": {
+    "mtime": 1796830702.74284,
+    "seen": 1796830721.8792548,
+    "ast_hash": "7599a34b3874b6b0352cbc0c2ff21f3b",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sesion-2500.json": {
+    "mtime": 1796830702.74284,
+    "seen": 1796830721.8792589,
+    "ast_hash": "f8e216557427df88c6b44d9c189db114",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sesion-5000.json": {
+    "mtime": 1796830702.74284,
+    "seen": 1796830721.8792632,
+    "ast_hash": "724249e71b23fa407fa5eadcabf4ce6c",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sesion-8000.json": {
+    "mtime": 1796830702.7440863,
+    "seen": 1796830721.8792672,
+    "ast_hash": "70e0e61b1f68e527b93e6a6ce7ebdabd",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula.md": {
+    "mtime": 1796830702.7421908,
+    "seen": 1796830721.9133906,
+    "ast_hash": "149b0552febd331e98095e3c13c69d77",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-antes.md": {
+    "mtime": 1796830702.7440863,
+    "seen": 1796830721.9133942,
+    "ast_hash": "8fe7c8c54efe024b53e39b6b04131ffb",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-despues.md": {
+    "mtime": 1796830702.7440863,
+    "seen": 1796830721.9133976,
+    "ast_hash": "8ba9829f7273052d21848295511aca47",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-escala.md": {
+    "mtime": 1796830702.7440863,
+    "seen": 1796830721.9134004,
+    "ast_hash": "a58635bb4c5684e31581965574c75961",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-sdk500.md": {
+    "mtime": 1796830702.7440863,
+    "seen": 1796830721.9134035,
+    "ast_hash": "d75072789afc829eda99921d15a14e2c",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-sesion.md": {
+    "mtime": 1796830702.7440863,
+    "seen": 1796830721.9134064,
+    "ast_hash": "4c4f5217eb05e790275f6960b6c9671c",
     "semantic_hash": ""
   }
 }
