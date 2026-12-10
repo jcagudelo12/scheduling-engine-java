@@ -147,6 +147,74 @@ class TailPruningTest {
         }
     }
 
+    // --- Cota de días con soporte y tope diario (cola de criterios + tope): casos con seis días de la semana ---
+
+    private static Arbitrary<List<TimeSlot>> weekSlots() {
+        Arbitrary<TimeSlot> one = Combinators.combine(
+                        Arbitraries.of(Weekday.MONDAY, Weekday.TUESDAY, Weekday.WEDNESDAY, Weekday.THURSDAY, Weekday.FRIDAY,
+                                Weekday.SATURDAY),
+                        Arbitraries.integers().between(7, 15),
+                        Arbitraries.integers().between(1, 3))
+                .as((day, from, hours) -> slot(day, from, from + hours));
+        return one.list().ofMinSize(1).ofMaxSize(2).map(list -> list.stream().distinct().toList());
+    }
+
+    private static Arbitrary<List<Section>> weekSectionsOf(int course) {
+        return Arbitraries.integers().between(2, 6).flatMap(n -> {
+            List<Arbitrary<Section>> sections = new ArrayList<>();
+            for (int g = 0; g < n; g++) {
+                int index = g;
+                sections.add(Combinators.combine(weekSlots(), Arbitraries.integers().between(0, 3), Arbitraries.of("", "N"))
+                        .as((slots, seats, campus) -> new Section(
+                                new SectionId("C" + course + "-G" + String.format("%02d", index)), new CourseId("C" + course),
+                                slots, 10 + seats, "", campus)));
+            }
+            return Combinators.combine(sections).as(l -> l);
+        });
+    }
+
+    @Provide
+    Arbitrary<Case> weekCases() {
+        return Arbitraries.integers().between(3, 6).flatMap(count -> {
+            List<Arbitrary<List<Section>>> perCourse = new ArrayList<>();
+            for (int c = 0; c < count; c++) {
+                perCourse.add(weekSectionsOf(c));
+            }
+            Arbitrary<List<Section>> all = Combinators.combine(perCourse).as(lists -> lists.stream().flatMap(List::stream).toList());
+            return Combinators.combine(
+                            all,
+                            Arbitraries.integers().between(0, 1000),
+                            Arbitraries.integers().between(1, 5),
+                            Arbitraries.of(0, 2, 3, 4, 6),
+                            Arbitraries.of(Criterion.values()).list().uniqueElements().ofMinSize(1).ofMaxSize(4),
+                            Arbitraries.of(true, false, false))
+                    .as((sections, seed, k, hours, order, daysFirst) -> {
+                        List<CourseId> courses = sections.stream().map(Section::course).distinct().toList();
+                        List<Criterion> criteria = new ArrayList<>(order);
+                        if (daysFirst) {
+                            criteria.remove(Criterion.DAYS);
+                            criteria.add(0, Criterion.DAYS);
+                        }
+                        SectionCost avoid = s -> Math.floorMod(s.slots().hashCode() ^ seed, 3);
+                        Ranking ranking = new Ranking(null, criteria, avoid, s -> s.capacity());
+                        return new Case(new Problem(courses, sections, k, SectionCost.ZERO, null, seed % 2 == 0, ranking,
+                                hours * 60));
+                    });
+        });
+    }
+
+    @Property(tries = 3000)
+    void withDaysAndDailyLimitThePrunedSearchEqualsExhaustiveSearch(@ForAll("weekCases") Case c) {
+        Problem p = c.problem();
+        assertEquals(view(new BacktrackingSolver().search(p)), view(run(p, true)));
+    }
+
+    @Property(tries = 3000)
+    void withDaysAndDailyLimitThePrunedSearchEqualsTheUnprunedOne(@ForAll("weekCases") Case c) {
+        Problem p = c.problem();
+        assertEquals(view(run(p, false)), view(run(p, true)));
+    }
+
     @Test
     void equivalentSectionsAreExploredOnceWhenTheFirstOneLeadsNowhere() {
         // Tres grupos idénticos del curso A; B y C nunca caben juntos, pero eso solo se ve al elegir un grupo de B.

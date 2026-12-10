@@ -203,3 +203,7 @@ las activan solo tras 200 nodos seguidos sin guardar ninguna combinación (una b
   se saltan.
 
 Medidas, evidencia byte a byte y lo descartado: [`bench/results/cola-de-busqueda.md`](../../bench/results/cola-de-busqueda.md).
+
+Con criterios de orden y tope diario estrecho quedaba una cola de búsquedas que llegaban al tiempo máximo. La causa no eran los empates por ids sino que la
+comparación lexicográfica se detenía en el primer criterio con cota floja (días); se corrigió con una prueba de "ninguna combinación usa menos días"
+([ADR 0017](0017-probar-que-no-hay-menos-dias-para-podar-los-criterios.md), medidas en [`bench/results/busquedas-completas.md`](../../bench/results/busquedas-completas.md)).
