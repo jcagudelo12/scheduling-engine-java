@@ -8,7 +8,7 @@ import sched.sdk.adaptadores.archivo.EstadoArchivo;
 import sched.sdk.adaptadores.grpc.MotorGrpc;
 import sched.sdk.adaptadores.metricas.MetricasPrometheus;
 import sched.sdk.adaptadores.metricas.ServidorMetricas;
-import sched.sdk.adaptadores.postgres.FuentePostgres;
+import sched.sdk.adaptadores.jdbc.FuenteJdbc;
 import sched.sdk.aplicacion.FuenteAcademica;
 import sched.sdk.aplicacion.LectorIncremental;
 import sched.sdk.aplicacion.Metricas;
@@ -63,13 +63,13 @@ public final class Main {
             }
         }
         RelojReal reloj = new RelojReal(parada);
-        FuentePostgres postgres = new FuentePostgres(config.dbUrl(), config.dbUsuario(), config.dbClave(),
-                config.sqlGrupos(), config.sqlAsignaturas(), config.sqlReglas(), config.sqlCambios(), config.sqlHuellas(),
-                config.tiempoConsultaMs()).conMetricas(metricas);
-        FuenteAcademica fuente = postgres;
+        FuenteJdbc origen = new FuenteJdbc(config.dbUrl(), config.dbUsuario(), config.dbClave(), config.dialecto(),
+                config.zonaDb(), config.sqlGrupos(), config.sqlAsignaturas(), config.sqlReglas(), config.sqlCambios(),
+                config.sqlHuellas(), config.sqlAhora(), config.tiempoConsultaMs()).conMetricas(metricas);
+        FuenteAcademica fuente = origen;
         if (config.deteccion() == Configuracion.Deteccion.INCREMENTAL) {
             if (config.incrementalPosible()) {
-                fuente = new LectorIncremental(postgres, reloj, config.solape(), config.lecturaCompletaCada(),
+                fuente = new LectorIncremental(origen, reloj, config.solape(), config.lecturaCompletaCada(),
                         config.huellaCada()).conMetricas(metricas);
             } else {
                 log.warn("SDK_DETECCION=incremental, pero hay consultas propias (SDK_SQL_GRUPOS, SDK_SQL_ASIGNATURAS o "

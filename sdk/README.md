@@ -8,7 +8,8 @@ y el SDK es quien lo hace por ella ([ADR 0007](../docs/adr/0007-sdk-de-integraci
 
 ```text
   Base de datos académica            SDK (este módulo)                  Motor de horarios
-  (PostgreSQL)                       agente en Java                     (puerto de ingesta :50051)
+  (PostgreSQL, MySQL, MariaDB,       agente en Java                     (puerto de ingesta :50051)
+   SQL Server u Oracle)
  +-----------------------+   SQL    +-----------------------+   gRPC   +-----------------------+
  | vistas sdk_grupos,    | <------- | cada 0,5-2 s lee lo   | -------> | LoadCatalog (carga    |
  | sdk_asignaturas,      |  (solo   | que cambió, compara   |  con     |   completa)           |
@@ -27,8 +28,8 @@ motor (`domain`, `application`, adaptadores, `server`). Una regla de arquitectur
 - **Para ejecutarlo en Docker** (lo recomendado para probar): Docker con Compose v2, y el motor y la universidad simulada
   ya encendidos (ver abajo).
 - **Para ejecutarlo en su máquina:** Java 25 y haber compilado el repositorio.
-- **Una base de datos PostgreSQL** con las vistas de abajo (o consultas propias con esas mismas columnas) y un
-  usuario de **solo lectura**.
+- **Una base de datos SQL** (**PostgreSQL, MySQL/MariaDB, SQL Server u Oracle**: [Usar otra base de datos](#usar-otra-base-de-datos))
+  con las vistas de abajo (o consultas propias con esas mismas columnas) y un usuario de **solo lectura**.
 - **Certificados mTLS** del motor (certificado y llave del cliente, y la CA): `deploy/certs/client/` en desarrollo.
 
 ## Qué lee
@@ -44,13 +45,15 @@ puede hacer `SELECT` sobre ellas. Las lecturas de un ciclo ocurren en **una sola
 | `sdk_asignaturas` | `course_id`, `credits` | asignatura con grupos |
 | `sdk_reglas` | `max_credits` (0 = sin tope) | periodo activo |
 | `sdk_grupos_cambios` | las de `sdk_grupos` más `updated_at` (la última modificación del grupo) | franja horaria de cada grupo (solo para el modo incremental) |
-| `sdk_huellas` | `group_count`, `group_id_hash`, `credits_hash`, `max_credits` | una sola fila (solo para el modo incremental) |
+| `sdk_huellas` | `group_count`, `group_id_hash`, `credits_hash`, `max_credits` | una sola fila (solo para el modo incremental, **solo PostgreSQL**: en las demás bases el SDK calcula la huella él mismo, ver [Usar otra base de datos](#usar-otra-base-de-datos)) |
 
 Una universidad real puede apuntar a **sus propias tablas** sin tocar el código: basta darle al SDK sus tres consultas
 (`SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS`) con **las mismas columnas** (se leen por nombre; `shift` y
 `campus` pueden ser `NULL`). Para el modo incremental, además `SDK_SQL_CAMBIOS` (igual que grupos, más `updated_at`, con
 `WHERE updated_at > ?`; el SDK lee `updated_at` para medir el retraso de publicación y, si una consulta propia no la trae, solo se deja de medir) y `SDK_SQL_HUELLAS` (`group_count, group_id_hash, credits_hash, max_credits` y `db_now`, la hora
-de la base: `now()`). Si cambia las tres primeras y no estas dos, el SDK lee todo cada vez (modo `completa`) y lo avisa.
+de la base: `now()`). Si cambia las tres primeras y no estas dos, el SDK lee todo cada vez (modo `completa`) y lo avisa; **salvo** en
+MySQL/MariaDB, SQL Server y Oracle (y en PostgreSQL con `SDK_HUELLA_MODO=java`), donde la huella la calcula el SDK con tus consultas de grupos,
+asignaturas y reglas y basta con dar `SDK_SQL_CAMBIOS`.
 
 Antes de enviar, el SDK **valida** cada grupo con las mismas reglas del motor (identificadores `[A-Za-z0-9._-]{1,64}`,
 día de 1 a 7, `0 <= inicio < fin <= 1440`, jornada y sede de hasta 64 caracteres sin caracteres de control, cupos no
@@ -63,7 +66,9 @@ Todo por variables de entorno (en Docker, en `sdk/docker-compose.yml`).
 
 | Variable | Obligatoria | Por defecto | Qué es |
 |---|---|---|---|
-| `SDK_DB_URL` | sí | - | URL JDBC, por ejemplo `jdbc:postgresql://db:5432/universidad` |
+| `SDK_DB_URL` | sí | - | URL JDBC, por ejemplo `jdbc:postgresql://db:5432/universidad` (ejemplos de las otras bases en [Usar otra base de datos](#usar-otra-base-de-datos)) |
+| `SDK_DB_DIALECTO` | no | el de la URL | `postgresql`, `mysql`, `mariadb`, `sqlserver` u `oracle`. Normalmente no hace falta: se deduce del prefijo de la URL (`jdbc:postgresql:`, `jdbc:mysql:`, `jdbc:mariadb:`, `jdbc:sqlserver:`, `jdbc:oracle:`) |
+| `SDK_DB_ZONA` | no | `UTC` | Solo MySQL/MariaDB, SQL Server y Oracle: la zona horaria en que la base guarda las fechas "sin zona" (`updated_at`). Lo recomendado es guardarlas en UTC y no tocar esto; si la universidad las guarda en hora local, ponga por ejemplo `America/Bogota` **y** `SDK_SQL_AHORA` con la hora local del servidor |
 | `SDK_DB_USUARIO` | sí | - | Usuario de solo lectura (en la universidad simulada, `sdk_lector`) |
 | `SDK_DB_CLAVE` | una de las dos | - | Contraseña de ese usuario |
 | `SDK_DB_CLAVE_ARCHIVO` | una de las dos | - | Ruta de un archivo con la contraseña (por ejemplo, un secreto de Docker). Se usa si no hay `SDK_DB_CLAVE` |
@@ -88,9 +93,99 @@ Todo por variables de entorno (en Docker, en `sdk/docker-compose.yml`).
 | `SDK_METRICAS_PUERTO` | no | `9464` | Puerto del endpoint `GET /metrics` para Prometheus (ver [Métricas](#métricas-para-prometheus)). `0` lo desactiva |
 | `SDK_METRICAS_DIRECCION` | no | `0.0.0.0` | Interfaz en la que escucha `/metrics` (en Docker no se publica al equipo; fuera de Docker conviene `127.0.0.1`) |
 | `SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS` | no | las tres vistas | Consultas propias (mismas columnas) |
-| `SDK_SQL_CAMBIOS`, `SDK_SQL_HUELLAS` | no | `sdk_grupos_cambios` y `sdk_huellas` | Consultas propias para el modo incremental (ver "Qué lee") |
+| `SDK_SQL_CAMBIOS`, `SDK_SQL_HUELLAS` | no | `sdk_grupos_cambios`; y `sdk_huellas` (solo PostgreSQL) | Consultas propias para el modo incremental (ver "Qué lee"). Sin `SDK_SQL_HUELLAS`, las bases que no son PostgreSQL calculan la huella en Java |
+| `SDK_SQL_AHORA` | no | la hora actual del servidor **en UTC**, según la base (`SELECT now() AS db_now`, `SELECT UTC_TIMESTAMP(6) AS db_now`...) | Consulta de la hora del servidor, con la columna `db_now`. De ahí sale la marca del próximo ciclo: debe estar en la misma hora que `updated_at` |
+| `SDK_HUELLA_MODO` | no | `auto` | `auto`: la vista `sdk_huellas` en PostgreSQL y el cálculo en Java en las demás (o `SDK_SQL_HUELLAS` si se da); `java`: siempre en Java (también en PostgreSQL); `sql`: exige una consulta de huellas |
 
 La contraseña **nunca se imprime** en el registro ni se guarda en la imagen de Docker.
+
+## Usar otra base de datos
+
+El SDK trae los controladores JDBC de **PostgreSQL, MySQL, MariaDB, SQL Server y Oracle** dentro de su jar y elige el dialecto por el prefijo
+de la URL: para cambiar de base solo se cambian `SDK_DB_URL`, el usuario y la clave. Lo único que la universidad debe tener, en cualquiera de las cuatro bases, son
+**las mismas vistas** (`sdk_grupos`, `sdk_asignaturas`, `sdk_reglas` y `sdk_grupos_cambios`) y un usuario que solo pueda hacer `SELECT` sobre ellas. Por cada base
+hay un **esquema de referencia** para que el área de TI se guíe ([`esquemas/`](esquemas/README.md)); el esquema real de la universidad no tiene que parecerse: solo importan las vistas.
+
+| Base | `SDK_DB_URL` de ejemplo | Esquema de referencia |
+|---|---|---|
+| PostgreSQL | `jdbc:postgresql://db:5432/universidad` | [`university/db/`](../university/db) |
+| MySQL | `jdbc:mysql://db:3306/universidad?allowPublicKeyRetrieval=true&useSSL=false` | [`esquemas/mysql/`](esquemas/mysql) |
+| MariaDB | `jdbc:mariadb://db:3306/universidad` | [`esquemas/mysql/`](esquemas/mysql) (el mismo) |
+| SQL Server | `jdbc:sqlserver://db:1433;databaseName=universidad;encrypt=true;trustServerCertificate=true` | [`esquemas/sqlserver/`](esquemas/sqlserver) |
+| Oracle | `jdbc:oracle:thin:@//db:1521/FREEPDB1` (el último es el nombre del servicio) | [`esquemas/oracle/`](esquemas/oracle) |
+
+(`useSSL=false`, `allowPublicKeyRetrieval` y `trustServerCertificate=true` son para pruebas locales; en producción use TLS con certificados de verdad.)
+
+Un ejemplo completo por base (cambia solo la conexión; el resto de la configuración es la de siempre):
+
+```bash
+# PostgreSQL (como siempre)
+SDK_DB_URL=jdbc:postgresql://db:5432/universidad SDK_DB_USUARIO=sdk_lector SDK_DB_CLAVE_ARCHIVO=/run/secrets/clave_db
+
+# MySQL o MariaDB (usuario creado por esquemas/mysql/004_permisos.sql)
+SDK_DB_URL=jdbc:mysql://db:3306/universidad SDK_DB_USUARIO=sdk_lector SDK_DB_CLAVE_ARCHIVO=/run/secrets/clave_db
+
+# SQL Server (usuario creado por esquemas/sqlserver/004_permisos.sql)
+SDK_DB_URL='jdbc:sqlserver://db:1433;databaseName=universidad;encrypt=true' SDK_DB_USUARIO=sdk_lector SDK_DB_CLAVE_ARCHIVO=/run/secrets/clave_db
+
+# Oracle (usuario creado por esquemas/oracle/004_permisos.sql, con sinónimos para no escribir el esquema)
+SDK_DB_URL=jdbc:oracle:thin:@//db:1521/FREEPDB1 SDK_DB_USUARIO=sdk_lector SDK_DB_CLAVE_ARCHIVO=/run/secrets/clave_db
+```
+
+Si la universidad ya tiene sus tablas y no quiere crear vistas, también puede dar sus propias consultas (`SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS`, `SDK_SQL_CAMBIOS`),
+siempre con **los mismos nombres de columna** (en Oracle, el nombre de la columna no distingue mayúsculas: `SECTION_ID` sirve). Una consulta de grupos propia no debe llevar `ORDER BY` ni
+terminar en `;` (la huella la envuelve en un `SELECT DISTINCT`).
+
+### Lo que cambia de una base a otra
+
+| | PostgreSQL | MySQL / MariaDB | SQL Server | Oracle |
+|---|---|---|---|---|
+| Hora del servidor (`SDK_SQL_AHORA`) | `now()` | `UTC_TIMESTAMP(6)` | `SYSUTCDATETIME()` | `SYS_EXTRACT_UTC(SYSTIMESTAMP)` |
+| Tipo de `updated_at` | `timestamptz` (instante exacto) | `TIMESTAMP(6)` o `DATETIME(6)`, en UTC | `DATETIME2(6)`, en UTC | `TIMESTAMP(6)`, en UTC |
+| Huella | vista `sdk_huellas` | la calcula el SDK | la calcula el SDK | la calcula el SDK |
+| Aislamiento de la lectura | `REPEATABLE READ` | `REPEATABLE READ` | `SNAPSHOT` (si la base lo permite; si no, `READ COMMITTED`) | transacción de solo lectura |
+| Tiempo máximo por consulta | lo aplica el servidor (`statement_timeout`) | `setQueryTimeout` (segundos, redondeando hacia arriba) | `setQueryTimeout` y `LOCK_TIMEOUT` | `setQueryTimeout` |
+| Quién actualiza `updated_at` | la API de la universidad | la propia base (`ON UPDATE CURRENT_TIMESTAMP(6)`, ver el esquema) | la API de la universidad (o un disparador propio) | la API de la universidad (o un disparador propio) |
+
+**La huella.** Es el resumen barato que detecta lo que la marca `updated_at` no ve: un grupo **borrado** y un cambio de **créditos** o del tope. En PostgreSQL es la vista `sdk_huellas`. Las otras tres bases no
+tienen la misma función de resumen (y `LISTAGG`, `STRING_AGG` y `GROUP_CONCAT` tienen límites de longitud distintos), así que **la calcula el SDK**: pide los identificadores de los grupos
+(`SELECT DISTINCT section_id`) y los pares asignatura-créditos, y suma un hash de 64 bits de cada fila. La suma no depende del orden, no crea objetos por fila, y agregar o quitar una fila siempre la cambia.
+Con 2 000 grupos baja unos 2 000 identificadores cada `SDK_HUELLA_CADA_MS` (10 s) y cuesta de 7 a 22 ms según la base ([medidas](../bench/results/sdk-multibase.md)). Detecta lo mismo que la vista de PostgreSQL;
+con `SDK_HUELLA_MODO=java` PostgreSQL puede usar el mismo cálculo.
+
+**Zonas horarias.** Lo más simple y seguro es que `updated_at` esté **en UTC**: es lo que hacen los esquemas de referencia y lo que el SDK espera por defecto. En PostgreSQL con
+`timestamptz` no hay nada que hacer. En las otras tres, el SDK interpreta las fechas "sin zona" en la zona de `SDK_DB_ZONA` (UTC por defecto) y fija la zona de la sesión en UTC (MySQL y Oracle). Si la universidad
+guarda **hora local**, hay dos caminos: que la vista convierta a UTC (recomendado), o poner `SDK_DB_ZONA=America/Bogota` y `SDK_SQL_AHORA` con la hora **local** del servidor (por ejemplo `SELECT SYSDATETIME() AS db_now` en SQL Server).
+Si la zona está mal, el SDK ve los cambios con horas de retraso o los relee todo el tiempo: se nota enseguida en `sdk_retraso_publicacion_segundos` y en el tamaño de cada lectura.
+
+**Precisión de `updated_at`.** PostgreSQL, MySQL (`TIMESTAMP(6)`), SQL Server (`DATETIME2(6)`) y Oracle (`TIMESTAMP(6)`) guardan microsegundos. Si la columna de la universidad es menos precisa
+(`DATETIME`/`TIMESTAMP` de MySQL a secas y `DATE` de Oracle: **1 segundo**; `DATETIME` de SQL Server: ~3 ms; `SMALLDATETIME`: 1 minuto) el efecto es que la marca de un cambio puede quedar hasta esa precisión
+**por debajo** de la hora real del cambio (por redondeo hacia abajo), y el SDK podría no verlo si solo leyera "lo posterior a la última marca". Por eso el SDK siempre relee con el **solape**
+(`SDK_SOLAPE_MS`, 10 s): con precisión de segundos sobra de lejos; con `SMALLDATETIME` (1 minuto) **no alcanza** y habría que subir el solape a más de 60 000 ms (o, mejor, usar otra columna). El solape ya cubría que
+la marca de PostgreSQL es la hora de *inicio* de la transacción que cambió el grupo; la precisión menor es otra razón más de lo mismo.
+
+**SQL Server y los bloqueos.** Con aislamiento `SNAPSHOT` el SDK nunca espera a quien escribe. Para que pueda usarlo, la base debe tener `ALTER DATABASE ... SET ALLOW_SNAPSHOT_ISOLATION ON`
+(lo hace [`esquemas/sqlserver/004_permisos.sql`](esquemas/sqlserver/004_permisos.sql)). Si no, el SDK lee con `READ COMMITTED` y una lectura puede quedarse esperando a una escritura en curso hasta
+`SDK_DB_TIMEOUT_CONSULTA_MS`; después falla y reintenta en el siguiente ciclo (no cuelga).
+
+### El jar y los controladores
+
+Los controladores JDBC de las cuatro bases van **todos dentro de `sched-sdk.jar`**: no hay que descargar ni poner nada en el classpath, y `java -jar` sigue igual. Cuesta tamaño: el jar pasó de 22,3 MB (solo PostgreSQL) a
+**35,0 MB** (+12,7 MB: Oracle 7,8 MB comprimido, MySQL 2,6, SQL Server 1,5, MariaDB 0,8). Se eligió así por simpleza para quien instala (cero pasos extra, una sola imagen Docker para todas las
+universidades) y porque 13 MB no importan en un agente que se instala una vez; alternativa descartada y razones en el [ADR 0016](../docs/adr/0016-sdk-para-cualquier-base-sql.md).
+
+### Probar cada base
+
+Las mismas pruebas de contrato (`FuenteJdbcContratoTest`: lectura completa y por cambios, cambio de cupo y de horario, borrado detectado por la huella, créditos y tope, reconexión tras matar la conexión, tiempo máximo por consulta, marcas de tiempo y zona, y que el catálogo leído sea
+**exactamente el mismo** con los mismos datos) corren contra una base real en un contenedor (Testcontainers; se saltan sin Docker):
+
+| Qué correr | Comando | Duración aprox. |
+|---|---|---|
+| Lo de siempre (solo PostgreSQL; es lo que hace `./mvnw verify`) | `./mvnw -B verify` | PostgreSQL ~15 s |
+| Las cinco bases (MySQL 8.4, MariaDB 11.4, SQL Server 2022, Oracle 23ai Free) | `./mvnw -B -pl sdk test -Psdk-multibase` | ~3 min, imágenes de ~7 GB en disco en total (la primera vez, la descarga) |
+| Medir el costo por ciclo de cada base (2 000 grupos; deja `sdk/target/medida-multibase/*.txt`) | `./mvnw -B -pl sdk test -Psdk-medida` | ~3 min |
+
+En CI las cuatro bases extra corren en un job aparte (`SDK en cada base`), ver [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 
 ## Cómo ejecutarlo
 
@@ -255,7 +350,7 @@ Una lectura que falla (la base no responde) cuenta con lo que tardó en fallar y
 ### Retraso de lo que solo ve la huella
 
 La huella es lo más caro de un ciclo incremental (recorre las tablas de grupos, horarios y asignaturas), así que solo se calcula si pasaron
-al menos `SDK_HUELLA_CADA_MS` (10 s por defecto) desde la última vez; los otros ciclos hacen una consulta trivial (`SELECT now()`) para tener la
+al menos `SDK_HUELLA_CADA_MS` (10 s por defecto) desde la última vez; los otros ciclos hacen una consulta trivial (la hora del servidor, p. ej. `SELECT now()`) para tener la
 marca y leen los grupos modificados, igual que siempre. Qué cambia y qué no:
 
 **Por qué por tiempo y no "cada N ciclos".** Con el intervalo adaptable los ciclos duran entre 0,5 y 2 s. Contar ciclos habría hecho que el
@@ -378,7 +473,8 @@ el catálogo por un corte breve, y si el motor no está de acuerdo (hueco), cae 
   cerrar un `SyncChanges` las marca así. Es una propiedad del contrato; por eso el SDK lo cierra solo al apagarse.
 - **Cambios de créditos o del tope de créditos** fuerzan una carga completa (no hay evento para ellos).
 - Un **solo** SDK por motor: dos agentes distintos empujando al mismo motor se pisarían los `seq`.
-- Solo PostgreSQL por ahora (las consultas sí son configurables); otras bases requieren agregar su driver.
+- Bases soportadas: PostgreSQL, MySQL/MariaDB, SQL Server y Oracle ([Usar otra base de datos](#usar-otra-base-de-datos)). No se ha probado contra la base de una universidad real,
+  ni con versiones muy antiguas (probadas: PostgreSQL 17, MySQL 8.4, MariaDB 11.4, SQL Server 2022, Oracle 23ai); otra base con JDBC necesita un dialecto nuevo (una clase corta).
 
 ## Cómo está hecho
 
@@ -391,7 +487,8 @@ sdk/src/main/java/sched/sdk/
                  FuenteAcademica, OrigenIncremental, Motor, CanalDeCambios, EstadoLocal, Reloj, Metricas
   adaptadores/
     metricas/    MetricasPrometheus (los medidores) y ServidorMetricas (GET /metrics con el servidor HTTP del JDK)
-    postgres/    FuentePostgres: JDBC con consultas configurables, una conexión reutilizada, lectura completa e incremental
+    jdbc/        FuenteJdbc: JDBC con consultas configurables, una conexión reutilizada, lectura completa e incremental (igual para todas las bases);
+                 Dialecto: lo que cambia por base (hora del servidor, fechas, aislamiento, errores de conexión); Huella: la huella calculada en Java
     grpc/        MotorGrpc: LoadCatalog en bloques y un SyncChanges persistente (mTLS o sin TLS)
     archivo/     EstadoArchivo: el último seq en un JSON, escrito de forma atómica (archivo temporal + renombrar)
   Configuracion  variables de entorno      Main  composición y apagado ordenado
@@ -401,6 +498,7 @@ Pruebas (`./mvnw -pl sdk test`): las métricas (qué se mide en cada situación 
 asigna por fila), `Diferencias` y la agrupación de filas (puras), el ciclo con puertos falsos
 (arranque, secuencia, resincronización, rechazo, reconexión, ciclo interrumpido), el `LectorIncremental` con una base falsa
 (fundir cambios, solape sin eventos repetidos, huellas, créditos, lectura completa periódica), el adaptador gRPC contra un
-servidor falso en el mismo proceso (bloques, un solo stream) y el adaptador PostgreSQL contra una base real en un
-contenedor (Testcontainers; se salta sin Docker, y crea las vistas con los SQL de `university/db/`): consulta de
-cambios, huellas, permisos del rol de solo lectura, conexión reutilizada y reabierta tras `pg_terminate_backend`.
+servidor falso en el mismo proceso (bloques, un solo stream) y el adaptador JDBC contra una base real en un
+contenedor (Testcontainers; se salta sin Docker): consulta de cambios, huellas, permisos del rol de solo lectura,
+conexión reutilizada y reabierta tras matar la conexión. PostgreSQL corre siempre (crea las vistas con los SQL de `university/db/`); MySQL, MariaDB, SQL Server y
+Oracle con `-Psdk-multibase` (con los SQL de `sdk/esquemas/`; ver [Probar cada base](#probar-cada-base)).
