@@ -1,8 +1,8 @@
 {
   ".github/workflows/ci.yml": {
-    "mtime": 1796819193.9957397,
-    "seen": 1796819212.7731416,
-    "ast_hash": "b0c82d8f310ba0c6edda23be61a4d7d2",
+    "mtime": 1796922406.072797,
+    "seen": 1796922435.1184778,
+    "ast_hash": "fbc4de97ed5c0a4ba03c266d7a10a94a",
     "semantic_hash": ""
   },
   "adapters/gateway-http/pom.xml": {
@@ -1638,9 +1638,9 @@
     "semantic_hash": "ef315ae6edd5a399580bf46ba3bb6b7b"
   },
   "CONTRIBUTING.md": {
-    "mtime": 1796528416.3256757,
-    "seen": 1796779503.4400325,
-    "ast_hash": "cc27ce8ac8eaf6e320dce83394f2b638",
+    "mtime": 1796922406.072797,
+    "seen": 1796922435.1681216,
+    "ast_hash": "5a922da826ae8f33863c247fe82cbcf1",
     "semantic_hash": ""
   },
   "README.md": {
@@ -1806,9 +1806,9 @@
     "semantic_hash": ""
   },
   "docs/adr/README.md": {
-    "mtime": 1796528416.4421458,
-    "seen": 1796779503.4406006,
-    "ast_hash": "0fc9100fc4d0ca16a7a2658ba0642597",
+    "mtime": 1796922406.6815639,
+    "seen": 1796922435.1755466,
+    "ast_hash": "39b4835c27850d996a6427ce495554e4",
     "semantic_hash": ""
   },
   "docs/api-http.md": {
@@ -1854,9 +1854,9 @@
     "semantic_hash": "fdd826db859e19ae652639e654793585"
   },
   "docs/conceptos-base.md": {
-    "mtime": 1796771790.314997,
-    "seen": 1796779503.4406712,
-    "ast_hash": "b07ddb26bd24abd6606ec8e816f86bf8",
+    "mtime": 1796922406.0735655,
+    "seen": 1796922435.1761148,
+    "ast_hash": "a0e0e2fbc7bca47903c92c0d00dbf1d9",
     "semantic_hash": ""
   },
   "docs/contrato-institucion.md": {
@@ -1878,9 +1878,9 @@
     "semantic_hash": ""
   },
   "docs/sdk.md": {
-    "mtime": 1796914707.8675172,
-    "seen": 1796914727.5992274,
-    "ast_hash": "2e3f690264f91b0eb52c558fd2edd367",
+    "mtime": 1796922406.6815639,
+    "seen": 1796922435.1763406,
+    "ast_hash": "57756c6501cc8485d81ef92f1dd6f919",
     "semantic_hash": ""
   },
   "docs/simulador.md": {
@@ -2142,21 +2142,21 @@
     "semantic_hash": ""
   },
   "sdk/pom.xml": {
-    "mtime": 1796819194.000574,
-    "seen": 1796819212.8150022,
-    "ast_hash": "806c31bee5d683c4fd39c7019681b533",
+    "mtime": 1796922406.6843681,
+    "seen": 1796922435.1456358,
+    "ast_hash": "aad61730b705a3ea5633e09b487c7db6",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/Configuracion.java": {
-    "mtime": 1796914707.8741097,
-    "seen": 1796914727.575152,
-    "ast_hash": "6056bc1195c3c3bc171626a70fd5a906",
+    "mtime": 1796922406.6843681,
+    "seen": 1796922435.1456404,
+    "ast_hash": "757e6ec0c64170bcd0e8003490c17074",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/Main.java": {
-    "mtime": 1796907362.8283708,
-    "seen": 1796914727.5751562,
-    "ast_hash": "70825eeceef3fbc45344e22b9d48f689",
+    "mtime": 1796922406.6845639,
+    "seen": 1796922435.145645,
+    "ast_hash": "dcd2082b2b3e2943c4f37d255e404eb8",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/adaptadores/archivo/EstadoArchivo.java": {
@@ -2169,12 +2169,6 @@
     "mtime": 1796520184.4485087,
     "seen": 1796779503.4382951,
     "ast_hash": "64471d0ad2702d65f1745961e9a1489d",
-    "semantic_hash": ""
-  },
-  "sdk/src/main/java/sched/sdk/adaptadores/postgres/FuentePostgres.java": {
-    "mtime": 1796843279.6300304,
-    "seen": 1796843299.2870805,
-    "ast_hash": "3ab3719b63a5f80c4b025952b77a2160",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/CanalDeCambios.java": {
@@ -2280,9 +2274,9 @@
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/ConfiguracionTest.java": {
-    "mtime": 1796914707.8742723,
-    "seen": 1796914727.577566,
-    "ast_hash": "57ff38311c5def75e05e378a8f6ad2b3",
+    "mtime": 1796922406.68558,
+    "seen": 1796922435.1485794,
+    "ast_hash": "c6859a969c6e1773a908701fa6ace1e2",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/adaptadores/archivo/EstadoArchivoTest.java": {
@@ -2295,12 +2289,6 @@
     "mtime": 1796520184.4505012,
     "seen": 1796779503.4385235,
     "ast_hash": "3f2c7c9b8e3a5041cfd937b3b67b282a",
-    "semantic_hash": ""
-  },
-  "sdk/src/test/java/sched/sdk/adaptadores/postgres/FuentePostgresTest.java": {
-    "mtime": 1796914707.8752725,
-    "seen": 1796914727.5778131,
-    "ast_hash": "ff2fc72e90ccedbbd5ea84a64e79a348",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/aplicacion/SincronizadorTest.java": {
@@ -2418,9 +2406,9 @@
     "semantic_hash": ""
   },
   "sdk/README.md": {
-    "mtime": 1796914707.8678195,
-    "seen": 1796914727.5997515,
-    "ast_hash": "8b061a4bb622046573e82f1245230cbe",
+    "mtime": 1796922406.682845,
+    "seen": 1796922435.1768954,
+    "ast_hash": "99a65bbc5eba1334b4ace005fbed8af2",
     "semantic_hash": ""
   },
   "university/README.md": {
@@ -3525,6 +3513,96 @@
     "mtime": 1796914707.8741097,
     "seen": 1796914727.603184,
     "ast_hash": "00d8355288ba25bdb6d8140e2d8d1bad",
+    "semantic_hash": ""
+  },
+  ".github/workflows/sdk-multibase.yml": {
+    "mtime": 1796922406.680564,
+    "seen": 1796922435.118489,
+    "ast_hash": "fb48c1e055cd927b4b4e9ab4815192d2",
+    "semantic_hash": ""
+  },
+  "sdk/src/main/java/sched/sdk/adaptadores/jdbc/Dialecto.java": {
+    "mtime": 1796922406.6845639,
+    "seen": 1796922435.1459038,
+    "ast_hash": "bfa04c3d7987a2e303e15f44c0ce1ae6",
+    "semantic_hash": ""
+  },
+  "sdk/src/main/java/sched/sdk/adaptadores/jdbc/FuenteJdbc.java": {
+    "mtime": 1796922406.6853395,
+    "seen": 1796922435.145908,
+    "ast_hash": "2d2d76ec86ea6c98e4a25aa7ed9b01db",
+    "semantic_hash": ""
+  },
+  "sdk/src/main/java/sched/sdk/adaptadores/jdbc/Huella.java": {
+    "mtime": 1796922406.68558,
+    "seen": 1796922435.1459122,
+    "ast_hash": "b2c499e61aef9cfd1a24f89d8296f020",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/adaptadores/jdbc/DialectoTest.java": {
+    "mtime": 1796922406.68558,
+    "seen": 1796922435.1488252,
+    "ast_hash": "f9e0eee5dbfa0e713f2a231c1cb39f3e",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/adaptadores/jdbc/FuenteJdbcContratoTest.java": {
+    "mtime": 1796922406.686101,
+    "seen": 1796922435.1488297,
+    "ast_hash": "c6ff58cb846f224d6d3b92824beafda2",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/adaptadores/jdbc/FuenteJdbcMariadbTest.java": {
+    "mtime": 1796922406.686388,
+    "seen": 1796922435.1488338,
+    "ast_hash": "8abe7bc0c2f93aa0ed04322db9085d56",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/adaptadores/jdbc/FuenteJdbcMysqlFamiliaTest.java": {
+    "mtime": 1796922406.686388,
+    "seen": 1796922435.1488376,
+    "ast_hash": "43f8a15cfd9a2aea0476103d215925c6",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/adaptadores/jdbc/FuenteJdbcMysqlTest.java": {
+    "mtime": 1796922406.686388,
+    "seen": 1796922435.1488414,
+    "ast_hash": "54a41868785ebbfc72ee9d23623c9e99",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/adaptadores/jdbc/FuenteJdbcOracleTest.java": {
+    "mtime": 1796922406.686388,
+    "seen": 1796922435.148845,
+    "ast_hash": "ae8fdf260004155175d8a9b5826db9d1",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/adaptadores/jdbc/FuenteJdbcPostgresTest.java": {
+    "mtime": 1796922406.686388,
+    "seen": 1796922435.1488485,
+    "ast_hash": "ab6c32dd8a389a491044c10fe86dcac4",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/adaptadores/jdbc/FuenteJdbcSqlServerTest.java": {
+    "mtime": 1796922406.686564,
+    "seen": 1796922435.148852,
+    "ast_hash": "a4a8f8fcb8c20906ef65000f373015c4",
+    "semantic_hash": ""
+  },
+  "bench/results/sdk-multibase.md": {
+    "mtime": 1796922406.680564,
+    "seen": 1796922435.173763,
+    "ast_hash": "4f04c2aaf755dffea36f5879d8c531c9",
+    "semantic_hash": ""
+  },
+  "docs/adr/0016-sdk-para-cualquier-base-sql.md": {
+    "mtime": 1796922406.6815639,
+    "seen": 1796922435.1755419,
+    "ast_hash": "f7df2550a7815937f8eb6f7c95c1c4ed",
+    "semantic_hash": ""
+  },
+  "sdk/esquemas/README.md": {
+    "mtime": 1796922406.682845,
+    "seen": 1796922435.1768997,
+    "ast_hash": "6ba5814886e3d7c6b1135e5c30757b8a",
     "semantic_hash": ""
   }
 }
