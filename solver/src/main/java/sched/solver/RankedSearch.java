@@ -56,6 +56,14 @@ import sched.domain.WeekSpans;
  * sin guardar ninguna combinación se activan los grupos equivalentes ({@link Equivalence}: mismas franjas, sede, cupo y costos) y la poda por soporte de
  * los grupos viables para el primer criterio ({@code improvable}); ninguna cambia el resultado, que es único.
  *
+ * <p><b>El criterio de días en la cola.</b> Si la cota de días de un nodo queda por debajo de la de la peor (casi
+ * siempre: la cota barata ignora los cruces y el tope diario), la comparación lexicográfica se detiene ahí y las
+ * cotas de los criterios siguientes (huecos, costo, ids) nunca cortan nada, aunque ninguna combinación del nodo pueda
+ * mejorar los días de la peor. Con la cola activa, el nodo (y cada hijo, antes de crearlo) se corta si dos cosas se
+ * cumplen: (1) no hay forma de empatar los días y mejorar el resto, mirando las cotas de lo que sigue; (2) se prueba
+ * que ninguna combinación usa menos días ({@link #noDaysBelow}). Es exacto: solo descarta nodos donde ninguna combinación
+ * puede ser mejor que la peor, o igual a ella con ids menores.
+ *
  * <p>Estado incremental por nivel (sin asignar memoria en el bucle): valores parciales, máscara de días y
  * cupo mínimo por nivel; y, si hay huecos o cambios de sede, las clases elegidas de cada día en arreglos
  * ordenados que se actualizan al probar un grupo y se deshacen al volver.
@@ -103,6 +111,8 @@ final class RankedSearch {
     private final int[] campus;
     /** Minutos de clase por día que más dicta cualquier grupo del curso. */
     private final long[][] maxDayMinutes;
+    /** Tope de minutos de clase por día; 0 si no hay. */
+    private final int dailyCap;
     private final int[] additive;
     private final int daysAt;
     private final int gapsAt;
@@ -156,6 +166,13 @@ final class RankedSearch {
     private int checks;
     private int cuts;
     private long[][] viable;
+    /** Por nivel, los grupos de cada curso que caben en menos días que la peor (ver {@link #noDaysBelow}). */
+    private long[][][] daysSets;
+    /** Por nivel, si {@code daysSets} quedó calculado y con qué {@code w}. */
+    private boolean[] daysStored;
+    /** Por nivel, {@code W} tal que se probó que ninguna combinación del nodo usa menos de {@code W} días (0 si no se sabe). */
+    private long[] daysProven;
+    private int[] daysW;
 
     RankedSearch(
             Problem problem,
@@ -171,6 +188,7 @@ final class RankedSearch {
         this.stats = stats;
         this.budget = budget;
         this.enableAt = stats.equivalenceAfter;
+        this.dailyCap = problem.maxDayMinutes();
         this.daily = problem.maxDayMinutes() > 0 ? new DailyLimit(problem.maxDayMinutes(), sections, n) : null;
         int m = sections.length;
         this.words = Math.max((m + 63) >>> 6, 1);
@@ -450,6 +468,10 @@ final class RankedSearch {
             return;
         }
         stats.nodes++;
+        if (daysStored != null) {
+            daysStored[level] = false;
+            daysProven[level] = 0;
+        }
         long nodeId = stats.nodes;
         if (nodeId > enableAt) {
             enableAt = Long.MAX_VALUE;
@@ -487,6 +509,9 @@ final class RankedSearch {
             // Si ya ni el mejor caso de este nodo mejora a la peor, solo queda decidir por ids: se asignan los
             // cursos en el orden de la solicitud, así la cota por ids es exacta y la poda es mucho más fuerte.
             aggregate(level, -1);
+            if (nodePrunable(level)) {
+                return;
+            }
             if (nodeTied(level)) {
                 v = first;
             }
@@ -560,6 +585,10 @@ final class RankedSearch {
             failedAt = new long[m];
         }
         viable = new long[n][words];
+        daysSets = new long[n + 1][n][words];
+        daysStored = new boolean[n + 1];
+        daysProven = new long[n + 1];
+        daysW = new int[n + 1];
         strong = true;
     }
 
@@ -661,7 +690,7 @@ final class RankedSearch {
                     if (conf == null) {
                         conf = conflicts[g] = conflictsOf(g);
                     }
-                    if (!hasViableSupport(c, conf)) {
+                    if (!hasViableSupport(c, conf, viable)) {
                         bits[w] &= ~(1L << g);
                     } else if (additiveFirst && cost[0][g] < min) {
                         min = cost[0][g];
@@ -678,12 +707,12 @@ final class RankedSearch {
         return !additiveFirst || value[level][0] + total <= worst;
     }
 
-    private boolean hasViableSupport(int c, long[] conf) {
+    private boolean hasViableSupport(int c, long[] conf, long[][] sets) {
         for (int o = 0; o < n; o++) {
             if (assigned[o] || o == c) {
                 continue;
             }
-            long[] other = viable[o];
+            long[] other = sets[o];
             long any = 0;
             for (int w = 0; w < words; w++) {
                 any |= other[w] & ~conf[w];
@@ -770,29 +799,185 @@ final class RankedSearch {
         }
     }
 
+    /** La cota de días {@code b} subida a lo que se probó para el nodo ({@link #daysProven}), sin pasar de la peor. */
+    private long provenDays(int level, int i, long b) {
+        return daysProven == null ? b : Math.max(b, Math.min(daysProven[level], top.peek().vector[i]));
+    }
+
+    /**
+     * Como {@link #nodeBound} pero con la cota de días subida a lo que se probó para el nodo. Solo sirve para podar: la
+     * decisión de ramificar por ids ({@link #nodeTied}) sigue usando la cota sin subir, para no cambiar el orden de búsqueda.
+     */
+    private long provenBound(int level, int i) {
+        long b = nodeBound(level, i);
+        return kind[i] == DAYS_KIND ? provenDays(level, i, b) : b;
+    }
+
+    /** Cota inferior del componente {@code i} del nodo (sin elegir aún el siguiente grupo), a partir de {@link #aggregate}. */
+    private long nodeBound(int level, int i) {
+        return switch (kind[i]) {
+            case LEAD, AVOID -> value[level][i] + remaining[level][i];
+            case DAYS_KIND -> Math.max(value[level][i], remaining[level][i]);
+            case SEATS -> -Math.min(minSeats[level], remaining[level][i]);
+            case GAPS -> {
+                long sum = 0;
+                for (int d = 0; d < DAYS; d++) {
+                    sum += Math.max(0, gapOf(d) - fillAt(level, d));
+                }
+                yield sum;
+            }
+            default -> value[level][i];
+        };
+    }
+
+    /**
+     * {@code true} si se prueba que ninguna combinación del nodo usa menos de {@code w} días con clase (la {@code w} es
+     * la de la peor de las {@code k}). La cota barata de días ({@link #aggregate}) casi nunca llega a eso: un grupo
+     * cualquiera siempre cabe "en menos días" si se ignoran los cruces y el tope diario. Aquí se arma, por curso sin
+     * asignar, el conjunto de grupos que caben en {@code w - 1} días con los ya elegidos y en el tope diario (con lo
+     * menos que aportan los demás cursos, como {@link DailyLimit}), y se descartan los que no tienen un grupo así
+     * compatible en cada otro curso (una pasada, como {@link #improvable}). Si algún curso se queda sin ninguno, no hay
+     * combinación con menos de {@code w} días. Los conjuntos que quedan ({@code daysSets}) contienen a los de cualquier
+     * hijo del nodo, y {@link #childNoDaysBelow} parte de ellos. Solo con la poda de la cola activa (usa sus arreglos).
+     */
+    private boolean noDaysBelow(int level, int w) {
+        int limit = w - 1;
+        long[][] sets = daysSets[level];
+        daysStored[level] = false;
+        for (int c = 0; c < n; c++) {
+            if (assigned[c]) {
+                continue;
+            }
+            long[] bits = sets[c];
+            long[] d = domains[level][c];
+            long any = 0;
+            for (int word = 0; word < words; word++) {
+                long x = d[word];
+                long keep = x;
+                while (x != 0) {
+                    int g = (word << 6) + Long.numberOfTrailingZeros(x);
+                    x &= x - 1;
+                    if (Integer.bitCount(mask[level] | dayMask[g]) > limit) {
+                        keep &= ~(1L << g);
+                    }
+                }
+                bits[word] = keep;
+                any |= keep;
+            }
+            if (any == 0) {
+                return true;
+            }
+        }
+        if (daily != null) {
+            daily.begin();
+            for (int c = 0; c < n; c++) {
+                if (!assigned[c] && !daily.restrictAt(level, sets[c])) {
+                    return true;
+                }
+            }
+            if (!daily.feasibleAt(level)) {
+                return true;
+            }
+        }
+        for (int c = 0; c < n; c++) {
+            if (assigned[c]) {
+                continue;
+            }
+            long[] bits = sets[c];
+            long any = 0;
+            for (int word = 0; word < words; word++) {
+                long x = bits[word];
+                while (x != 0) {
+                    int g = (word << 6) + Long.numberOfTrailingZeros(x);
+                    x &= x - 1;
+                    long[] conf = conflicts[g];
+                    if (conf == null) {
+                        conf = conflicts[g] = conflictsOf(g);
+                    }
+                    if (!hasViableSupport(c, conf, sets)) {
+                        bits[word] &= ~(1L << g);
+                    }
+                }
+                any |= bits[word];
+            }
+            if (any == 0) {
+                return true;
+            }
+        }
+        daysStored[level] = true;
+        daysW[level] = w;
+        return false;
+    }
+
     /** {@code true} si la cota de cada componente del nodo (sin elegir aún el siguiente grupo) es igual a la de la peor. */
     private boolean nodeTied(int level) {
         Entry worst = top.peek();
         for (int i = 0; i < nv; i++) {
-            long b;
-            switch (kind[i]) {
-                case LEAD, AVOID -> b = value[level][i] + remaining[level][i];
-                case DAYS_KIND -> b = Math.max(value[level][i], remaining[level][i]);
-                case SEATS -> b = -Math.min(minSeats[level], remaining[level][i]);
-                case GAPS -> {
-                    long sum = 0;
-                    for (int d = 0; d < DAYS; d++) {
-                        sum += Math.max(0, gapOf(d) - fill[level][d]);
-                    }
-                    b = sum;
-                }
-                default -> b = value[level][i];
-            }
-            if (b != worst.vector[i]) {
+            if (nodeBound(level, i) != worst.vector[i]) {
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * {@code true} si ninguna combinación de este nodo puede ser mejor que la peor de las {@code k}: la cota de su
+     * vector (con los dominios ya filtrados, así que es más justa que la del padre) es mayor, o igual y con ids no menores.
+     * Requiere {@code aggregate(level, -1)}.
+     *
+     * <p>Si en el criterio de días la cota queda por debajo de la peor, el nodo solo se corta si no hay forma de
+     * empatar en días y mejorar en el resto (lo barato se mira primero) y además se prueba que ninguna combinación
+     * del nodo usa menos días ({@link #noDaysBelow}).
+     */
+    private boolean nodePrunable(int level) {
+        Entry worst = top.peek();
+        for (int i = 0; i < nv; i++) {
+            long b = provenBound(level, i);
+            long w = worst.vector[i];
+            if (b == w) {
+                continue;
+            }
+            if (b > w) {
+                return true;
+            }
+            if (kind[i] == DAYS_KIND && viable != null) {
+                // Se intenta siempre: aunque el nodo se salve, lo que queda de la prueba acota a sus hijos.
+                boolean cannotTie = !canTie(level, i + 1);
+                if (noDaysBelow(level, (int) w)) {
+                    daysProven[level] = w;
+                    return cannotTie;
+                }
+                return false;
+            }
+            return false;
+        }
+        return !canBeatByIds(level);
+    }
+
+    /** {@code true} si, con todos los criterios hasta {@code from} empatados con la peor, aún se puede igualarla o mejorarla. */
+    private boolean canTie(int level, int from) {
+        Entry worst = top.peek();
+        for (int i = from; i < nv; i++) {
+            long b = provenBound(level, i);
+            long w = worst.vector[i];
+            if (b != w) {
+                return b < w;
+            }
+        }
+        return canBeatByIds(level);
+    }
+
+    /** Con todos los criterios empatados, {@code true} si los ids no descartan el nodo (cota con el menor id posible de cada curso). */
+    private boolean canBeatByIds(int level) {
+        Entry worst = top.peek();
+        for (int c = 0; c < n; c++) {
+            int lower = assigned[c] ? rank[chosen[c]] : minRank(domains[level][c], byRank[c]);
+            int w = rank[worst.chosen[c]];
+            if (lower != w) {
+                return lower < w;
+            }
+        }
+        return false;
     }
 
     /** {@code true} si la cota del primer componente con {@code g} ya es mayor que la de la peor. */
@@ -859,6 +1044,15 @@ final class RankedSearch {
         }
     }
 
+    /**
+     * Minutos que aún pueden agregar los cursos restantes al día {@code d}: los que dictan sus grupos, sin pasar de lo
+     * que queda del tope diario (la clase que se agrega no puede hacer pasar el día del tope).
+     */
+    private long fillAt(int level, int d) {
+        long f = fill[level][d];
+        return dailyCap > 0 ? Math.min(f, Math.max(0, dailyCap - busy[d])) : f;
+    }
+
     /** Hueco del día: rango de las clases menos los minutos de clase. */
     private long gapOf(int d) {
         int c = count[d];
@@ -912,12 +1106,12 @@ final class RankedSearch {
     private long bound(int level, int i) {
         return switch (kind[i]) {
             case LEAD, AVOID -> value[level + 1][i] + remaining[level][i];
-            case DAYS_KIND -> Math.max(value[level + 1][i], remaining[level][i]);
+            case DAYS_KIND -> provenDays(level, i, Math.max(value[level + 1][i], remaining[level][i]));
             case SEATS -> -Math.min(minSeats[level + 1], remaining[level][i]);
             case GAPS -> {
                 long sum = 0;
                 for (int d = 0; d < DAYS; d++) {
-                    sum += Math.max(0, gapOf(d) - fill[level][d]);
+                    sum += Math.max(0, gapOf(d) - fillAt(level, d));
                 }
                 yield sum;
             }
@@ -935,10 +1129,33 @@ final class RankedSearch {
             long b = bound(level, i);
             long w = worst.vector[i];
             if (b != w) {
-                return b > w;
+                if (b > w) {
+                    return true;
+                }
+                // Días por debajo de la peor: el hijo solo sirve si puede mejorar en días o empatar y mejorar el resto.
+                return kind[i] == DAYS_KIND && daysStored != null && daysStored[level] && w <= daysW[level]
+                        && !childCanTie(level, v, g, i + 1) && childNoDaysBelow(level, v, g, (int) w);
             }
         }
-        // Empate en todos los criterios: decide el orden por ids; cota con el menor id posible de cada curso.
+        return !childCanBeatByIds(level, v, g);
+    }
+
+    /** Con los criterios hasta {@code from} empatados con la peor, {@code true} si el hijo aún puede igualarla o mejorarla. */
+    private boolean childCanTie(int level, int v, int g, int from) {
+        Entry worst = top.peek();
+        for (int i = from; i < nv; i++) {
+            long b = bound(level, i);
+            long w = worst.vector[i];
+            if (b != w) {
+                return b < w;
+            }
+        }
+        return childCanBeatByIds(level, v, g);
+    }
+
+    /** Con todos los criterios empatados, {@code true} si los ids no descartan el hijo (cota con el menor id posible de cada curso). */
+    private boolean childCanBeatByIds(int level, int v, int g) {
+        Entry worst = top.peek();
         for (int c = 0; c < n; c++) {
             int lower;
             if (c == v) {
@@ -950,10 +1167,96 @@ final class RankedSearch {
             }
             int w = rank[worst.chosen[c]];
             if (lower != w) {
-                return lower > w;
+                return lower < w;
             }
         }
-        return true;
+        return false;
+    }
+
+    /**
+     * Como {@link #noDaysBelow} pero para el hijo que elige {@code g} para {@code v}, antes de crearlo: parte de los grupos
+     * que el padre ya dejó como viables (que caben en menos de {@code w} días y tienen soporte), les quita los que chocan con
+     * {@code g} y vuelve a exigir los días con los de {@code g}. Como esos conjuntos contienen a los del hijo, si algún
+     * curso se queda sin grupos tampoco hay combinación del hijo con menos de {@code w} días. Requiere que
+     * {@code apply(level, g)} ya se haya hecho (días y carga del tope) y que el padre tenga sus conjuntos
+     * ({@code daysStored[level]} con una {@code w} no menor).
+     */
+    private boolean childNoDaysBelow(int level, int v, int g, int w) {
+        int limit = w - 1;
+        int next = level + 1;
+        long[][] sets = daysSets[next];
+        long[][] parent = daysSets[level];
+        long[] conf = conflicts[g];
+        if (conf == null) {
+            conf = conflicts[g] = conflictsOf(g);
+        }
+        int maskNow = mask[next];
+        assigned[v] = true;
+        try {
+            for (int c = 0; c < n; c++) {
+                if (assigned[c]) {
+                    continue;
+                }
+                long[] bits = sets[c];
+                long[] up = parent[c];
+                long any = 0;
+                for (int word = 0; word < words; word++) {
+                    long x = up[word] & ~conf[word];
+                    long keep = x;
+                    while (x != 0) {
+                        int h = (word << 6) + Long.numberOfTrailingZeros(x);
+                        x &= x - 1;
+                        if (Integer.bitCount(maskNow | dayMask[h]) > limit) {
+                            keep &= ~(1L << h);
+                        }
+                    }
+                    bits[word] = keep;
+                    any |= keep;
+                }
+                if (any == 0) {
+                    return true;
+                }
+            }
+            if (daily != null) {
+                daily.begin();
+                for (int c = 0; c < n; c++) {
+                    if (!assigned[c] && !daily.restrictAt(next, sets[c])) {
+                        return true;
+                    }
+                }
+                if (!daily.feasibleAt(next)) {
+                    return true;
+                }
+            }
+            for (int c = 0; c < n; c++) {
+                if (assigned[c]) {
+                    continue;
+                }
+                long[] bits = sets[c];
+                long any = 0;
+                for (int word = 0; word < words; word++) {
+                    long x = bits[word];
+                    while (x != 0) {
+                        int h = (word << 6) + Long.numberOfTrailingZeros(x);
+                        x &= x - 1;
+                        long[] row = conflicts[h];
+                        if (row == null) {
+                            row = conflicts[h] = conflictsOf(h);
+                        }
+                        if (!hasViableSupport(c, row, sets)) {
+                            bits[word] &= ~(1L << h);
+                        }
+                    }
+                    any |= bits[word];
+                }
+                if (any == 0) {
+                    return true;
+                }
+            }
+            return false;
+        } finally {
+            assigned[v] = false;
+        }
     }
 
     private int minRank(long[] domain, int[] byRank) {
