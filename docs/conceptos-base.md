@@ -1015,7 +1015,7 @@ ocurre algo en el repositorio (un `push`, un *pull request*). Eso es la **integr
 cada cambio se compila y se prueba en un equipo limpio, sin depender de "en mi máquina funciona".
 
 **Para qué la usamos.** El flujo `CI` corre `./mvnw -B verify` (compila, todas las pruebas, reglas de
-arquitectura y umbrales de cobertura) con Java 25 en cada pull request y en cada `push` a `master`, y sube
+arquitectura y umbrales de cobertura) con Java 25 en cada pull request y en cada `push` a `main`, y sube
 el reporte de cobertura como artefacto. Un pull request no se integra mientras la CI no pase.
 
 **Dónde aparece.** `.github/workflows/ci.yml`.

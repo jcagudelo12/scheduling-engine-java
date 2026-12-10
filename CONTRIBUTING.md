@@ -8,14 +8,14 @@ Convenciones para trabajar en el motor. Para correrlo, empieza por
 
 ## Flujo de trabajo
 
-1. Crea una rama desde `master`: `git switch -c feat/filtro-jornada`.
+1. Crea una rama desde `main`: `git switch -c feat/filtro-jornada`.
 2. Haz commits pequeños, cada uno con un solo propósito (ver [Commits](#commits)).
 3. Antes de subir, corre `./mvnw verify` (y las pruebas de Python si tocaste `bench/`, `lab/` o
    `university/`, ver [Pruebas de Python](#pruebas-de-python)). Es lo mismo que corre la CI.
-4. Abre un pull request hacia `master`. La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
+4. Abre un pull request hacia `main`. La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
    tiene que pasar antes de integrarlo.
 
-Qué revisa la CI en cada pull request y en `master`, en trabajos paralelos: `./mvnw verify` (Java 25),
+Qué revisa la CI en cada pull request y en `main`, en trabajos paralelos: `./mvnw verify` (Java 25),
 las tres suites de Python (`bench`, `lab`, `university`, Python 3.12) y la construcción, sin publicar,
 de las imágenes Docker del motor, del simulador (`--target simulator`) y del SDK (`--target sdk`). Una
 ejecución nueva en la misma rama cancela la anterior. También puede lanzarse a mano desde la pestaña
