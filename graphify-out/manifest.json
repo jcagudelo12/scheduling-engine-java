@@ -1674,9 +1674,9 @@
     "semantic_hash": ""
   },
   "bench/README.md": {
-    "mtime": 1796830702.741599,
-    "seen": 1796830721.9121687,
-    "ast_hash": "7b273811b47f0f93f0914590da42eed5",
+    "mtime": 1796914707.8655598,
+    "seen": 1796914727.593596,
+    "ast_hash": "0bd29fef80ddff4f59a8c2d8805d34d5",
     "semantic_hash": ""
   },
   "bench/requirements.txt": {
@@ -1878,9 +1878,9 @@
     "semantic_hash": ""
   },
   "docs/sdk.md": {
-    "mtime": 1796843279.6243668,
-    "seen": 1796843299.3143203,
-    "ast_hash": "4d5ced30ef78a3e3a9e8e2979f967494",
+    "mtime": 1796914707.8675172,
+    "seen": 1796914727.5992274,
+    "ast_hash": "2e3f690264f91b0eb52c558fd2edd367",
     "semantic_hash": ""
   },
   "docs/simulador.md": {
@@ -2136,9 +2136,9 @@
     "semantic_hash": ""
   },
   "sdk/docker-compose.yml": {
-    "mtime": 1796843279.6255713,
-    "seen": 1796843299.286423,
-    "ast_hash": "839a771b714326b5f57fa7c1adcd9703",
+    "mtime": 1796914707.8678195,
+    "seen": 1796914727.5750637,
+    "ast_hash": "0899128af02871adf0df0985218cbd75",
     "semantic_hash": ""
   },
   "sdk/pom.xml": {
@@ -2148,14 +2148,14 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/Configuracion.java": {
-    "mtime": 1796843279.6300304,
-    "seen": 1796843299.2866237,
-    "ast_hash": "d05583227c4a95f682f1061dcfa753fe",
+    "mtime": 1796914707.8741097,
+    "seen": 1796914727.575152,
+    "ast_hash": "6056bc1195c3c3bc171626a70fd5a906",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/Main.java": {
-    "mtime": 1796843279.6300304,
-    "seen": 1796843299.2866287,
+    "mtime": 1796907362.8283708,
+    "seen": 1796914727.5751562,
     "ast_hash": "70825eeceef3fbc45344e22b9d48f689",
     "semantic_hash": ""
   },
@@ -2232,9 +2232,9 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/Sincronizador.java": {
-    "mtime": 1796819194.0017397,
-    "seen": 1796819212.8162055,
-    "ast_hash": "fe5bc00103c989b63b945e59c3b7c30e",
+    "mtime": 1796914707.8742723,
+    "seen": 1796914727.5767787,
+    "ast_hash": "a98d3a6e0f7db6d3931b446d4638deaf",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/dominio/Cambio.java": {
@@ -2280,9 +2280,9 @@
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/ConfiguracionTest.java": {
-    "mtime": 1796843279.6305108,
-    "seen": 1796843299.2894802,
-    "ast_hash": "2fb76cf9831602bf98d764f6f7cccf0b",
+    "mtime": 1796914707.8742723,
+    "seen": 1796914727.577566,
+    "ast_hash": "57ff38311c5def75e05e378a8f6ad2b3",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/adaptadores/archivo/EstadoArchivoTest.java": {
@@ -2298,9 +2298,9 @@
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/adaptadores/postgres/FuentePostgresTest.java": {
-    "mtime": 1796843279.6305108,
-    "seen": 1796843299.289784,
-    "ast_hash": "044dcb5c07d81ac07ca1c392f3c1b1c8",
+    "mtime": 1796914707.8752725,
+    "seen": 1796914727.5778131,
+    "ast_hash": "ff2fc72e90ccedbbd5ea84a64e79a348",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/aplicacion/SincronizadorTest.java": {
@@ -2412,15 +2412,15 @@
     "semantic_hash": ""
   },
   "docs/adr/0014-universidad-simulada-y-sdk.md": {
-    "mtime": 1796843279.6238234,
-    "seen": 1796843299.3134646,
-    "ast_hash": "9f431941161bdd70432b81985f118252",
+    "mtime": 1796914707.867339,
+    "seen": 1796914727.5981884,
+    "ast_hash": "ccddc3d42afb6aa88bb4006f5445c417",
     "semantic_hash": ""
   },
   "sdk/README.md": {
-    "mtime": 1796843279.6253898,
-    "seen": 1796843299.3146825,
-    "ast_hash": "a64146ab14bdea60092cd3102d538b0d",
+    "mtime": 1796914707.8678195,
+    "seen": 1796914727.5997515,
+    "ast_hash": "8b061a4bb622046573e82f1245230cbe",
     "semantic_hash": ""
   },
   "university/README.md": {
@@ -2448,21 +2448,21 @@
     "semantic_hash": ""
   },
   "sdk/medidas/medir.py": {
-    "mtime": 1796843279.6300304,
-    "seen": 1796843299.2864282,
-    "ast_hash": "ad63e508f65fd3a721ca41859f94cdb5",
+    "mtime": 1796914707.8741097,
+    "seen": 1796914727.575068,
+    "ast_hash": "bead768933cbc98e613cc966138e8412",
     "semantic_hash": ""
   },
   "sdk/medidas/resumir.py": {
-    "mtime": 1796520184.8653157,
-    "seen": 1796779503.438249,
-    "ast_hash": "b89292f6dc4c7fca3cf314e4f2fd4a6a",
+    "mtime": 1796914707.8741097,
+    "seen": 1796914727.5750718,
+    "ast_hash": "8f428e7b0b86f541973c9fc64ecebb37",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/LectorIncremental.java": {
-    "mtime": 1796843279.6300304,
-    "seen": 1796843299.2875144,
-    "ast_hash": "3230f969abe388e76335764c22e2a839",
+    "mtime": 1796914707.8742723,
+    "seen": 1796914727.5759926,
+    "ast_hash": "d604582ab615cdc020f0a20d3309d61e",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/OrigenIncremental.java": {
@@ -2472,9 +2472,9 @@
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/aplicacion/LectorIncrementalTest.java": {
-    "mtime": 1796843279.6305108,
-    "seen": 1796843299.289789,
-    "ast_hash": "62621a414190c0c0beca88e0da37718b",
+    "mtime": 1796914707.8752725,
+    "seen": 1796914727.5778213,
+    "ast_hash": "23abe36cb54d086c0fdaf53ead0d1c70",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/aplicacion/SincronizadorIncrementalTest.java": {
@@ -2742,9 +2742,9 @@
     "semantic_hash": ""
   },
   "sdk/medidas/README.md": {
-    "mtime": 1796843279.6300304,
-    "seen": 1796843299.31662,
-    "ast_hash": "adc97d43f4cc1404e4ef83d3f4c25df5",
+    "mtime": 1796914707.8741097,
+    "seen": 1796914727.603187,
+    "ast_hash": "880908b058a130ddaca7759c634cb81b",
     "semantic_hash": ""
   },
   "domain/src/main/java/sched/domain/WeekSpans.java": {
@@ -2982,9 +2982,9 @@
     "semantic_hash": ""
   },
   "deploy/grafana/dashboards/sdk-de-integracion.json": {
-    "mtime": 1796819193.9990814,
-    "seen": 1796819212.802916,
-    "ast_hash": "6e6943c377d6af20f66221e166fc2a89",
+    "mtime": 1796914707.8671153,
+    "seen": 1796914727.5687056,
+    "ast_hash": "94d4c3038b2039f7ec136ae16b65c966",
     "semantic_hash": ""
   },
   "scripts/e2e-universidad.sh": {
@@ -3000,9 +3000,9 @@
     "semantic_hash": ""
   },
   "scripts/e2e/sdk.yml": {
-    "mtime": 1796819194.000574,
-    "seen": 1796819212.8148065,
-    "ast_hash": "a687ff4bb0f2103d50c2d5b28754180e",
+    "mtime": 1796914707.8676445,
+    "seen": 1796914727.5748963,
+    "ast_hash": "8f7cab5dd6663e5d231c95af4c138f0c",
     "semantic_hash": ""
   },
   "scripts/e2e/universidad.yml": {
@@ -3018,9 +3018,9 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/adaptadores/metricas/MetricasPrometheus.java": {
-    "mtime": 1796843279.6300304,
-    "seen": 1796843299.2869296,
-    "ast_hash": "17dc0f240c18456595ea200eb4ff9650",
+    "mtime": 1796914707.8742723,
+    "seen": 1796914727.575403,
+    "ast_hash": "02b4fb6b748222d28af245ad01260ff9",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/adaptadores/metricas/ServidorMetricas.java": {
@@ -3030,15 +3030,15 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/Metricas.java": {
-    "mtime": 1796843279.6300304,
-    "seen": 1796843299.2875195,
-    "ast_hash": "6cd1186f5b866bf1c166edb47c1e7a75",
+    "mtime": 1796914707.8742723,
+    "seen": 1796914727.5759964,
+    "ast_hash": "072a6bb4180e86073921219f9d4d7794",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/adaptadores/metricas/MetricasPrometheusTest.java": {
-    "mtime": 1796843279.6305108,
-    "seen": 1796843299.289779,
-    "ast_hash": "ffc6c3693fafb3c6779d7535f258461a",
+    "mtime": 1796914707.8742723,
+    "seen": 1796914727.577809,
+    "ast_hash": "85bb17f1e266627e8eb89c7065a01a3e",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/aplicacion/SincronizadorMetricasTest.java": {
@@ -3060,9 +3060,9 @@
     "semantic_hash": ""
   },
   "bench/dia-de-matricula.sh": {
-    "mtime": 1796830702.7418852,
-    "seen": 1796830721.8774803,
-    "ast_hash": "72c54ecf1b1371139730a00eddfba6ea",
+    "mtime": 1796914707.8658736,
+    "seen": 1796914727.5641863,
+    "ast_hash": "1c1c2662ab25ee1c548ffc654f464d1d",
     "semantic_hash": ""
   },
   "bench/load-matricula.js": {
@@ -3078,9 +3078,9 @@
     "semantic_hash": ""
   },
   "bench/matricula/sdk.yml": {
-    "mtime": 1796830702.7421908,
-    "seen": 1796830721.8783655,
-    "ast_hash": "0598b5ff321d75c15bca32f6e8a723e0",
+    "mtime": 1796914707.8658736,
+    "seen": 1796914727.56507,
+    "ast_hash": "a4e6047a4621cf5e65b79c76163fad7d",
     "semantic_hash": ""
   },
   "bench/matricula/universidad.yml": {
@@ -3327,6 +3327,204 @@
     "mtime": 1796843279.6300304,
     "seen": 1796843299.3166168,
     "ast_hash": "15069f26211d67f3aa674adf660679b5",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sdkint-adaptable-2500.json": {
+    "mtime": 1796914707.8658736,
+    "seen": 1796914727.5667088,
+    "ast_hash": "fa5bc7626dc1e90b72b1af5497f9b16c",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sdkint-adaptable-5000.json": {
+    "mtime": 1796914707.8662071,
+    "seen": 1796914727.566713,
+    "ast_hash": "edb2a1095ae553b586fe45a77e7edb6f",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sdkint-fijo2000-2500.json": {
+    "mtime": 1796914707.8662071,
+    "seen": 1796914727.5667171,
+    "ast_hash": "e80fc89fde8f101f77bd895d4bb88c56",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sdkint-fijo2000-5000.json": {
+    "mtime": 1796914707.8662071,
+    "seen": 1796914727.5667207,
+    "ast_hash": "1bcdf9bf51eadbb8e6961289388f5c02",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sdkint-fijo500-2500.json": {
+    "mtime": 1796914707.8665018,
+    "seen": 1796914727.5667243,
+    "ast_hash": "2c7cd494d9760c404b780dcc03f9e3c0",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sdkint-fijo500-5000.json": {
+    "mtime": 1796914707.8665018,
+    "seen": 1796914727.566728,
+    "ast_hash": "4e70faa4c198123baf96e1827f6477fd",
+    "semantic_hash": ""
+  },
+  "sdk/src/main/java/sched/sdk/aplicacion/IntervaloAdaptable.java": {
+    "mtime": 1796914707.8742723,
+    "seen": 1796914727.5759883,
+    "ast_hash": "baa6ea2f59c79b9a457eb077c73648bf",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/aplicacion/IntervaloAdaptableTest.java": {
+    "mtime": 1796914707.8752725,
+    "seen": 1796914727.5778172,
+    "ast_hash": "cdf9b89e6181ceae93434bb1d4b68a9c",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/aplicacion/SincronizadorIntervaloTest.java": {
+    "mtime": 1796914707.8752725,
+    "seen": 1796914727.5779388,
+    "ast_hash": "3c12319d49e437a0c05017d4206a390a",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-sdkint-adaptable.md": {
+    "mtime": 1796914707.8665018,
+    "seen": 1796914727.5951865,
+    "ast_hash": "dd4979494ef004a2dac3fef9ea6d12b8",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-sdkint-fijo2000.md": {
+    "mtime": 1796914707.8665018,
+    "seen": 1796914727.5951903,
+    "ast_hash": "97f7d9c2d57467d7ccc5e0e2f2279e0d",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-sdkint-fijo500.md": {
+    "mtime": 1796914707.8665018,
+    "seen": 1796914727.5951939,
+    "ast_hash": "b15e07bd7c4396f2b565fca5985e8ed6",
+    "semantic_hash": ""
+  },
+  "bench/results/sdk-intervalo-adaptable.md": {
+    "mtime": 1796914707.8669422,
+    "seen": 1796914727.596857,
+    "ast_hash": "129d41a8b7d77a77a9e6a9cf0703698b",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/reposo-adaptable-500-5000/retraso.txt": {
+    "mtime": 1796914707.8682237,
+    "seen": 1796914727.6031265,
+    "ast_hash": "d1cdf7deec790e1ff819064f58103686",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/reposo-adaptable-500-5000/verificacion.txt": {
+    "mtime": 1796914707.8682237,
+    "seen": 1796914727.6031299,
+    "ast_hash": "a024f84df66a931cc1b13ba311faaa99",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/reposo-adaptable/retraso.txt": {
+    "mtime": 1796914707.8687327,
+    "seen": 1796914727.603133,
+    "ast_hash": "dbc63f61ed21ab916c60201e845ba1ce",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/reposo-adaptable/verificacion.txt": {
+    "mtime": 1796914707.8687327,
+    "seen": 1796914727.603136,
+    "ast_hash": "1baedc0c49ba9bf06aeda92c272b8fac",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/reposo-fijo-2000/retraso.txt": {
+    "mtime": 1796914707.869234,
+    "seen": 1796914727.603139,
+    "ast_hash": "ad1f34b0b16ecc6c2e200930ab9d5020",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/reposo-fijo-2000/verificacion.txt": {
+    "mtime": 1796914707.869234,
+    "seen": 1796914727.6031418,
+    "ast_hash": "72e6da3f49f3d1a891e5fa36ddf5b1d9",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/reposo-fijo-500/retraso.txt": {
+    "mtime": 1796914707.869713,
+    "seen": 1796914727.603145,
+    "ast_hash": "a58b57002f5e07effb672f97c9317397",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/reposo-fijo-500/verificacion.txt": {
+    "mtime": 1796914707.869713,
+    "seen": 1796914727.603148,
+    "ast_hash": "659069f0f07fa301b96586b1a4863f66",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/trafico-adaptable-250-2000/retraso.txt": {
+    "mtime": 1796914707.8702717,
+    "seen": 1796914727.603151,
+    "ast_hash": "9ea569ab09f917e06fff24933cf4482e",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/trafico-adaptable-250-2000/trafico.txt": {
+    "mtime": 1796914707.8702724,
+    "seen": 1796914727.603154,
+    "ast_hash": "dcbc81919b7626537f453fe1c77cfa8f",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/trafico-adaptable-250-2000/verificacion.txt": {
+    "mtime": 1796914707.8702724,
+    "seen": 1796914727.603157,
+    "ast_hash": "59858498184787375c50e4cf0f72303f",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/trafico-adaptable/retraso.txt": {
+    "mtime": 1796914707.8713555,
+    "seen": 1796914727.6031601,
+    "ast_hash": "c95e67cb31fdc55bd3bc5fc748905bc6",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/trafico-adaptable/trafico.txt": {
+    "mtime": 1796914707.872123,
+    "seen": 1796914727.6031632,
+    "ast_hash": "dcbc81919b7626537f453fe1c77cfa8f",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/trafico-adaptable/verificacion.txt": {
+    "mtime": 1796914707.872123,
+    "seen": 1796914727.6031659,
+    "ast_hash": "45ea5867c7f2708b4f7aec28072fe2f0",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/trafico-fijo-2000/retraso.txt": {
+    "mtime": 1796914707.8723714,
+    "seen": 1796914727.603169,
+    "ast_hash": "d4d89f20c1a79d8c5ef1bac83868628c",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/trafico-fijo-2000/trafico.txt": {
+    "mtime": 1796914707.8723714,
+    "seen": 1796914727.603172,
+    "ast_hash": "dcbc81919b7626537f453fe1c77cfa8f",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/trafico-fijo-2000/verificacion.txt": {
+    "mtime": 1796914707.8723714,
+    "seen": 1796914727.603175,
+    "ast_hash": "96c9ea941a0383dc6cf7a8042cce0baf",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/trafico-fijo-500/retraso.txt": {
+    "mtime": 1796914707.8732848,
+    "seen": 1796914727.603178,
+    "ast_hash": "34f912a4ac3d3f72ef4f1ea94892218d",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/trafico-fijo-500/trafico.txt": {
+    "mtime": 1796914707.8741097,
+    "seen": 1796914727.6031811,
+    "ast_hash": "dcbc81919b7626537f453fe1c77cfa8f",
+    "semantic_hash": ""
+  },
+  "sdk/medidas/2026-12-10-intervalo-adaptable/trafico-fijo-500/verificacion.txt": {
+    "mtime": 1796914707.8741097,
+    "seen": 1796914727.603184,
+    "ast_hash": "00d8355288ba25bdb6d8140e2d8d1bad",
     "semantic_hash": ""
   }
 }
