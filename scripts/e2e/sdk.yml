@@ -1,4 +1,6 @@
 # Complemento de sdk/docker-compose.yml para scripts/e2e-universidad.sh: se une a las redes de ESTA prueba.
+# e2e-universidad.sh fija SDK_INTERVALO_MS=500 (intervalo fijo, para que la prueba sea rápida y predecible). Para probar el intervalo
+# adaptable, cambie esa línea de scripts/e2e-universidad.sh (el SDK lee SDK_INTERVALO_MIN_MS y SDK_INTERVALO_MAX_MS; ver sdk/README.md).
 networks:
   motor:
     name: e2e-motor_default

@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -29,7 +30,9 @@ class ConfiguracionTest {
     @Test
     void valoresPorDefecto() {
         Configuracion c = Configuracion.desde(minimo());
-        assertEquals(Duration.ofSeconds(2), c.intervalo());
+        assertEquals(Duration.ofMillis(500), c.intervalo().min());
+        assertEquals(Duration.ofSeconds(2), c.intervalo().max());
+        assertFalse(c.intervalo().esFija());
         assertEquals(200, c.gruposPorBloque());
         assertFalse(c.tls());
         assertTrue(c.sqlGrupos().contains("sdk_grupos"));
@@ -89,17 +92,103 @@ class ConfiguracionTest {
     }
 
     @Test
-    void laHuellaSeCalculaCadaCincoCiclosPorDefectoYSePuedeCambiar() {
-        assertEquals(Configuracion.HUELLA_CADA_POR_DEFECTO, Configuracion.desde(minimo()).huellaCada());
-        assertEquals(5, Configuracion.HUELLA_CADA_POR_DEFECTO);
+    void laHuellaSeCalculaCadaDiezSegundosPorDefectoYSePuedeCambiar() {
+        assertEquals(Duration.ofSeconds(10), Configuracion.desde(minimo()).huellaCada());
+        assertEquals(10_000, Configuracion.HUELLA_CADA_MS_POR_DEFECTO);
         Map<String, String> env = minimo();
+        env.put("SDK_HUELLA_CADA_MS", "0");
+        assertEquals(Duration.ZERO, Configuracion.desde(env).huellaCada());
+        env.put("SDK_HUELLA_CADA_MS", "30000");
+        assertEquals(Duration.ofSeconds(30), Configuracion.desde(env).huellaCada());
+        for (String malo : new String[] {"-2", "abc"}) {
+            env.put("SDK_HUELLA_CADA_MS", malo);
+            assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env), malo);
+        }
+    }
+
+    @Test
+    void laHuellaEnCiclosDeAntesSigueFuncionandoComoNCiclosDelIntervalo() {
+        Map<String, String> env = minimo();
+        env.put("SDK_INTERVALO_MS", "2000");
+        env.put("SDK_HUELLA_CADA", "5");
+        assertEquals(Duration.ofSeconds(10), Configuracion.desde(env).huellaCada());
         env.put("SDK_HUELLA_CADA", "1");
-        assertEquals(1, Configuracion.desde(env).huellaCada());
+        assertEquals(Duration.ZERO, Configuracion.desde(env).huellaCada(), "1 = en todos los ciclos");
         env.put("SDK_HUELLA_CADA", "30");
-        assertEquals(30, Configuracion.desde(env).huellaCada());
+        assertEquals(Duration.ofSeconds(60), Configuracion.desde(env).huellaCada());
+        // Con intervalo adaptable, N ciclos del intervalo más largo.
+        env.remove("SDK_INTERVALO_MS");
+        env.put("SDK_INTERVALO_MAX_MS", "3000");
+        env.put("SDK_HUELLA_CADA", "4");
+        assertEquals(Duration.ofSeconds(12), Configuracion.desde(env).huellaCada());
         for (String malo : new String[] {"0", "-2", "abc", "10001"}) {
             env.put("SDK_HUELLA_CADA", malo);
             assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env), malo);
+        }
+        env.put("SDK_HUELLA_CADA", "5");
+        env.put("SDK_HUELLA_CADA_MS", "5000");
+        assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env), "las dos a la vez es ambiguo");
+    }
+
+    @Test
+    void elIntervaloFijoDeAntesSigueSiendoFijo() {
+        Map<String, String> env = minimo();
+        env.put("SDK_INTERVALO_MS", "1500");
+        Configuracion c = Configuracion.desde(env);
+        assertTrue(c.intervalo().esFija());
+        assertEquals(Duration.ofMillis(1500), c.intervalo().min());
+        assertEquals(Duration.ofMillis(1500), c.intervalo().max());
+    }
+
+    @Test
+    void minIgualMaxEsIntervaloFijo() {
+        Map<String, String> env = minimo();
+        env.put("SDK_INTERVALO_MIN_MS", "500");
+        env.put("SDK_INTERVALO_MAX_MS", "500");
+        assertTrue(Configuracion.desde(env).intervalo().esFija());
+    }
+
+    @Test
+    void elIntervaloAdaptableTomaMinimoMaximoYAjustesAvanzados() {
+        Map<String, String> env = minimo();
+        env.put("SDK_INTERVALO_MIN_MS", "250");
+        env.put("SDK_INTERVALO_MAX_MS", "5000");
+        env.put("SDK_INTERVALO_CICLOS_VACIOS", "4");
+        env.put("SDK_INTERVALO_FACTOR_SUBIDA", "2");
+        env.put("SDK_INTERVALO_FACTOR_LECTURA", "0");
+        var p = Configuracion.desde(env).intervalo();
+        assertEquals(Duration.ofMillis(250), p.min());
+        assertEquals(Duration.ofSeconds(5), p.max());
+        assertEquals(4, p.ciclosVaciosParaSubir());
+        assertEquals(2.0, p.factorSubida());
+        assertEquals(0.0, p.factorLectura(), "0 desactiva la protección");
+    }
+
+    @Test
+    void siSoloSeIndicaUnLimiteElOtroSeAjusta() {
+        Map<String, String> env = minimo();
+        env.put("SDK_INTERVALO_MIN_MS", "3000");
+        var p = Configuracion.desde(env).intervalo();
+        assertEquals(Duration.ofSeconds(3), p.max(), "el máximo por defecto (2 s) quedaría por debajo del mínimo");
+        env.remove("SDK_INTERVALO_MIN_MS");
+        env.put("SDK_INTERVALO_MAX_MS", "300");
+        p = Configuracion.desde(env).intervalo();
+        assertEquals(Duration.ofMillis(300), p.min());
+    }
+
+    @Test
+    void rechazaIntervalosIncoherentes() {
+        for (Map<String, String> extra : List.of(
+                Map.of("SDK_INTERVALO_MIN_MS", "3000", "SDK_INTERVALO_MAX_MS", "1000"),
+                Map.of("SDK_INTERVALO_MS", "1000", "SDK_INTERVALO_MIN_MS", "500"),
+                Map.of("SDK_INTERVALO_MIN_MS", "0"),
+                Map.of("SDK_INTERVALO_FACTOR_SUBIDA", "1"),
+                Map.of("SDK_INTERVALO_FACTOR_LECTURA", "-1"),
+                Map.of("SDK_INTERVALO_FACTOR_LECTURA", "mucho"),
+                Map.of("SDK_INTERVALO_CICLOS_VACIOS", "0"))) {
+            Map<String, String> env = minimo();
+            env.putAll(extra);
+            assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env), extra.toString());
         }
     }
 

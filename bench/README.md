@@ -151,6 +151,7 @@ consultando PostgreSQL y el motor** (nadie sobreinscrito, nada a medias, sin cho
 bench/dia-de-matricula.sh                                   # niveles de 1.000 a 8.000 estudiantes (unos 20 minutos)
 DM_NIVELES="500 2000" DM_DURACION=60 bench/dia-de-matricula.sh   # más pequeña
 DM_LOGIN=omitir bench/dia-de-matricula.sh                    # estudiantes con la sesión ya abierta (sin el costo de bcrypt del login)
+DM_SDK_INTERVALO_MS=2000 bench/dia-de-matricula.sh           # el SDK con intervalo FIJO de 2 s (sin definirla, usa su intervalo adaptable de 0,5 a 2 s)
 bench/dia-de-matricula.sh limpiar                           # si se interrumpió muy mal: apaga y borra todo lo de la prueba
 ```
 

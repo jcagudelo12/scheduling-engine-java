@@ -11,6 +11,13 @@ desarrollo con una base **simulada**: sirven para comparar los modos entre sí, 
 > [`bench/results/2026-12-09-huella-cada-n.md`](../../bench/results/2026-12-09-huella-cada-n.md) y sus datos en
 > `2026-12-09-huella-cada/`. Las tablas de abajo son del 2026-12-05 y corresponden a `N = 1` (la huella en todos los ciclos).
 
+> **2026-12-10:** el intervalo de lectura ahora es adaptable (`SDK_INTERVALO_MIN_MS` / `SDK_INTERVALO_MAX_MS`) y la huella se calcula por
+> tiempo (`SDK_HUELLA_CADA_MS`). Comparación fijo 2 s / fijo 500 ms / adaptable, en reposo y con tráfico:
+> [`bench/results/sdk-intervalo-adaptable.md`](../../bench/results/sdk-intervalo-adaptable.md), datos en `2026-12-10-intervalo-adaptable/`
+> (`medir.py --intervalo-ms 2000`, `--intervalo-ms 500`, sin opciones = adaptable; `--intervalo-min-ms`, `--intervalo-max-ms`,
+> `--huella-cada-ms`, `--pausa-sonda` y `--etiqueta`; el resumen trae también el p99 del retraso). Las tablas de abajo son de 2026-12-05
+> (intervalo fijo de 2 s, huella en todos los ciclos).
+
 ## Qué se midió y cómo
 
 Cada corrida dura **3 minutos** (el modo `ninguno` es la referencia sin SDK, 1 minuto) y se repite en dos escenarios:

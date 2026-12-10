@@ -1,5 +1,9 @@
 # Complemento de sdk/docker-compose.yml para bench/dia-de-matricula.sh (proyecto dm-sdk): se une a las redes de ESTA prueba
 # y usa núcleos propios (los auxiliares, junto a NATS, la ingesta y Prometheus).
+#
+# El intervalo de lectura del SDK (fijo o adaptable) y la huella se configuran desde dia-de-matricula.sh con DM_SDK_INTERVALO_MS,
+# DM_SDK_INTERVALO_MIN_MS, DM_SDK_INTERVALO_MAX_MS y DM_SDK_HUELLA_CADA_MS, que sdk/docker-compose.yml recibe como SDK_INTERVALO_MS,
+# SDK_INTERVALO_MIN_MS, SDK_INTERVALO_MAX_MS y SDK_HUELLA_CADA_MS (vacío = el valor por defecto del SDK: intervalo adaptable 0,5 a 2 s).
 services:
   sdk:
     cpuset: ${DM_AUX_CPUS:-14,15}

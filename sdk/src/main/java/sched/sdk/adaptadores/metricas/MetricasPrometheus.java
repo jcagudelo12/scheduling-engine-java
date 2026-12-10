@@ -19,12 +19,15 @@ import sched.sdk.aplicacion.Metricas;
  *       {@code incremental} o {@code completo}, y cuánto tarda cada una;</li>
  *   <li>{@code sdk_filas_leidas_total{tipo}}: filas que devolvió la base;</li>
  *   <li>{@code sdk_huellas_total{estado}}: huellas del catálogo {@code calculada} u {@code omitida} (ver
- *       {@code SDK_HUELLA_CADA}); cuenta las de las lecturas completas y las de los ciclos incrementales;</li>
+ *       {@code SDK_HUELLA_CADA_MS}); cuenta las de las lecturas completas y las de los ciclos incrementales;</li>
  *   <li>{@code sdk_cambios_publicados_total{tipo}}: cambios confirmados por el motor ({@code cupos},
  *       {@code actualizado}, {@code borrado}) y {@code sdk_cargas_completas_total};</li>
  *   <li>{@code sdk_retraso_publicacion_segundos}: del cambio en la base a su confirmación por el motor;</li>
  *   <li>{@code sdk_errores_total{origen}} ({@code base}, {@code motor}, {@code stream}) y
  *       {@code sdk_reconexiones_jdbc_total};</li>
+ *   <li>intervalo de lectura: {@code sdk_intervalo_actual_seconds} (lo que se espera entre lecturas),
+ *       {@code sdk_intervalo_cambios_total{sentido}} ({@code baja} o {@code sube}) y
+ *       {@code sdk_intervalo_protegido_total} (ciclos en que la lectura lenta mantuvo el intervalo alto);</li>
  *   <li>estado: {@code sdk_ultima_sincronizacion_ok} (1 o 0), {@code sdk_ultima_sincronizacion_exitosa_segundos}
  *       (hora de la última sincronización sin errores), {@code sdk_ultimo_seq} y {@code sdk_stream_abierto}.</li>
  * </ul>
@@ -53,6 +56,10 @@ public final class MetricasPrometheus implements Metricas {
     private final CounterDataPoint errorMotor;
     private final CounterDataPoint errorStream;
     private final CounterDataPoint reconexiones;
+    private final Gauge intervaloActual;
+    private final CounterDataPoint intervaloBaja;
+    private final CounterDataPoint intervaloSube;
+    private final CounterDataPoint intervaloProtegido;
     private final Gauge ultimaOk;
     private final Gauge ultimaExitosa;
     private final Gauge ultimoSeq;
@@ -88,7 +95,7 @@ public final class MetricasPrometheus implements Metricas {
         filasCompleto = filas.labelValues("completo");
 
         Counter huellas = Counter.builder().withoutExemplars().name("sdk_huellas_total")
-                .help("Huellas del catálogo (conjunto de grupos y créditos), por estado: calculada u omitida (SDK_HUELLA_CADA).")
+                .help("Huellas del catálogo (conjunto de grupos y créditos), por estado: calculada u omitida (SDK_HUELLA_CADA_MS).")
                 .labelNames("estado").register(registro);
         huellasCalculadas = huellas.labelValues("calculada");
         huellasOmitidas = huellas.labelValues("omitida");
@@ -114,6 +121,18 @@ public final class MetricasPrometheus implements Metricas {
         errorStream = errores.labelValues("stream");
         reconexiones = Counter.builder().withoutExemplars().name("sdk_reconexiones_jdbc_total")
                 .help("Veces que se reabrió la conexión JDBC a la base porque se había caído.")
+                .register(registro).labelValues();
+
+        intervaloActual = Gauge.builder().withoutExemplars().name("sdk_intervalo_actual_seconds").unit(Unit.SECONDS)
+                .help("Segundos que el SDK espera entre una lectura de la base y la siguiente (varía si el intervalo es adaptable).")
+                .register(registro);
+        Counter intervaloCambios = Counter.builder().withoutExemplars().name("sdk_intervalo_cambios_total")
+                .help("Veces que cambió el intervalo de lectura, por sentido (baja o sube).")
+                .labelNames("sentido").register(registro);
+        intervaloBaja = intervaloCambios.labelValues("baja");
+        intervaloSube = intervaloCambios.labelValues("sube");
+        intervaloProtegido = Counter.builder().withoutExemplars().name("sdk_intervalo_protegido_total")
+                .help("Ciclos en que la lectura de la base tardó tanto que el intervalo no pudo bajar a lo que pedía la política.")
                 .register(registro).labelValues();
 
         ultimaOk = Gauge.builder().withoutExemplars().name("sdk_ultima_sincronizacion_ok")
@@ -189,6 +208,21 @@ public final class MetricasPrometheus implements Metricas {
         if (ok) {
             ultimaExitosa.set(ahoraSegundos);
         }
+    }
+
+    @Override
+    public void intervalo(long milisegundos) {
+        intervaloActual.set(milisegundos / 1000.0);
+    }
+
+    @Override
+    public void cambioDeIntervalo(boolean baja) {
+        (baja ? intervaloBaja : intervaloSube).inc();
+    }
+
+    @Override
+    public void intervaloProtegido() {
+        intervaloProtegido.inc();
     }
 
     @Override

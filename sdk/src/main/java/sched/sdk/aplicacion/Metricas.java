@@ -24,7 +24,7 @@ public interface Metricas {
 
     /**
      * Las huellas (conjunto de grupos y créditos) se calcularon ({@code true}, en una lectura completa o en un ciclo
-     * incremental que tocaba) o se omitieron en un ciclo incremental ({@code false}, ver {@code SDK_HUELLA_CADA}).
+     * incremental que tocaba) o se omitieron en un ciclo incremental ({@code false}, ver {@code SDK_HUELLA_CADA_MS}).
      */
     default void huella(boolean calculada) {
     }
@@ -51,6 +51,18 @@ public interface Metricas {
 
     /** Un ciclo terminó. {@code ok} es {@code false} si la base o el motor fallaron; {@code ahoraSegundos} es la hora (época). */
     default void cicloTerminado(boolean ok, long ultimoSeq, double ahoraSegundos) {
+    }
+
+    /** El intervalo de lectura que se usará hasta el próximo ciclo (se informa en cada ciclo). */
+    default void intervalo(long milisegundos) {
+    }
+
+    /** El intervalo de lectura cambió respecto al del ciclo anterior: {@code baja} si ahora es menor, si no, subió. */
+    default void cambioDeIntervalo(boolean baja) {
+    }
+
+    /** La lectura de la base tardó tanto que el intervalo se mantuvo por encima de lo que pedía la política (protección). */
+    default void intervaloProtegido() {
     }
 
     /** El stream de cambios al motor se abrió o se cerró. */

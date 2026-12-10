@@ -1,0 +1,8 @@
+llamadas,tiempo_total_ms,filas,media_ms,consulta,tipo
+660,694.83,45475,1.053,"SELECT section_id, course_id, capacity, available_seats, shift, campus, day, start_minute,",cambios
+18,77.42,18,4.301,"SELECT group_count, group_id_hash, credits_hash, max_credits, now() AS db_now FROM sdk_hue",huellas
+3,67.13,8826,22.378,"SELECT section_id, course_id, capacity, available_seats, shift, campus, day, start_minute,",completa
+663,11.36,0,0.017,BEGIN READ ONLY,otra
+3,10.96,2727,3.654,"SELECT course_id, credits FROM sdk_asignaturas",otra
+645,4.56,645,0.007,SELECT now() AS db_now,otra
+3,0.04,3,0.013,SELECT max_credits FROM sdk_reglas,otra

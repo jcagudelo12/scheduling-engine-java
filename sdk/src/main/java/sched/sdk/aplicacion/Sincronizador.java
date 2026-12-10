@@ -18,7 +18,7 @@ import sched.sdk.dominio.FotoCatalogo;
  * El ciclo de sincronización (docs/sdk.md):
  * <ol>
  *   <li>Al arrancar, carga completa con {@code seq = último + 1} y abre UN stream de cambios que se mantiene.</li>
- *   <li>Cada intervalo lee la fuente, compara con lo último que el motor confirmó y envía los cambios de uno en uno,
+ *   <li>Cada intervalo (fijo o adaptable, ver {@link IntervaloAdaptable}) lee la fuente, compara con lo último que el motor confirmó y envía los cambios de uno en uno,
  *       esperando el {@code Ack} de cada uno antes del siguiente.</li>
  *   <li>Ante {@code ResyncRequerido} o {@code Rechazado}: carga completa (el seq del rechazado no se consumió; la carga
  *       usa uno nuevo, que reinicia la secuencia del motor).</li>
@@ -35,8 +35,13 @@ public final class Sincronizador {
     private static final Logger log = LoggerFactory.getLogger(Sincronizador.class);
     private static final Duration LATIDO = Duration.ofMinutes(1);
 
-    /** Tiempos del ciclo. */
-    public record Parametros(Duration intervalo, Duration esperaRespuesta, Duration topeRetroceso) {
+    /** Tiempos del ciclo. {@code intervalo} es la política de espera entre lecturas (fija si mínimo = máximo). */
+    public record Parametros(IntervaloAdaptable.Politica intervalo, Duration esperaRespuesta, Duration topeRetroceso) {
+        /** Intervalo fijo. */
+        public Parametros(Duration intervalo, Duration esperaRespuesta, Duration topeRetroceso) {
+            this(IntervaloAdaptable.Politica.fija(intervalo), esperaRespuesta, topeRetroceso);
+        }
+
         public static Parametros porDefecto() {
             return new Parametros(Duration.ofSeconds(2), Duration.ofSeconds(10), Duration.ofSeconds(30));
         }
@@ -49,6 +54,7 @@ public final class Sincronizador {
     private final Parametros parametros;
     private final BooleanSupplier detenido;
     private final Metricas metricas;
+    private final IntervaloAdaptable intervalo;
 
     private long ultimoSeq;
     private FotoCatalogo anterior = FotoCatalogo.vacia();
@@ -56,6 +62,9 @@ public final class Sincronizador {
     private final Retroceso retrocesoCanal;
     private Instant ultimoLatido;
     private FuenteAcademica.InfoLectura infoLectura;
+    /** Lo que tardó la lectura del ciclo en curso (reloj del Sincronizador, también si falló) y el intervalo que se usó antes. */
+    private Duration duracionLectura = Duration.ZERO;
+    private Duration intervaloAnterior;
 
     // Contadores del ciclo en curso.
     private int enviados;
@@ -82,6 +91,7 @@ public final class Sincronizador {
         this.detenido = detenido;
         this.retrocesoCanal = new Retroceso(parametros.topeRetroceso());
         this.ultimoLatido = reloj.ahora();
+        this.intervalo = new IntervaloAdaptable(parametros.intervalo());
     }
 
     /** Arranca, repite ciclos hasta que se pida detener y cierra. Bloquea al hilo que lo llama. */
@@ -94,12 +104,33 @@ public final class Sincronizador {
                 Resumen resumen = ciclo();
                 registrar(resumen);
                 if (!detenido.getAsBoolean()) {
-                    reloj.dormir(parametros.intervalo());
+                    reloj.dormir(siguienteIntervalo(resumen));
                 }
             }
         } finally {
             cerrar();
         }
+    }
+
+    /**
+     * Cuánto esperar antes del próximo ciclo (política en {@link IntervaloAdaptable}) y lo que eso deja en las métricas:
+     * el intervalo, cuántas veces cambia y cuándo la protección por lectura lenta lo mantiene alto.
+     */
+    private Duration siguienteIntervalo(Resumen resumen) {
+        IntervaloAdaptable.Decision decision = intervalo.siguiente(resumen.huboActividad(), duracionLectura);
+        Duration actual = decision.intervalo();
+        metricas.intervalo(actual.toMillis());
+        if (decision.protegido()) {
+            metricas.intervaloProtegido();
+            log.debug("La lectura tardó {} ms: el intervalo se mantiene en {} ms (la política pedía {} ms)",
+                    duracionLectura.toMillis(), actual.toMillis(), intervalo.base().toMillis());
+        }
+        if (intervaloAnterior != null && !actual.equals(intervaloAnterior)) {
+            metricas.cambioDeIntervalo(actual.compareTo(intervaloAnterior) < 0);
+            log.debug("Intervalo de lectura: {} ms -> {} ms", intervaloAnterior.toMillis(), actual.toMillis());
+        }
+        intervaloAnterior = actual;
+        return actual;
     }
 
     /** Carga completa inicial y apertura del stream. {@code false} si se pidió detener antes de lograrla. */
@@ -119,6 +150,7 @@ public final class Sincronizador {
     public Resumen ciclo() {
         enviados = cupos = actualizados = borrados = recargas = 0;
         conErrores = false;
+        duracionLectura = Duration.ZERO;
         if (canal != null && !canal.vivo()) {
             log.warn("El stream de cambios se cerró; se reabrirá");
             descartarCanal();
@@ -127,11 +159,14 @@ public final class Sincronizador {
             abrirCanalUnaVez();
         }
         FotoCatalogo actual;
+        Instant inicioLectura = reloj.ahora();
         try {
             actual = fuente.leer();
+            duracionLectura = Duration.between(inicioLectura, reloj.ahora());
             infoLectura = fuente.infoUltimaLectura();
             medirLectura(infoLectura);
         } catch (FuenteNoDisponible e) {
+            duracionLectura = Duration.between(inicioLectura, reloj.ahora());
             log.warn("No se pudo leer la base de la universidad (se reintenta en el próximo ciclo): {}", e.getMessage());
             error(Metricas.Origen.BASE);
             terminarCiclo();

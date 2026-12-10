@@ -184,16 +184,17 @@ class FuentePostgresTest {
     }
 
     @Test
-    void conHuellaCadaNElLectorSigueLosCambiosDeCupoYVeLosBorradosAlTocarLaHuella() throws Exception {
+    void conHuellaCadaSeisSegundosElLectorSigueLosCambiosDeCupoYVeLosBorradosAlTocarLaHuella() throws Exception {
         admin("INSERT INTO grupos (codigo, asignatura, periodo, cupo_total, cupo_libre) VALUES ('H-BORRAR', 'FIS1', '2027-1', 5, 5)",
                 "INSERT INTO horarios (grupo, dia, hora_inicio, hora_fin) VALUES ('H-BORRAR', 2, '08:00', '10:00')");
         try (FuentePostgres f = fuente("sdk_lector", "lector-clave")) {
+            var hora = new Instant[] {Instant.now()};   // reloj simulado: cada ciclo avanza 2 s
             var reloj = new sched.sdk.aplicacion.Reloj() {
-                public Instant ahora() { return Instant.now(); }
+                public Instant ahora() { return hora[0]; }
                 public void dormir(Duration d) { }
             };
             var contador = new int[2];   // calculadas, omitidas
-            var lector = new sched.sdk.aplicacion.LectorIncremental(f, reloj, Duration.ofSeconds(10), Duration.ZERO, 3)
+            var lector = new sched.sdk.aplicacion.LectorIncremental(f, reloj, Duration.ofSeconds(10), Duration.ZERO, Duration.ofSeconds(6))
                     .conMetricas(new sched.sdk.aplicacion.Metricas() {
                         @Override
                         public void huella(boolean calculada) {
@@ -204,10 +205,13 @@ class FuentePostgresTest {
 
             admin("DELETE FROM grupos WHERE codigo = 'H-BORRAR'", "UPDATE grupos SET cupo_libre = 7 WHERE codigo = 'FIS1-1'",
                     "UPDATE grupos SET actualizado_en = now() WHERE codigo = 'FIS1-1'");
+            hora[0] = hora[0].plusSeconds(2);
             var ciclo1 = lector.leer();                                           // incremental sin huella
             assertEquals(7, ciclo1.grupos().get("FIS1-1").cuposLibres(), "el cupo se ve en el acto");
             assertTrue(ciclo1.grupos().containsKey("H-BORRAR"), "el borrado aún no");
+            hora[0] = hora[0].plusSeconds(2);
             assertTrue(lector.leer().grupos().containsKey("H-BORRAR"));         // ciclo 2: tampoco
+            hora[0] = hora[0].plusSeconds(2);
             assertTrue(!lector.leer().grupos().containsKey("H-BORRAR"), "ciclo 3: toca la huella y se ve el borrado");
             assertEquals("completa", lector.infoUltimaLectura().modo());
             assertEquals(3, contador[0], "calculadas: la lectura completa inicial, el ciclo 3 y la lectura completa que provoca");

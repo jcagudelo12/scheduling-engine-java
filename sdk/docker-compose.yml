@@ -22,13 +22,20 @@ services:
       SDK_TLS_CERT: /certs/client.crt
       SDK_TLS_KEY: /certs/client.key
       SDK_TLS_CA: /certs/ca.crt
-      SDK_INTERVALO_MS: ${SDK_INTERVALO_MS:-2000}
+      # Intervalo de lectura. Por defecto es ADAPTABLE (baja a SDK_INTERVALO_MIN_MS si hay cambios, sube hasta
+      # SDK_INTERVALO_MAX_MS si no). Las variables vacías significan "el valor por defecto del SDK" (ver sdk/README.md).
+      # SDK_INTERVALO_MS=2000 (o cualquier valor) = intervalo fijo, como antes; no se combina con MIN/MAX.
+      SDK_INTERVALO_MS: ${SDK_INTERVALO_MS:-}
+      SDK_INTERVALO_MIN_MS: ${SDK_INTERVALO_MIN_MS:-}
+      SDK_INTERVALO_MAX_MS: ${SDK_INTERVALO_MAX_MS:-}
       # Detección de cambios (ADR 0010): incremental (por defecto) o completa. Ver sdk/README.md.
       SDK_DETECCION: ${SDK_DETECCION:-incremental}
       SDK_SOLAPE_MS: ${SDK_SOLAPE_MS:-10000}
       SDK_LECTURA_COMPLETA_CADA_MS: ${SDK_LECTURA_COMPLETA_CADA_MS:-60000}
-      # Cada cuántos ciclos incrementales se calcula la huella del catálogo (1 = en todos). Ver sdk/README.md.
-      SDK_HUELLA_CADA: ${SDK_HUELLA_CADA:-5}
+      # Cada cuánto TIEMPO, como mínimo, se calcula la huella del catálogo (0 = en todos los ciclos; vacío = 10 000 ms).
+      # SDK_HUELLA_CADA (en ciclos, la forma anterior) también se acepta, pero no junto con la de milisegundos.
+      SDK_HUELLA_CADA_MS: ${SDK_HUELLA_CADA_MS:-}
+      SDK_HUELLA_CADA: ${SDK_HUELLA_CADA:-}
       # Métricas para Prometheus (GET /metrics). Sin "ports": no se publican al equipo; solo Prometheus (deploy/, perfil
       # "observability"), que está en la red del motor, las raspa como sdk:9464. 0 = desactivadas.
       SDK_METRICAS_PUERTO: ${SDK_METRICAS_PUERTO:-9464}

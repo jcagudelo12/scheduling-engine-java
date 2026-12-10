@@ -21,7 +21,7 @@ flowchart LR
     end
     MOTOR["Motor<br/>ingest :50051"]
 
-    AG -- "SQL de solo lectura<br/>cada 2 s" --> BD
+    AG -- "SQL de solo lectura<br/>cada 0,5 a 2 s" --> BD
     AG <--> ST
     AG -- "LoadCatalog<br/>SyncChanges (abierto)" --> MOTOR
 ```
@@ -138,7 +138,7 @@ arrancar:
     anterior ← foto; guardar(seq)
     abrir UN stream SyncChanges y mantenerlo
 
-repetir cada intervalo (2 s):
+repetir cada intervalo (adaptable: 0,5 a 2 s; ver "El intervalo de lectura"):
     actual ← fuente.leer()                      # incremental o completa, ver "Cómo detecta los cambios"; si falla: avisar y esperar
     si Diferencias.entre(anterior, actual) es RecargaCompleta:  carga completa
     si no, para cada cambio, en orden:
@@ -155,7 +155,7 @@ apagar (SIGTERM):
 
 ### Cómo detecta los cambios (lectura incremental, [ADR 0010](adr/0010-deteccion-de-cambios-en-el-sdk.md) opción B)
 
-El SDK es lo único del proyecto que **trabaja siempre** (la lectura se repite cada 2 s aunque nadie matricule), así
+El SDK es lo único del proyecto que **trabaja siempre** (la lectura se repite cada 2 s como mucho aunque nadie matricule), así
 que su costo constante sobre la base de la universidad importa. En el modo `completa` (la v1) cada ciclo lee todos los
 grupos, créditos y reglas. En el modo `incremental` (el predeterminado) `LectorIncremental` conserva la última foto leída y,
 en **una sola transacción de solo lectura**, hace esto:
@@ -164,7 +164,7 @@ en **una sola transacción de solo lectura**, hace esto:
 leer():
     si es la primera vez, o pasó SDK_LECTURA_COMPLETA_CADA_MS desde la última lectura completa:   → lectura completa
     en UNA transacción:
-        huellas ← SELECT ... FROM sdk_huellas              # solo 1 de cada SDK_HUELLA_CADA ciclos; ahí mismo trae now() = la nueva marca
+        huellas ← SELECT ... FROM sdk_huellas              # solo si pasaron SDK_HUELLA_CADA_MS desde la última; ahí mismo trae now() = la nueva marca
                   (en los demás ciclos: SELECT now(), sin huellas)
         cambiados ← SELECT ... FROM sdk_grupos_cambios WHERE updated_at > (marca - SOLAPE)
     si hay huellas nuevas y cambiaron las de créditos o del tope:        → lectura completa (y el ciclo hará carga completa)
@@ -189,11 +189,33 @@ cambian ni saben qué modo se usó. Tres detalles que lo hacen seguro:
   si algo cambió sin actualizar la marca (un script que toca la tabla directamente, un reloj atrasado...), se encuentra
   en el minuto siguiente. Esa lectura solo compara; el motor solo recibe lo que de verdad cambió.
 
-**La huella cada N ciclos (`SDK_HUELLA_CADA`).** La huella es la parte más cara del ciclo (recorre las tablas completas), pero solo
-sirve para lo que la marca no ve (borrados y créditos o tope). Por eso se calcula en 1 de cada N ciclos (5 por defecto; 1 = en todos).
-Los cambios de cupo y los grupos nuevos tienen marca y se ven en **cada** ciclo, sin importar N; un borrado o un cambio de créditos
-se ve a lo sumo N ciclos después, y nunca más tarde que la lectura completa de respaldo. La tabla del peor caso está en
-[sdk/README.md](../sdk/README.md#retraso-de-lo-que-solo-ve-la-huella).
+**La huella cada cierto tiempo (`SDK_HUELLA_CADA_MS`).** La huella es la parte más cara del ciclo (recorre las tablas completas), pero solo
+sirve para lo que la marca no ve (borrados y créditos o tope). Por eso se calcula solo si pasaron al menos `SDK_HUELLA_CADA_MS` (10 s por
+defecto; 0 = en todos los ciclos) desde la última. Hasta el 2026-12-09 era "1 de cada 5 ciclos"; se cambió a **tiempo** porque con el
+intervalo adaptable (ver abajo) los ciclos duran entre 0,5 y 2 s, y contar ciclos habría puesto cuatro veces más huellas en pleno día de
+matrícula. Los cambios de cupo y los grupos nuevos tienen marca y se ven en **cada** ciclo; un borrado o un cambio de créditos se ve a lo sumo
+`SDK_HUELLA_CADA_MS` más un intervalo después (~12 s en reposo, ~10,5 s con actividad), y nunca más tarde que la lectura completa de
+respaldo (60 s, también por tiempo). La tabla del peor caso está en
+[sdk/README.md](../sdk/README.md#retraso-de-lo-que-solo-ve-la-huella). `SDK_HUELLA_CADA` (en ciclos) se sigue aceptando y se convierte a tiempo.
+
+**El intervalo de lectura (adaptable, 2026-12-10).** `Sincronizador` no usa un `sleep` fijo: tras cada ciclo le pregunta a
+`IntervaloAdaptable` cuánto esperar. Es una clase pura (sin reloj ni base de datos) que recibe "¿hubo cambios?" y "¿cuánto tardó la
+lectura?":
+
+```
+siguiente(huboCambios, duracionLectura):
+    si huboCambios:                      base ← MIN (500 ms);  vacios ← 0         # baja de golpe
+    si no: vacios++; si vacios ≥ K (3):  base ← min(MAX (2 s), base × 1,5); vacios ← 0   # sube despacio
+    piso ← duracionLectura × 5                                                    # protección de la base
+    devolver max(base, piso)                                                      # puede superar a MAX si la base va lenta
+```
+
+Con `MIN = MAX` es un intervalo fijo. Como depende solo de "hubo cambios" y de cuánto tardó la lectura, funciona con **cualquier base SQL**
+(nada de `LISTEN/NOTIFY` ni de funciones de un motor concreto) y se prueba con un reloj simulado, sin esperas reales. Las métricas
+`sdk_intervalo_actual_seconds`, `sdk_intervalo_cambios_total{sentido}` y `sdk_intervalo_protegido_total` lo hacen visible
+(panel "Intervalo de lectura y huella" del tablero "SDK de integración"). Por qué esta política y con qué números:
+[sdk/README.md](../sdk/README.md#intervalo-de-lectura-adaptable) y
+[bench/results/sdk-intervalo-adaptable.md](../bench/results/sdk-intervalo-adaptable.md).
 
 Qué cuesta: la base necesita la vista `sdk_grupos_cambios`, la vista `sdk_huellas` y un índice sobre `grupos(actualizado_en)`
 ([university/db/004_lectura_incremental.sql](../university/db/004_lectura_incremental.sql)), y que **toda escritura
@@ -250,7 +272,8 @@ la medianoche (no `HH:MM`).
 | Dominio | `Diferencias` (cada fila de la tabla, créditos y reglas, orden) y agrupación de filas | Pruebas unitarias puras |
 | Aplicación | Arranque, `seq` consecutivos, `Ack`, resincronización, rechazo, reconexión con el mismo `seq`, ciclo interrumpido | `Sincronizador` con puertos falsos en memoria |
 | `grpc` | Bloques (mismo `seq`, reglas solo en el primero, 200 por bloque), un solo stream a lo largo de varios ciclos | Servidor gRPC falso en el mismo proceso |
-| Aplicación (lectura incremental) | Fundir los cambios en la foto, solape sin eventos duplicados, huellas distintas → lectura completa, créditos/tope → carga completa, lectura completa periódica | `LectorIncremental` con una base falsa en memoria |
+| Aplicación (intervalo) | Bajar al mínimo con un cambio, subir ×1,5 cada 3 ciclos vacíos hasta el máximo, intervalo fijo, protección por lectura lenta, ráfagas con pausas, lectura que falla | `IntervaloAdaptable` puro, y `Sincronizador` con un reloj simulado que avanza en milisegundos (sin `sleep`) |
+| Aplicación (lectura incremental) | Fundir los cambios en la foto, solape sin eventos duplicados, huella por tiempo (no por ciclos), huellas distintas → lectura completa, créditos/tope → carga completa, lectura completa periódica | `LectorIncremental` con una base falsa en memoria |
 | `postgres` | Lectura y mapeo de columnas, rol de solo lectura, consulta de cambios, huellas, conexión reutilizada y reabierta tras `pg_terminate_backend`, tiempo máximo por consulta | PostgreSQL real con Testcontainers (crea las vistas con los SQL de `university/db/`) |
 | `archivo` | Ida y vuelta del estado y escritura atómica | Carpeta temporal |
 | Extremo a extremo | SDK real contra el motor real y la universidad simulada | `lab/run-demo.sh` (con `SIN_CATALOGO_DEMO=1`), `university/start.sh`, `sdk/start.sh` y `POST /combinations` con el token de la universidad |

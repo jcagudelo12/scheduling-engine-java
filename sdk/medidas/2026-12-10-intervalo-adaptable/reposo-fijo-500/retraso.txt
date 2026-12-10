@@ -1,0 +1,17 @@
+Sonda: estudiante E001700, asignatura comunicacion-integrada-de-ma-5b85b8ef, grupo comunicacion-integrada-de-ma-5b85b8ef-00 (cupo libre 13), el otro grupo comunicacion-integrada-de-ma-5b85b8ef-01 queda en 0 (era 33)
+  muestra  1 agotar    primero=314 ms  todas=623 ms
+  muestra  2 devolver  primero=622 ms  todas=930 ms
+  muestra  3 agotar    primero=313 ms  todas=622 ms
+  muestra  4 devolver  primero=160 ms  todas=469 ms
+  muestra  5 agotar    primero=466 ms  todas=774 ms
+  muestra  6 devolver  primero=312 ms  todas=621 ms
+  muestra  7 agotar    primero=159 ms  todas=465 ms
+  muestra  8 devolver  primero=313 ms  todas=622 ms
+  muestra  9 agotar    primero=312 ms  todas=620 ms
+  muestra 10 devolver  primero=158 ms  todas=469 ms
+  muestra 11 agotar    primero=312 ms  todas=621 ms
+  muestra 12 devolver  primero=464 ms  todas=773 ms
+  muestra 13 agotar    primero=619 ms  todas=926 ms
+  muestra 14 devolver  primero=467 ms  todas=775 ms
+primero  n=14 sin_ver=0 min=158 mediana=313 p95=619 max=622 (ms)
+todas    n=14 sin_ver=0 min=465 mediana=622 p95=926 max=930 (ms)

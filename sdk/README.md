@@ -10,9 +10,9 @@ y el SDK es quien lo hace por ella ([ADR 0007](../docs/adr/0007-sdk-de-integraci
   Base de datos académica            SDK (este módulo)                  Motor de horarios
   (PostgreSQL)                       agente en Java                     (puerto de ingesta :50051)
  +-----------------------+   SQL    +-----------------------+   gRPC   +-----------------------+
- | vistas sdk_grupos,    | <------- | cada 2 s lee lo que   | -------> | LoadCatalog (carga    |
- | sdk_asignaturas,      |  (solo   | cambió y compara con  |  con     |   completa)           |
- | sdk_reglas,           |  lectura)| la foto anterior      |  mTLS    | SyncChanges (cambios, |
+ | vistas sdk_grupos,    | <------- | cada 0,5-2 s lee lo   | -------> | LoadCatalog (carga    |
+ | sdk_asignaturas,      |  (solo   | que cambió, compara   |  con     |   completa)           |
+ | sdk_reglas,           |  lectura)| con la foto anterior, |  mTLS    | SyncChanges (cambios, |
  | sdk_grupos_cambios,   |          | guarda el último seq  |          |   un stream abierto)  |
  | sdk_huellas           |          +-----------+-----------+          +-----------------------+
  +-----------------------+                      |
@@ -70,7 +70,11 @@ Todo por variables de entorno (en Docker, en `sdk/docker-compose.yml`).
 | `SDK_MOTOR` | sí | - | `host:puerto` de la ingesta del motor, por ejemplo `ingest:50051` |
 | `SDK_TLS` | no | `required` | `required` = mTLS (lo exige el motor); `disabled` = sin cifrar, **solo** para un motor de pruebas con `SCHED_GRPC_TLS=disabled` |
 | `SDK_TLS_CERT`, `SDK_TLS_KEY`, `SDK_TLS_CA` | con `required` | - | Certificado del cliente, su llave (formato PKCS#8) y la CA que firmó el certificado del motor |
-| `SDK_INTERVALO_MS` | no | `2000` | Cada cuántos milisegundos se lee la base |
+| `SDK_INTERVALO_MIN_MS`, `SDK_INTERVALO_MAX_MS` | no | `500` y `2000` | **Intervalo adaptable** (ver [Intervalo de lectura adaptable](#intervalo-de-lectura-adaptable)): el SDK lee cada `MIN` ms mientras haya cambios y espera más (hasta `MAX`) cuando no pasa nada. Con `MIN = MAX` el intervalo es fijo. Si indica solo uno, el otro toma su valor por defecto (ajustado para que `MIN <= MAX`) |
+| `SDK_INTERVALO_MS` | no | - | **Intervalo fijo** (la forma de siempre, con el mismo significado: cada cuántos milisegundos se lee la base). Si está definida y no hay `MIN`/`MAX`, el intervalo es fijo y no se adapta; usarla junto con `MIN` o `MAX` es un error. Si no define nada, el intervalo es adaptable |
+| `SDK_INTERVALO_CICLOS_VACIOS` | no | `3` | Ajuste fino del adaptable: cuántos ciclos seguidos sin cambios hacen falta para subir el intervalo un escalón |
+| `SDK_INTERVALO_FACTOR_SUBIDA` | no | `1.5` | Ajuste fino: por cuánto se multiplica el intervalo en cada escalón (debe ser mayor que 1) |
+| `SDK_INTERVALO_FACTOR_LECTURA` | no | `5` | Protección de la base: el intervalo nunca baja de este número de veces lo que tardó la última lectura (`0` la desactiva). Ver [Si la base está lenta](#si-la-base-está-lenta-la-protección) |
 | `SDK_GRUPOS_POR_BLOQUE` | no | `200` | Grupos (y asignaturas) por bloque de la carga completa |
 | `SDK_ESTADO` | no | `sdk-estado.json` | Archivo donde se guarda el último `seq` confirmado (en Docker, `/var/lib/sched-sdk/estado.json`, en un volumen) |
 | `SDK_TIMEOUT_RESPUESTA_MS` | no | `10000` | Cuánto espera la respuesta del motor a cada cambio antes de dar el stream por caído |
@@ -78,7 +82,8 @@ Todo por variables de entorno (en Docker, en `sdk/docker-compose.yml`).
 | `SDK_DETECCION` | no | `incremental` | `incremental` = lee solo los grupos modificados (con solape, huellas y lectura completa periódica, ver abajo); `completa` = lee **todo** en cada ciclo, como la v1 |
 | `SDK_SOLAPE_MS` | no | `10000` | Solo `incremental`: cuánto hacia atrás de la última marca se vuelve a pedir. Debe ser mayor que la transacción de escritura más larga de la universidad |
 | `SDK_LECTURA_COMPLETA_CADA_MS` | no | `60000` | Solo `incremental`: cada cuánto se hace una lectura completa de respaldo (solo compara). `0` = nunca |
-| `SDK_HUELLA_CADA` | no | `5` | Solo `incremental`: la huella del catálogo (ver abajo) se calcula en 1 de cada N ciclos; `1` = en todos (el comportamiento anterior). Cuanto mayor, menos trabajo para la base y más tarda en verse un **borrado** o un cambio de **créditos**: peor caso `N × SDK_INTERVALO_MS`, y nunca más que `SDK_LECTURA_COMPLETA_CADA_MS` (ver [Retraso de lo que solo ve la huella](#retraso-de-lo-que-solo-ve-la-huella)) |
+| `SDK_HUELLA_CADA_MS` | no | `10000` | Solo `incremental`: cada cuánto **tiempo**, como mínimo, se calcula la huella del catálogo (ver abajo); `0` = en todos los ciclos. Es por tiempo y no por número de ciclos porque con el intervalo adaptable los ciclos duran entre 0,5 y 2 s. Cuanto mayor, menos trabajo para la base y más tarda en verse un **borrado** o un cambio de **créditos**: peor caso `SDK_HUELLA_CADA_MS` más un intervalo, y nunca más que `SDK_LECTURA_COMPLETA_CADA_MS` (ver [Retraso de lo que solo ve la huella](#retraso-de-lo-que-solo-ve-la-huella)) |
+| `SDK_HUELLA_CADA` | no | - | La forma anterior, **en ciclos** (se sigue aceptando): `N` equivale a `N` ciclos del intervalo más largo (con intervalo fijo, exactamente N ciclos); `1` = en todos los ciclos. No se puede usar junto con `SDK_HUELLA_CADA_MS` |
 | `SDK_DB_TIMEOUT_CONSULTA_MS` | no | `5000` | Tiempo máximo de cada consulta; pasado ese tiempo la base la cancela y el SDK lo reintenta en el siguiente ciclo |
 | `SDK_METRICAS_PUERTO` | no | `9464` | Puerto del endpoint `GET /metrics` para Prometheus (ver [Métricas](#métricas-para-prometheus)). `0` lo desactiva |
 | `SDK_METRICAS_DIRECCION` | no | `0.0.0.0` | Interfaz en la que escucha `/metrics` (en Docker no se publica al equipo; fuera de Docker conviene `127.0.0.1`) |
@@ -142,7 +147,7 @@ El certificado del motor es válido para `localhost`, `127.0.0.1` e `ingest`, as
    Siempre se hace carga completa al arrancar: es simple y segura, porque el motor acepta cualquier `seq` en una carga.
    Si la base o el motor aún no responden, reintenta con espera creciente (1, 2, 4... hasta 30 s).
 2. Abre **un solo stream** `SyncChanges` y **lo mantiene** durante toda la vida del agente.
-3. **Cada intervalo** (2 s) lee la base (ver "Detección de cambios") y compara con lo último que el motor confirmó. Cada diferencia es un evento:
+3. **Cada intervalo** (adaptable: 0,5 a 2 s; ver [Intervalo de lectura adaptable](#intervalo-de-lectura-adaptable)) lee la base (ver "Detección de cambios") y compara con lo último que el motor confirmó. Cada diferencia es un evento:
 
    | Qué pasó con el grupo | Evento |
    |---|---|
@@ -196,26 +201,85 @@ cada 2 s). Cada lectura es una transacción corta; la conexión no queda "en tra
 (`SDK_DB_TIMEOUT_CONSULTA_MS`). Si la conexión se cae (la base se reinició, un cortafuegos la cortó), la reabre y reintenta
 en el acto; otros fallos se avisan (`WARN`) y se reintentan en el siguiente ciclo, como antes.
 
+### Intervalo de lectura adaptable
+
+Antes el SDK leía la base cada intervalo **fijo** (2 s): lo bastante barato en reposo, pero lento durante una matrícula, cuando los
+cupos cambian cada segundo y las sugerencias que el motor da a los estudiantes quedan viejas. Leer cada 500 ms todo el tiempo lo arregla,
+pero cuesta cuatro veces más lecturas también cuando nadie matricula. El intervalo adaptable pide a la base **lo que hace falta en cada
+momento**:
+
+| Situación | Qué hace el SDK |
+|---|---|
+| Un ciclo trae algún cambio (envía cupos, un grupo nuevo, una carga completa...) | El intervalo baja **de golpe** al mínimo (`SDK_INTERVALO_MIN_MS`, 500 ms) |
+| `SDK_INTERVALO_CICLOS_VACIOS` ciclos seguidos sin cambios (3) | El intervalo se multiplica por `SDK_INTERVALO_FACTOR_SUBIDA` (1,5), sin pasar de `SDK_INTERVALO_MAX_MS` (2 s) |
+| La lectura de la base tardó mucho | El intervalo no baja de `SDK_INTERVALO_FACTOR_LECTURA` (5) veces esa duración ([protección](#si-la-base-está-lenta-la-protección)) |
+
+Con los valores por defecto, tras el último cambio el intervalo recorre 0,5 s, 0,75 s, 1,13 s, 1,69 s y 2 s: tarda unos 14 s de
+silencio en volver al máximo. Por eso una ráfaga con pausas cortas (una matrícula) se mantiene en 0,5 s y un catálogo quieto
+se lee cada 2 s.
+
+**Por qué esta política.** Bajar de golpe y subir despacio es asimétrico a propósito: los cambios llegan en ráfagas, así que cuando
+acaba de haber uno es probable que llegue otro, y esperar poco es lo que evita las sugerencias viejas; en cambio, un solo ciclo vacío
+no dice que la ráfaga terminó, y subir de a poco evita que una pausa de un segundo nos deje otra vez leyendo cada 2 s en pleno día de
+matrícula. El único costo de la política es que el **primer** cambio después de un rato en silencio espera hasta el máximo (2 s, como
+antes); los siguientes de la ráfaga ya se ven en 0,5 s. Los números que justifican los valores por defecto están en
+[`bench/results/sdk-intervalo-adaptable.md`](../bench/results/sdk-intervalo-adaptable.md). En resumen (1 871 grupos, una sola máquina):
+
+| | Fijo 2 s | Fijo 500 ms | Adaptable (0,5 a 2 s) |
+|---|---:|---:|---:|
+| Reposo: consultas a la base por minuto | 91 | 356 | 147 (con 14 cambios en 5 min; ~91 si no hay ninguno) |
+| Con 5 matrículas/s: consultas por minuto / ms de base por minuto | 90 / 87 | 350 / 173 | 342 / 170 |
+| Con 5 matrículas/s: retraso mediano / p99 de un cambio de cupo | 1,15 s / 2,15 s | 0,31 s / 0,62 s | 0,31 s / 0,62 s |
+| Día de matrícula, 2 500 estudiantes: sugerencias viejas | 43 % | 16 % | 17 % |
+| Día de matrícula, 2 500 estudiantes: retraso mediano del SDK | 1,50 s | 0,53 s | 0,53 s |
+
+Es decir: durante una matrícula se comporta como el fijo de 500 ms, y en reposo cuesta casi lo mismo que el fijo de 2 s.
+
+**Con cualquier base SQL.** Toda la lógica está en la capa de aplicación (`IntervaloAdaptable` y `Sincronizador`): solo necesita saber si
+el ciclo trajo cambios y cuánto tardó la lectura; no usa nada de PostgreSQL (ni `LISTEN/NOTIFY` ni otra cosa propia de un motor).
+
+**Intervalo fijo.** `SDK_INTERVALO_MS=2000` (la configuración de siempre) o `SDK_INTERVALO_MIN_MS=SDK_INTERVALO_MAX_MS` dejan el intervalo
+fijo. Una configuración anterior que solo definía `SDK_INTERVALO_MS` sigue funcionando igual; si **no** define ninguna de las variables
+de intervalo, desde 2026-12-10 el intervalo es adaptable (antes era fijo de 2 s).
+
+#### Si la base está lenta: la protección
+
+El intervalo se cuenta **entre** ciclos (el SDK lee, espera y vuelve a leer), así que una lectura lenta ya alarga el ciclo, pero no
+lo bastante. Si una lectura tarda 400 ms y el intervalo es 500 ms, la base pasaría casi la mitad del tiempo atendiendo al SDK. Para
+evitarlo, tras cada ciclo el SDK mide cuánto tardó la lectura y no deja que el intervalo baje de `SDK_INTERVALO_FACTOR_LECTURA`
+(5) veces esa duración: el SDK ocupa a la base como máximo 1/6 del tiempo. En ese caso el intervalo puede pasar del máximo
+(por ejemplo, 400 ms de lectura dan 2 s; 1 s de lectura da 5 s). Se ve en `sdk_intervalo_protegido_total` (cuántos ciclos
+pasaron por esta protección). Se aplica también con intervalo fijo, pero solo si la lectura es muy lenta (más de 1/5 del intervalo).
+Una lectura que falla (la base no responde) cuenta con lo que tardó en fallar y como un ciclo sin cambios.
+
 ### Retraso de lo que solo ve la huella
 
-La huella es lo más caro de un ciclo incremental (recorre las tablas de grupos, horarios y asignaturas), así que con
-`SDK_HUELLA_CADA=N` solo se calcula en 1 de cada N ciclos; los otros ciclos hacen una consulta trivial (`SELECT now()`) para tener la marca y
-leen los grupos modificados, igual que siempre. Qué cambia y qué no:
+La huella es lo más caro de un ciclo incremental (recorre las tablas de grupos, horarios y asignaturas), así que solo se calcula si pasaron
+al menos `SDK_HUELLA_CADA_MS` (10 s por defecto) desde la última vez; los otros ciclos hacen una consulta trivial (`SELECT now()`) para tener la
+marca y leen los grupos modificados, igual que siempre. Qué cambia y qué no:
+
+**Por qué por tiempo y no "cada N ciclos".** Con el intervalo adaptable los ciclos duran entre 0,5 y 2 s. Contar ciclos habría hecho que el
+costo de la huella y, sobre todo, el retraso de un borrado dependieran de lo ocupado que esté el catálogo: "cada 5 ciclos" son 2,5 s en plena
+matrícula (cuatro veces más huellas justo cuando la base está más cargada) y 10 s en reposo. Por tiempo, el costo es **constante** (unas 6
+huellas por minuto) y el retraso es predecible. `SDK_HUELLA_CADA` (en ciclos) se sigue aceptando por compatibilidad y se convierte a tiempo
+(`N` ciclos del intervalo más largo; con intervalo fijo es exactamente lo de antes).
 
 | Qué ocurre en la base | Quién lo ve | Retraso máximo hasta que el motor lo sabe |
 |---|---|---|
-| Cambio de **cupo**, horario, sede... de un grupo (la aplicación actualiza `updated_at`) | la lectura de cambios, en **cada** ciclo | el de siempre: un intervalo (2 s) más lo que tarda el motor; **no depende de N** |
+| Cambio de **cupo**, horario, sede... de un grupo (la aplicación actualiza `updated_at`) | la lectura de cambios, en **cada** ciclo | un intervalo (0,5 a 2 s según haya actividad) más lo que tarda el motor; **no depende de la huella** |
 | Un grupo **nuevo** (alta) | la lectura de cambios, en cada ciclo (tiene marca) | igual que el cupo; la huella lo "confirma" después con una lectura completa redundante que no envía nada |
-| Un grupo **borrado** o que deja de tener horario | solo la huella (no deja fila que leer) | hasta **N ciclos**: `N × (SDK_INTERVALO_MS + lo que tarda la lectura)`, unos 10 s con N = 5 |
-| Cambio de **créditos** de una asignatura o del tope de créditos | solo la huella (no tienen marca) | igual: hasta N ciclos |
+| Un grupo **borrado** o que deja de tener horario | solo la huella (no deja fila que leer) | `SDK_HUELLA_CADA_MS` más un intervalo más lo que tarda la lectura: **~12 s** en reposo (10 s + 2 s) y ~10,5 s en plena actividad |
+| Cambio de **créditos** de una asignatura o del tope de créditos | solo la huella (no tienen marca) | igual |
 | Cualquier cambio sin tocar `updated_at` | la lectura completa de respaldo | hasta `SDK_LECTURA_COMPLETA_CADA_MS` (60 s), no cambia |
 
-Como la lectura completa de respaldo también compara todo, **el retraso de un borrado o de un cambio de créditos nunca pasa de lo que
-valga `SDK_LECTURA_COMPLETA_CADA_MS`** (60 s por defecto, 30 ciclos), aunque `SDK_HUELLA_CADA` sea enorme. El peor caso con el valor por
-defecto se da cuando el borrado ocurre justo después de calcular una huella: se ve en la huella del 5.º ciclo siguiente, a ~10 s
-(5 ciclos de 2 s; algo más si la base tarda) y, en promedio, a la mitad. Para quien necesite verlo en el siguiente ciclo, basta
-`SDK_HUELLA_CADA=1`. Las métricas `sdk_huellas_total{estado="calculada"|"omitida"}` (ver [Métricas](#métricas-para-prometheus)) dicen
-cuántas se calcularon y cuántas se omitieron.
+Como la lectura completa de respaldo también compara todo (y sigue siendo **por tiempo**, así que no le afecta el intervalo variable),
+**el retraso de un borrado o de un cambio de créditos nunca pasa de lo que valga `SDK_LECTURA_COMPLETA_CADA_MS`** (60 s por defecto),
+aunque `SDK_HUELLA_CADA_MS` sea enorme. El peor caso con el valor por defecto se da cuando el borrado ocurre justo después de calcular una
+huella: el primer ciclo que ya pasó de los 10 s la calcula y la ve; si el ciclo anterior empezó un instante antes de cumplirse los 10 s,
+hay que esperar además un intervalo completo (2 s en reposo). En promedio, la mitad. Antes (5 ciclos de 2 s) el peor caso era ~10 s: el
+cambio es de ~2 s más en reposo y ninguno bajo actividad. Para verlo en el siguiente ciclo basta `SDK_HUELLA_CADA_MS=0`. Las métricas
+`sdk_huellas_total{estado="calculada"|"omitida"}` (ver [Métricas](#métricas-para-prometheus)) dicen cuántas se calcularon y cuántas se
+omitieron.
 
 ### Medidas (2026-12-05, universidad simulada)
 
@@ -238,7 +302,7 @@ el intervalo de 2 s). "Pérdidas ninguna" = al terminar, el motor y la base coin
 Con una base pequeña como esta los dos modos están muy por debajo del tope de TI del ADR 0010 (5 % de CPU); lo que decide en
 producción es el tamaño real de la base y que exista una marca de modificación confiable. Lo que queda del costo incremental
 es casi todo la consulta de huellas (que recorre las tablas de grupos y horarios); por eso la huella se calcula solo cada
-`SDK_HUELLA_CADA` ciclos (5 por defecto): en una corrida del 2026-12-09 (1 871 grupos, en reposo) el tiempo de consultas del SDK bajó de
+`SDK_HUELLA_CADA_MS` (10 s por defecto; el 2026-12-09 era "cada 5 ciclos", ver [Retraso de lo que solo ve la huella](#retraso-de-lo-que-solo-ve-la-huella)): en una corrida del 2026-12-09 (1 871 grupos, en reposo) el tiempo de consultas del SDK bajó de
 149 a 47 ms por minuto (-68 %), y con 5 matrículas por segundo de 172 a 83 (-51 %), sin cambiar el retraso de los cambios de
 cupo. Resultados y límites: [`bench/results/2026-12-09-huella-cada-n.md`](../bench/results/2026-12-09-huella-cada-n.md).
 
@@ -255,7 +319,10 @@ dependencia. Si el puerto no se puede abrir, el SDK **sigue sincronizando** sin 
 | `sdk_lectura_duracion_seconds{tipo}` | histograma | Cuánto tarda cada lectura de la base, por `tipo` |
 | `sdk_filas_leidas_total{tipo}` | contador | Filas que devolvió la base (el costo que el SDK le pone a la universidad) |
 | `sdk_cambios_publicados_total{tipo}` | contador | Cambios que el motor confirmó: `cupos`, `actualizado` (grupo nuevo o con horario, sede, jornada o cupo total distinto) y `borrado` |
-| `sdk_huellas_total{estado}` | contador | Huellas del catálogo, `calculada` u `omitida` (ver `SDK_HUELLA_CADA`). Cuentan las de las lecturas completas y las de los ciclos incrementales: con N = 5 y un catálogo quieto, `omitida` crece cuatro veces más rápido que `calculada` |
+| `sdk_huellas_total{estado}` | contador | Huellas del catálogo, `calculada` u `omitida` (ver `SDK_HUELLA_CADA_MS`). Cuentan las de las lecturas completas y las de los ciclos incrementales: con un catálogo quieto (ciclos de 2 s, huella cada 10 s), `omitida` crece cuatro veces más rápido que `calculada` |
+| `sdk_intervalo_actual_seconds` | gauge | Cuánto espera el SDK hasta la próxima lectura (el intervalo vigente; plano si el intervalo es fijo) |
+| `sdk_intervalo_cambios_total{sentido}` | contador | Veces que cambió el intervalo: `baja` (llegaron cambios) o `sube` (ciclos sin cambios) |
+| `sdk_intervalo_protegido_total` | contador | Ciclos en que la lectura de la base tardó tanto que el intervalo no pudo bajar a lo que pedía la política (base lenta o cargada) |
 | `sdk_cargas_completas_total` | contador | Cargas completas del catálogo al motor (arranque, resincronización, créditos...) |
 | `sdk_retraso_publicacion_seconds` | histograma | Segundos entre el cambio en la base (su marca `updated_at`) y la confirmación del motor. Solo en modo `incremental`; incluye el intervalo de lectura. Si el reloj de la base y el del SDK difieren, se ve como sesgo |
 | `sdk_errores_total{origen}` | contador | Errores recuperables: `base` (no se pudo leer), `motor` (no responde o rechazó una carga) y `stream` (se cayó el flujo de cambios) |
@@ -295,7 +362,7 @@ el catálogo por un corte breve, y si el motor no está de acuerdo (hueco), cae 
 
 ## Limitaciones
 
-- **Retraso por consulta periódica:** un cambio en la base llega al motor en hasta **~2 s** (el intervalo) más el tiempo
+- **Retraso por consulta periódica:** un cambio en la base llega al motor en hasta **~2 s** (el intervalo máximo; 0,5 s si ya hay actividad) más el tiempo
   del motor para propagarlo a sus réplicas (medidas abajo). La v2 implementa la opción B del
   [ADR 0010](../docs/adr/0010-deteccion-de-cambios-en-el-sdk.md) y la mide en la universidad simulada; esa decisión sigue
   **abierta** para producción: depende de que TI confirme el supuesto S3 y de que la base real tenga (o pueda tener) la marca
