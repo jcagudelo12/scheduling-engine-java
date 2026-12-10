@@ -50,7 +50,7 @@ incluso `sched-domain`, que `proto/` trae por sus conversiones). Una regla de Ar
 ```mermaid
 flowchart TB
     subgraph AD["Adaptadores"]
-        PG["postgres<br/>JDBC, consultas configurables"]
+        PG["jdbc<br/>FuenteJdbc + Dialecto<br/>PostgreSQL, MySQL/MariaDB, SQL Server, Oracle"]
         CDC["cdc<br/>(futuro)"]
         GRPC["grpc<br/>MotorGrpc"]
         FILE["archivo<br/>EstadoArchivo"]
@@ -77,7 +77,7 @@ flowchart TB
 sdk/src/main/java/sched/sdk/
   dominio/       Grupo, Franja, FotoCatalogo, Cambio, Diferencias, ConstructorDeFoto (puro, solo java.*)
   aplicacion/    Sincronizador (el ciclo), LectorIncremental y los puertos FuenteAcademica, OrigenIncremental, Motor, CanalDeCambios, EstadoLocal, Reloj
-  adaptadores/   postgres/, grpc/, archivo/
+  adaptadores/   jdbc/ (FuenteJdbc, Dialecto, Huella), grpc/, archivo/, metricas/
   Configuracion, Main
 ```
 
@@ -258,6 +258,12 @@ SELECT course_id, credits FROM sdk_asignaturas;
 SELECT max_credits FROM sdk_reglas;
 ```
 
+Esto es igual en **PostgreSQL, MySQL/MariaDB, SQL Server y Oracle** ([ADR 0016](adr/0016-sdk-para-cualquier-base-sql.md)): el SDK tiene un
+adaptador JDBC genérico (`FuenteJdbc`) y un `Dialecto` por base que solo encapsula lo que cambia (la hora del servidor, los tipos de fecha, el aislamiento
+de la transacción, el tiempo máximo por consulta y qué errores significan "se cayó la conexión"); se elige con `SDK_DB_DIALECTO` o por la URL JDBC.
+La huella de la lectura incremental la calcula el SDK en Java (suma de hashes de 64 bits, sin depender de funciones de la base) salvo en PostgreSQL, donde sigue siendo
+la vista `sdk_huellas`. Guía por base, esquemas de referencia y diferencias: [`sdk/README.md`](../sdk/README.md#usar-otra-base-de-datos).
+
 Una universidad real reemplaza estas tres consultas (`SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS`)
 por las suyas, manteniendo los **nombres de las columnas**; para la lectura incremental, además `SDK_SQL_CAMBIOS`
 (las mismas columnas de grupos más `updated_at`, filtrando `updated_at > ?`) y `SDK_SQL_HUELLAS`
@@ -274,14 +280,15 @@ la medianoche (no `HH:MM`).
 | `grpc` | Bloques (mismo `seq`, reglas solo en el primero, 200 por bloque), un solo stream a lo largo de varios ciclos | Servidor gRPC falso en el mismo proceso |
 | Aplicación (intervalo) | Bajar al mínimo con un cambio, subir ×1,5 cada 3 ciclos vacíos hasta el máximo, intervalo fijo, protección por lectura lenta, ráfagas con pausas, lectura que falla | `IntervaloAdaptable` puro, y `Sincronizador` con un reloj simulado que avanza en milisegundos (sin `sleep`) |
 | Aplicación (lectura incremental) | Fundir los cambios en la foto, solape sin eventos duplicados, huella por tiempo (no por ciclos), huellas distintas → lectura completa, créditos/tope → carga completa, lectura completa periódica | `LectorIncremental` con una base falsa en memoria |
-| `postgres` | Lectura y mapeo de columnas, rol de solo lectura, consulta de cambios, huellas, conexión reutilizada y reabierta tras `pg_terminate_backend`, tiempo máximo por consulta | PostgreSQL real con Testcontainers (crea las vistas con los SQL de `university/db/`) |
+| `jdbc` (contrato) | Lectura y mapeo de columnas, rol de solo lectura, consulta de cambios, huellas (que detectan alta, baja, créditos y tope), marcas de tiempo y zona, conexión reutilizada y reabierta tras matarla, tiempo máximo por consulta, y que el catálogo leído sea idéntico | Las mismas pruebas (`FuenteJdbcContratoTest`) contra una base real con Testcontainers: PostgreSQL siempre (crea las vistas con los SQL de `university/db/`); MySQL, MariaDB, SQL Server y Oracle con `-Psdk-multibase` (con los SQL de `sdk/esquemas/`) |
+| `jdbc` (unitarias) | Elección del dialecto, códigos de error de conexión de cada base, huella (orden, cambios), configuración | `DialectoTest`, `ConfiguracionTest` |
 | `archivo` | Ida y vuelta del estado y escritura atómica | Carpeta temporal |
 | Extremo a extremo | SDK real contra el motor real y la universidad simulada | `lab/run-demo.sh` (con `SIN_CATALOGO_DEMO=1`), `university/start.sh`, `sdk/start.sh` y `POST /combinations` con el token de la universidad |
 
 ## Pendiente (propuesta)
 
 1. **Métricas** (último `seq` confirmado, retraso, errores), además del registro.
-2. **Más bases de datos** y un archivo de configuración propio si hace falta.
+2. Un archivo de configuración propio si hace falta (las cuatro bases SQL más comunes ya están: [ADR 0016](adr/0016-sdk-para-cualquier-base-sql.md)).
 3. **Detección de menor latencia** (CDC o eventos de la universidad) como otros adaptadores de
    `FuenteAcademica`: sigue abierta para producción en el [ADR 0010](adr/0010-deteccion-de-cambios-en-el-sdk.md)
    (la lectura incremental ya está implementada y medida en la universidad simulada).

@@ -219,4 +219,78 @@ class ConfiguracionTest {
         env.put("SDK_METRICAS_PUERTO", "abc");
         assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env));
     }
+
+    // ---- Otras bases (ADR 0016) ----
+
+    @Test
+    void laBaseSeDetectaDeLaUrlYPostgresqlEsElComportamientoDeSiempre() {
+        Configuracion c = Configuracion.desde(minimo());
+        assertEquals(sched.sdk.adaptadores.jdbc.Dialecto.POSTGRESQL, c.dialecto());
+        assertEquals(java.time.ZoneOffset.UTC, c.zonaDb());
+        assertTrue(c.sqlHuellas().contains("sdk_huellas"), "en PostgreSQL la huella sigue siendo la vista");
+        assertTrue(c.incrementalPosible());
+    }
+
+    @Test
+    void cadaBaseSeDetectaDeSuUrlYLasQueNoTienenVistaDeHuellasLaCalculanEnJava() {
+        var casos = Map.of(
+                "jdbc:mysql://h:3306/u", sched.sdk.adaptadores.jdbc.Dialecto.MYSQL,
+                "jdbc:mariadb://h:3306/u", sched.sdk.adaptadores.jdbc.Dialecto.MYSQL,
+                "jdbc:sqlserver://h:1433;databaseName=u", sched.sdk.adaptadores.jdbc.Dialecto.SQLSERVER,
+                "jdbc:oracle:thin:@//h:1521/FREEPDB1", sched.sdk.adaptadores.jdbc.Dialecto.ORACLE);
+        casos.forEach((url, dialecto) -> {
+            Map<String, String> env = minimo();
+            env.put("SDK_DB_URL", url);
+            Configuracion c = Configuracion.desde(env);
+            assertEquals(dialecto, c.dialecto(), url);
+            assertEquals(null, c.sqlHuellas(), "huellas en Java: " + url);
+            assertTrue(c.sqlAhora().toLowerCase().contains("select"));
+            assertTrue(c.incrementalPosible());
+        });
+    }
+
+    @Test
+    void sdkDbDialectoManda() {
+        Map<String, String> env = minimo();
+        env.put("SDK_DB_URL", "jdbc:otracosa://h/u");
+        assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env), "URL desconocida sin dialecto");
+        env.put("SDK_DB_DIALECTO", "Oracle");
+        assertEquals(sched.sdk.adaptadores.jdbc.Dialecto.ORACLE, Configuracion.desde(env).dialecto());
+        env.put("SDK_DB_DIALECTO", "db2");
+        assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env));
+    }
+
+    @Test
+    void laZonaDeLaBaseYElModoDeHuellaSeValidan() {
+        Map<String, String> env = minimo();
+        env.put("SDK_DB_ZONA", "America/Bogota");
+        assertEquals(java.time.ZoneId.of("America/Bogota"), Configuracion.desde(env).zonaDb());
+        env.put("SDK_DB_ZONA", "Marte/Olimpo");
+        assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env));
+
+        Map<String, String> pg = minimo();
+        pg.put("SDK_HUELLA_MODO", "java");
+        assertEquals(null, Configuracion.desde(pg).sqlHuellas(), "PostgreSQL también puede calcular la huella en Java");
+        pg.put("SDK_SQL_HUELLAS", "SELECT 1");
+        assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(pg), "java + consulta propia");
+        pg.put("SDK_HUELLA_MODO", "otro");
+        assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(pg));
+
+        Map<String, String> mysql = minimo();
+        mysql.put("SDK_DB_URL", "jdbc:mysql://h/u");
+        mysql.put("SDK_HUELLA_MODO", "sql");
+        assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(mysql), "sql sin consulta por defecto");
+        mysql.put("SDK_SQL_HUELLAS", "SELECT 1");
+        assertEquals("SELECT 1", Configuracion.desde(mysql).sqlHuellas());
+    }
+
+    @Test
+    void conHuellasEnJavaBastaConUnaConsultaPropiaDeCambios() {
+        Map<String, String> env = minimo();
+        env.put("SDK_DB_URL", "jdbc:mysql://h/u");
+        env.put("SDK_SQL_GRUPOS", "SELECT 1");
+        assertFalse(Configuracion.desde(env).incrementalPosible());
+        env.put("SDK_SQL_CAMBIOS", "SELECT 2 WHERE ? IS NULL");
+        assertTrue(Configuracion.desde(env).incrementalPosible(), "la huella en Java sale de las consultas propias");
+    }
 }

@@ -1,4 +1,4 @@
-package sched.sdk.adaptadores.postgres;
+package sched.sdk.adaptadores.jdbc;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -6,7 +6,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -23,25 +24,28 @@ import sched.sdk.dominio.FilaGrupo;
 import sched.sdk.dominio.FotoCatalogo;
 
 /**
- * Lee el catálogo de una base PostgreSQL por JDBC con consultas configurables. Por defecto lee las vistas del
- * contrato (university/db/002_vistas_sdk.sql y 004_lectura_incremental.sql); cada universidad puede apuntar a sus propias
- * tablas siempre que las columnas se llamen igual:
+ * Lee el catálogo de cualquier base SQL con JDBC (PostgreSQL, MySQL/MariaDB, SQL Server u Oracle; ADR 0016) con consultas
+ * configurables. Todo lo que cambia entre bases está en el {@link Dialecto}; esta clase es igual para todas. Por defecto lee
+ * las vistas del contrato (university/db/002_vistas_sdk.sql y 004_lectura_incremental.sql, o su equivalente en
+ * sdk/esquemas/&lt;base&gt;/); cada universidad puede apuntar a sus propias tablas siempre que las columnas se llamen igual:
  * <ul>
  *   <li>grupos: {@code section_id, course_id, capacity, available_seats, shift, campus, day, start_minute, end_minute},
  *       una fila por franja horaria;</li>
  *   <li>asignaturas: {@code course_id, credits};</li>
  *   <li>reglas: {@code max_credits} (una fila; ninguna = sin tope);</li>
- *   <li>solo para la lectura incremental: <b>cambios</b>, igual que grupos pero con un parámetro {@code ?} (un
- *       {@code timestamptz}: los grupos modificados después de ese instante) y la columna extra {@code updated_at};
- *       y <b>huellas</b>: una fila con {@code group_count, group_id_hash, credits_hash, max_credits, db_now}.</li>
+ *   <li>solo para la lectura incremental: <b>cambios</b>, igual que grupos pero con un parámetro {@code ?} (una marca de
+ *       tiempo: los grupos modificados después de ese instante) y la columna extra {@code updated_at}; la <b>hora de la
+ *       base</b> ({@code db_now}); y las <b>huellas</b>: una fila con {@code group_count, group_id_hash, credits_hash,
+ *       max_credits, db_now} o, si no se indica la consulta, las calcula el SDK en Java con las consultas de grupos,
+ *       asignaturas y reglas (ver {@link Huella}).</li>
  * </ul>
- * Usa UNA conexión que reutiliza entre ciclos (solo lectura, {@code REPEATABLE READ}, con tiempo máximo por consulta y
- * {@code ApplicationName=sched-sdk} para que el DBA la reconozca). Cada lectura es una transacción corta que termina con
- * {@code commit}, así la conexión no queda "en transacción" entre ciclos. Si la conexión se cayó (reinicio de la base,
- * cierre por un cortafuegos, {@code pg_terminate_backend}), la descarta y reabre; si el fallo era de conexión, lo
- * reintenta una vez en el acto. Es un solo hilo: no es seguro para varios.
+ * Usa UNA conexión que reutiliza entre ciclos (solo lectura, con la mayor coherencia que ofrezca la base, con tiempo máximo
+ * por consulta y el nombre {@code sched-sdk} cuando la base lo permite, para que el DBA la reconozca). Cada lectura es una
+ * transacción corta que termina con {@code commit}, así la conexión no queda "en transacción" entre ciclos. Si la
+ * conexión se cayó (reinicio de la base, cierre por un cortafuegos, sesión matada por el DBA), la descarta y reabre; si
+ * el fallo era de conexión, lo reintenta una vez en el acto. Es un solo hilo: no es seguro para varios.
  */
-public final class FuentePostgres implements FuenteAcademica, OrigenIncremental, AutoCloseable {
+public final class FuenteJdbc implements FuenteAcademica, OrigenIncremental, AutoCloseable {
 
     private static final String COLUMNAS_GRUPOS = "section_id, course_id, capacity, available_seats, shift, campus, "
             + "day, start_minute, end_minute";
@@ -51,26 +55,24 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
     /** {@code updated_at} se pide para medir el retraso de publicación (si una consulta propia no la trae, solo no se mide). */
     public static final String SQL_CAMBIOS = "SELECT " + COLUMNAS_GRUPOS + ", updated_at FROM sdk_grupos_cambios "
             + "WHERE updated_at > ?";
-    /** {@code now()} es la hora de la base al empezar la transacción: de ahí sale la marca del próximo ciclo. */
-    public static final String SQL_HUELLAS = "SELECT group_count, group_id_hash, credits_hash, max_credits, now() AS db_now "
-            + "FROM sdk_huellas";
-
-    /** La hora de la base al empezar la transacción, sin huellas: la marca de un ciclo en que no se calculan. */
-    public static final String SQL_AHORA = "SELECT now() AS db_now";
 
     /** Tiempo máximo por consulta si no se indica otro. */
     public static final int TIEMPO_CONSULTA_MS = 5000;
 
-    private static final Logger log = LoggerFactory.getLogger(FuentePostgres.class);
+    private static final Logger log = LoggerFactory.getLogger(FuenteJdbc.class);
 
     private final String url;
     private final String usuario;
     private final String clave;
+    private final Dialecto dialecto;
+    private final ZoneId zona;
     private final String sqlGrupos;
     private final String sqlAsignaturas;
     private final String sqlReglas;
     private final String sqlCambios;
+    /** {@code null}: las huellas las calcula el SDK en Java ({@link Huella}). */
     private final String sqlHuellas;
+    private final String sqlAhora;
     private final int tiempoConsultaMs;
 
     private Connection conexion;
@@ -83,29 +85,51 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
     /** Cuándo se modificó cada grupo de la última lectura incremental. Solo se llena si hay métricas. */
     private final Map<String, Instant> modificados = new HashMap<>();
 
-    public FuentePostgres(String url, String usuario, String clave, String sqlGrupos, String sqlAsignaturas,
-                          String sqlReglas) {
-        this(url, usuario, clave, sqlGrupos, sqlAsignaturas, sqlReglas, SQL_CAMBIOS, SQL_HUELLAS, TIEMPO_CONSULTA_MS);
+    /** Con las consultas de cambios y huellas por defecto, el dialecto que corresponde a la URL y marcas en UTC. */
+    public FuenteJdbc(String url, String usuario, String clave, String sqlGrupos, String sqlAsignaturas, String sqlReglas) {
+        this(url, usuario, clave, dialectoDe(url), ZoneOffset.UTC, sqlGrupos, sqlAsignaturas, sqlReglas, SQL_CAMBIOS,
+                dialectoDe(url).sqlHuellas(), dialectoDe(url).sqlAhora(), TIEMPO_CONSULTA_MS);
     }
 
-    public FuentePostgres(String url, String usuario, String clave, String sqlGrupos, String sqlAsignaturas,
-                          String sqlReglas, String sqlCambios, String sqlHuellas, int tiempoConsultaMs) {
+    /**
+     * @param zona la zona en que la base guarda las fechas "sin zona" (MySQL, SQL Server, Oracle); PostgreSQL con
+     *             {@code timestamptz} no la usa
+     * @param sqlHuellas {@code null} para que el SDK calcule las huellas en Java
+     */
+    public FuenteJdbc(String url, String usuario, String clave, Dialecto dialecto, ZoneId zona, String sqlGrupos,
+                      String sqlAsignaturas, String sqlReglas, String sqlCambios, String sqlHuellas, String sqlAhora,
+                      int tiempoConsultaMs) {
         this.url = url;
         this.usuario = usuario;
         this.clave = clave;
+        this.dialecto = dialecto;
+        this.zona = zona;
         this.sqlGrupos = sqlGrupos;
         this.sqlAsignaturas = sqlAsignaturas;
         this.sqlReglas = sqlReglas;
         this.sqlCambios = sqlCambios;
         this.sqlHuellas = sqlHuellas;
+        this.sqlAhora = sqlAhora;
         this.tiempoConsultaMs = tiempoConsultaMs;
+    }
+
+    private static Dialecto dialectoDe(String url) {
+        Dialecto d = Dialecto.desdeUrl(url);
+        if (d == null) {
+            throw new IllegalArgumentException("no se reconoce la base de la URL JDBC (" + url + "): indique el dialecto");
+        }
+        return d;
+    }
+
+    public Dialecto dialecto() {
+        return dialecto;
     }
 
     /**
      * Activa las métricas: cuenta las reconexiones y, en cada lectura incremental, guarda la marca {@code updated_at} de
      * los grupos que vuelven (solo los modificados, unos pocos; la lectura completa no la lee), para medir el retraso.
      */
-    public FuentePostgres conMetricas(Metricas metricas) {
+    public FuenteJdbc conMetricas(Metricas metricas) {
         this.metricas = metricas;
         return this;
     }
@@ -140,33 +164,38 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
     public LecturaCambios leerCambios(Instant desde, boolean conHuellas) throws FuenteNoDisponible {
         return enTransaccion(c -> {
             int filas = 0;
-            // Primero las huellas (o, si no se piden, solo la hora): la transacción y su "now()" empiezan aquí, antes
-            // de leer cualquier grupo.
+            // Primero las huellas (o, si no se piden, solo la hora): la transacción y la hora de la base empiezan aquí,
+            // antes de leer cualquier grupo.
             Huellas huellas = null;
             Instant marca;
-            try (PreparedStatement p = c.prepareStatement(conHuellas ? sqlHuellas : SQL_AHORA); ResultSet r = p.executeQuery()) {
-                r.next();
-                if (conHuellas) {
-                    huellas = new Huellas(r.getLong("group_count"), r.getLong("group_id_hash"), r.getLong("credits_hash"),
-                            r.getInt("max_credits"));
+            if (conHuellas && sqlHuellas != null) {
+                try (PreparedStatement p = preparar(c, sqlHuellas); ResultSet r = p.executeQuery()) {
+                    r.next();
+                    huellas = leerHuellasSql(r);
+                    marca = dialecto.leerMarca(r, r.findColumn("db_now"), zona);
+                    filas++;
                 }
-                marca = r.getObject("db_now", OffsetDateTime.class).toInstant();
+            } else {
+                marca = leerAhora(c);
                 filas++;
+                if (conHuellas) {
+                    huellas = huellasEnJava(c);
+                    filas += 3;
+                }
             }
             ConstructorDeFoto constructor = new ConstructorDeFoto();
             modificados.clear();
-            try (PreparedStatement p = c.prepareStatement(sqlCambios)) {
-                p.setObject(1, OffsetDateTime.ofInstant(desde, java.time.ZoneOffset.UTC));
+            try (PreparedStatement p = preparar(c, sqlCambios)) {
+                dialecto.fijarMarca(p, 1, desde, zona);
                 try (ResultSet r = p.executeQuery()) {
                     int columnaMarca = metricas == Metricas.NINGUNA ? 0 : columna(r, "updated_at");
                     while (r.next()) {
                         FilaGrupo fila = fila(r);
                         constructor.agregar(fila);
                         if (columnaMarca > 0) {
-                            OffsetDateTime marcaGrupo = r.getObject(columnaMarca, OffsetDateTime.class);
+                            Instant marcaGrupo = dialecto.leerMarca(r, columnaMarca, zona);
                             if (marcaGrupo != null) {
-                                modificados.merge(fila.idGrupo(), marcaGrupo.toInstant(),
-                                        (a, b) -> a.isAfter(b) ? a : b);
+                                modificados.merge(fila.idGrupo(), marcaGrupo, (x, y) -> x.isAfter(y) ? x : y);
                             }
                         }
                         filas++;
@@ -190,29 +219,34 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
         Instant marca = null;
         ConstructorDeFoto constructor = new ConstructorDeFoto();
         if (conHuellas) {
-            try (PreparedStatement p = c.prepareStatement(sqlHuellas); ResultSet r = p.executeQuery()) {
-                r.next();
-                huellas = new Huellas(r.getLong("group_count"), r.getLong("group_id_hash"), r.getLong("credits_hash"),
-                        r.getInt("max_credits"));
-                marca = r.getObject("db_now", OffsetDateTime.class).toInstant();
-                filas++;
+            if (sqlHuellas != null) {
+                try (PreparedStatement p = preparar(c, sqlHuellas); ResultSet r = p.executeQuery()) {
+                    r.next();
+                    huellas = leerHuellasSql(r);
+                    marca = dialecto.leerMarca(r, r.findColumn("db_now"), zona);
+                    filas++;
+                }
+            } else {
+                marca = leerAhora(c);
+                huellas = huellasEnJava(c);
+                filas += 4;
             }
         }
         // PreparedStatement (y no Statement): el driver los prepara en el servidor tras unos usos y se ahorra
         // planificar las vistas en cada ciclo.
-        try (PreparedStatement p = c.prepareStatement(sqlGrupos); ResultSet r = p.executeQuery()) {
+        try (PreparedStatement p = preparar(c, sqlGrupos); ResultSet r = p.executeQuery()) {
             while (r.next()) {
                 constructor.agregar(fila(r));
                 filas++;
             }
         }
-        try (PreparedStatement p = c.prepareStatement(sqlAsignaturas); ResultSet r = p.executeQuery()) {
+        try (PreparedStatement p = preparar(c, sqlAsignaturas); ResultSet r = p.executeQuery()) {
             while (r.next()) {
                 constructor.agregarCreditos(r.getString("course_id"), entero(r, "credits"));
                 filas++;
             }
         }
-        try (PreparedStatement p = c.prepareStatement(sqlReglas); ResultSet r = p.executeQuery()) {
+        try (PreparedStatement p = preparar(c, sqlReglas); ResultSet r = p.executeQuery()) {
             boolean hay = r.next();
             constructor.maxCreditos(hay ? entero(r, "max_credits") : Integer.valueOf(0));
             filas++;
@@ -220,6 +254,74 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
         FotoCatalogo foto = constructor.construir();
         avisarDescartados(constructor.descartados());
         return new LecturaCompleta(foto, marca, huellas, filas);
+    }
+
+    private PreparedStatement preparar(Connection c, String sql) throws SQLException {
+        PreparedStatement p = c.prepareStatement(sql);
+        try {
+            dialecto.limitarConsulta(p, tiempoConsultaMs);
+        } catch (SQLException e) {
+            p.close();
+            throw e;
+        }
+        return p;
+    }
+
+    /** La hora de la base (UTC): primera consulta de la transacción, de ahí sale la marca del próximo ciclo. */
+    private Instant leerAhora(Connection c) throws SQLException {
+        try (PreparedStatement p = preparar(c, sqlAhora); ResultSet r = p.executeQuery()) {
+            r.next();
+            return dialecto.leerMarca(r, r.findColumn("db_now"), zona);
+        }
+    }
+
+    private static Huellas leerHuellasSql(ResultSet r) throws SQLException {
+        return new Huellas(r.getLong("group_count"), r.getLong("group_id_hash"), r.getLong("credits_hash"),
+                r.getInt("max_credits"));
+    }
+
+    /**
+     * La huella calculada aquí (portable: ver {@link Huella}) con las mismas consultas de grupos, asignaturas y reglas: solo
+     * baja los identificadores (sin repetir los de grupos con varias franjas) y los pares asignatura-créditos. Cuenta lo
+     * mismo que {@code sdk_huellas} de PostgreSQL: cuántos grupos hay, quiénes son, los créditos y el tope.
+     */
+    private Huellas huellasEnJava(Connection c) throws SQLException {
+        long grupos = 0;
+        long huellaGrupos = 0;
+        long huellaCreditos = 0;
+        String distintos = "SELECT DISTINCT section_id FROM (" + sinPuntoYComa(sqlGrupos) + ") g";
+        try (PreparedStatement p = preparar(c, distintos); ResultSet r = p.executeQuery()) {
+            while (r.next()) {
+                String id = r.getString(1);
+                if (id != null) {
+                    grupos++;
+                    huellaGrupos += Huella.de(id);
+                }
+            }
+        }
+        try (PreparedStatement p = preparar(c, sqlAsignaturas); ResultSet r = p.executeQuery()) {
+            while (r.next()) {
+                String id = r.getString("course_id");
+                if (id != null) {
+                    huellaCreditos += Huella.de(id, r.getLong("credits"));
+                }
+            }
+        }
+        int maxCreditos = 0;
+        try (PreparedStatement p = preparar(c, sqlReglas); ResultSet r = p.executeQuery()) {
+            if (r.next()) {
+                maxCreditos = r.getInt("max_credits");
+            }
+        }
+        return new Huellas(grupos, huellaGrupos, huellaCreditos, maxCreditos);
+    }
+
+    private static String sinPuntoYComa(String sql) {
+        String t = sql.strip();
+        while (t.endsWith(";")) {
+            t = t.substring(0, t.length() - 1).strip();
+        }
+        return t;
     }
 
     /** Posición (desde 1) de la columna con ese nombre, o 0 si la consulta no la trae. */
@@ -257,7 +359,7 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
 
     /**
      * Ejecuta una lectura en una transacción sobre la conexión persistente. Si la conexión estaba abierta de antes y el
-     * fallo es de conexión (SQLState 08xxx o 57Pxx: cortada, base reiniciada, backend terminado), la reabre y lo
+     * fallo es de conexión (lo decide el dialecto y, si no, {@code isValid}: cortada, base reiniciada, sesión matada), la reabre y lo
      * intenta una vez más en el acto; cualquier otro fallo descarta la conexión y se informa (el próximo ciclo abre una nueva).
      */
     private <T> T enTransaccion(Lectura<T> lectura) throws FuenteNoDisponible {
@@ -265,8 +367,9 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
         try {
             return intentar(lectura);
         } catch (SQLException e) {
+            boolean caida = reutilizada && esFalloDeConexion(e);
             descartarConexion();
-            if (reutilizada && esFalloDeConexion(e)) {
+            if (caida) {
                 log.info("La conexión a la base se había caído ({}); se reabre", e.getMessage());
                 try {
                     return intentar(lectura);
@@ -276,6 +379,21 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
                 }
             }
             throw new FuenteNoDisponible("error leyendo la base de datos: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Un fallo es "de conexión" si el dialecto lo reconoce por su código o, si no, si la conexión ya no responde a
+     * {@link Connection#isValid} (la comprobación estándar de JDBC, igual en todas las bases).
+     */
+    private boolean esFalloDeConexion(SQLException e) {
+        if (dialecto.esFalloDeConexion(e)) {
+            return true;
+        }
+        try {
+            return conexion == null || conexion.isClosed() || !conexion.isValid(2);
+        } catch (SQLException ignorada) {
+            return true;
         }
     }
 
@@ -291,16 +409,13 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
             Properties propiedades = new Properties();
             propiedades.setProperty("user", usuario);
             propiedades.setProperty("password", clave);
-            propiedades.setProperty("connectTimeout", "5");   // segundos
-            propiedades.setProperty("socketTimeout", "30");
-            propiedades.setProperty("tcpKeepAlive", "true");
-            propiedades.setProperty("ApplicationName", "sched-sdk");
-            propiedades.setProperty("options", "-c statement_timeout=" + tiempoConsultaMs);
+            dialecto.propiedades(propiedades, tiempoConsultaMs);
             Connection nueva = DriverManager.getConnection(url, propiedades);
             try {
+                dialecto.iniciarSesion(nueva, tiempoConsultaMs);
                 nueva.setReadOnly(true);
                 nueva.setAutoCommit(false);
-                nueva.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+                dialecto.aislamiento(nueva);
             } catch (SQLException e) {
                 cerrarSilencioso(nueva);
                 throw e;
@@ -313,11 +428,6 @@ public final class FuentePostgres implements FuenteAcademica, OrigenIncremental,
             log.debug("Conexión nueva a la base de datos (n.º {})", conexionesAbiertas);
         }
         return conexion;
-    }
-
-    private static boolean esFalloDeConexion(SQLException e) {
-        String estado = e.getSQLState();
-        return estado != null && (estado.startsWith("08") || estado.startsWith("57P"));
     }
 
     private void descartarConexion() {

@@ -5,7 +5,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
-import sched.sdk.adaptadores.postgres.FuentePostgres;
+import java.time.DateTimeException;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import sched.sdk.adaptadores.jdbc.Dialecto;
+import sched.sdk.adaptadores.jdbc.FuenteJdbc;
 import sched.sdk.aplicacion.IntervaloAdaptable.Politica;
 
 /**
@@ -14,7 +18,8 @@ import sched.sdk.aplicacion.IntervaloAdaptable.Politica;
  */
 public record Configuracion(
         String dbUrl, String dbUsuario, String dbClave,
-        String sqlGrupos, String sqlAsignaturas, String sqlReglas, String sqlCambios, String sqlHuellas,
+        Dialecto dialecto, ZoneId zonaDb,
+        String sqlGrupos, String sqlAsignaturas, String sqlReglas, String sqlCambios, String sqlHuellas, String sqlAhora,
         String motor, boolean tls, Path tlsCert, Path tlsLlave, Path tlsCa,
         Politica intervalo, Duration esperaRespuesta, Duration esperaCarga, int gruposPorBloque, Path estado,
         Deteccion deteccion, Duration solape, Duration lecturaCompletaCada, Duration huellaCada, int tiempoConsultaMs,
@@ -75,13 +80,16 @@ public record Configuracion(
             case "completa" -> Deteccion.COMPLETA;
             default -> throw new ConfiguracionInvalida("SDK_DETECCION debe ser incremental o completa, no '" + modo + "'");
         };
+        String dbUrl = obligatorio(env, "SDK_DB_URL");
+        Dialecto dialecto = dialecto(env, dbUrl);
         return new Configuracion(
-                obligatorio(env, "SDK_DB_URL"), obligatorio(env, "SDK_DB_USUARIO"), clave,
-                valor(env, "SDK_SQL_GRUPOS", FuentePostgres.SQL_GRUPOS),
-                valor(env, "SDK_SQL_ASIGNATURAS", FuentePostgres.SQL_ASIGNATURAS),
-                valor(env, "SDK_SQL_REGLAS", FuentePostgres.SQL_REGLAS),
-                valor(env, "SDK_SQL_CAMBIOS", FuentePostgres.SQL_CAMBIOS),
-                valor(env, "SDK_SQL_HUELLAS", FuentePostgres.SQL_HUELLAS),
+                dbUrl, obligatorio(env, "SDK_DB_USUARIO"), clave, dialecto, zonaDb(env),
+                valor(env, "SDK_SQL_GRUPOS", FuenteJdbc.SQL_GRUPOS),
+                valor(env, "SDK_SQL_ASIGNATURAS", FuenteJdbc.SQL_ASIGNATURAS),
+                valor(env, "SDK_SQL_REGLAS", FuenteJdbc.SQL_REGLAS),
+                valor(env, "SDK_SQL_CAMBIOS", FuenteJdbc.SQL_CAMBIOS),
+                sqlHuellas(env, dialecto),
+                valor(env, "SDK_SQL_AHORA", dialecto.sqlAhora()),
                 obligatorio(env, "SDK_MOTOR"), tls, cert, llave, ca,
                 politicaDeIntervalo(env),
                 Duration.ofMillis(entero(env, "SDK_TIMEOUT_RESPUESTA_MS", 10_000)),
@@ -91,8 +99,70 @@ public record Configuracion(
                 deteccion, Duration.ofMillis(entero(env, "SDK_SOLAPE_MS", 10_000)),
                 Duration.ofMillis(enteroOCero(env, "SDK_LECTURA_COMPLETA_CADA_MS", 60_000)),
                 huellaCada(env, politicaDeIntervalo(env)),
-                (int) entero(env, "SDK_DB_TIMEOUT_CONSULTA_MS", FuentePostgres.TIEMPO_CONSULTA_MS),
+                (int) entero(env, "SDK_DB_TIMEOUT_CONSULTA_MS", FuenteJdbc.TIEMPO_CONSULTA_MS),
                 puertoMetricas(env), valor(env, "SDK_METRICAS_DIRECCION", "0.0.0.0"));
+    }
+
+    /**
+     * La base: {@code SDK_DB_DIALECTO} (postgresql, mysql, mariadb, sqlserver u oracle) o, si falta, la que dice la URL JDBC
+     * ({@code jdbc:postgresql:}, {@code jdbc:mysql:}, {@code jdbc:mariadb:}, {@code jdbc:sqlserver:}, {@code jdbc:oracle:}).
+     */
+    private static Dialecto dialecto(Map<String, String> env, String url) {
+        String nombre = valor(env, "SDK_DB_DIALECTO", null);
+        if (nombre != null) {
+            try {
+                return Dialecto.desdeNombre(nombre);
+            } catch (IllegalArgumentException e) {
+                throw new ConfiguracionInvalida("SDK_DB_DIALECTO: " + e.getMessage());
+            }
+        }
+        Dialecto detectado = Dialecto.desdeUrl(url);
+        if (detectado == null) {
+            throw new ConfiguracionInvalida("no se reconoce la base de SDK_DB_URL; indique SDK_DB_DIALECTO "
+                    + "(postgresql, mysql, mariadb, sqlserver u oracle)");
+        }
+        return detectado;
+    }
+
+    /** La zona en que la base guarda las fechas "sin zona" (UTC por defecto); no aplica a PostgreSQL con timestamptz. */
+    private static ZoneId zonaDb(Map<String, String> env) {
+        String zona = valor(env, "SDK_DB_ZONA", null);
+        if (zona == null) {
+            return ZoneOffset.UTC;
+        }
+        try {
+            return ZoneId.of(zona.strip());
+        } catch (DateTimeException e) {
+            throw new ConfiguracionInvalida("SDK_DB_ZONA debe ser una zona como UTC o America/Bogota, no '" + zona + "'");
+        }
+    }
+
+    /**
+     * Las huellas: con {@code SDK_SQL_HUELLAS} las calcula esa consulta; si no, {@code SDK_HUELLA_MODO} (auto por defecto:
+     * la vista {@code sdk_huellas} en PostgreSQL y el SDK en Java en las demás; {@code java} fuerza el cálculo en Java).
+     * {@code null} = en Java.
+     */
+    private static String sqlHuellas(Map<String, String> env, Dialecto dialecto) {
+        String propia = valor(env, "SDK_SQL_HUELLAS", null);
+        String modo = valor(env, "SDK_HUELLA_MODO", "auto").toLowerCase();
+        return switch (modo) {
+            case "auto" -> propia != null ? propia : dialecto.sqlHuellas();
+            case "java" -> {
+                if (propia != null) {
+                    throw new ConfiguracionInvalida("SDK_HUELLA_MODO=java no se combina con SDK_SQL_HUELLAS");
+                }
+                yield null;
+            }
+            case "sql" -> {
+                String sql = propia != null ? propia : dialecto.sqlHuellas();
+                if (sql == null) {
+                    throw new ConfiguracionInvalida("SDK_HUELLA_MODO=sql en " + dialecto.nombre()
+                            + " necesita SDK_SQL_HUELLAS (no hay consulta por defecto)");
+                }
+                yield sql;
+            }
+            default -> throw new ConfiguracionInvalida("SDK_HUELLA_MODO debe ser auto, java o sql, no '" + modo + "'");
+        };
     }
 
     /**
@@ -221,9 +291,11 @@ public record Configuracion(
      * asignaturas o reglas pero no las de cambios y huellas, no hay cómo leer solo lo modificado: se usa la lectura completa.
      */
     public boolean incrementalPosible() {
-        boolean propias = !sqlGrupos.equals(FuentePostgres.SQL_GRUPOS) || !sqlAsignaturas.equals(FuentePostgres.SQL_ASIGNATURAS)
-                || !sqlReglas.equals(FuentePostgres.SQL_REGLAS);
-        boolean cambiosPropios = !sqlCambios.equals(FuentePostgres.SQL_CAMBIOS) && !sqlHuellas.equals(FuentePostgres.SQL_HUELLAS);
+        boolean propias = !sqlGrupos.equals(FuenteJdbc.SQL_GRUPOS) || !sqlAsignaturas.equals(FuenteJdbc.SQL_ASIGNATURAS)
+                || !sqlReglas.equals(FuenteJdbc.SQL_REGLAS);
+        // Las huellas en Java (null) salen de las mismas consultas de grupos, asignaturas y reglas: sirven con las propias.
+        boolean huellasUtilizables = sqlHuellas == null || !sqlHuellas.equals(dialecto.sqlHuellas());
+        boolean cambiosPropios = !sqlCambios.equals(FuenteJdbc.SQL_CAMBIOS) && huellasUtilizables;
         return !propias || cambiosPropios;
     }
 
@@ -245,7 +317,7 @@ public record Configuracion(
 
     @Override
     public String toString() {
-        return "Configuracion[db=" + dbUrl + ", usuario=" + dbUsuario + ", motor=" + motor + ", tls=" + tls
+        return "Configuracion[db=" + dbUrl + ", dialecto=" + dialecto.nombre() + ", usuario=" + dbUsuario + ", motor=" + motor + ", tls=" + tls
                 + ", deteccion=" + deteccion + ", solape=" + solape + ", lecturaCompletaCada=" + lecturaCompletaCada + ", huellaCada=" + huellaCada
                 + ", metricas=" + (metricasPuerto == 0 ? "desactivadas" : metricasDireccion + ":" + metricasPuerto)
                 + ", intervalo=" + intervalo.min().toMillis() + (intervalo.esFija() ? " ms (fijo)" : "-" + intervalo.max().toMillis() + " ms (adaptable)") + ", gruposPorBloque=" + gruposPorBloque + ", estado=" + estado + "]";

@@ -23,6 +23,7 @@ notas fechadas o lo reemplaza otro. Términos técnicos: [conceptos-base.md](../
 | [0013](0013-filtros-estrictos-del-estudiante.md) | Aplicar filtros estrictos del estudiante (jornada, sede y franjas) antes de buscar, y devolver 5 combinaciones por defecto | Aceptado |
 | [0014](0014-universidad-simulada-y-sdk.md) | Construir una universidad simulada (PostgreSQL y FastAPI) y desarrollar contra ella el SDK en Java | Aceptado |
 | [0015](0015-cache-aot.md) | Arrancar cada réplica con una caché AOT de la JVM entrenada al construir la imagen | Aceptado |
+| [0016](0016-sdk-para-cualquier-base-sql.md) | Hacer que el SDK lea cualquier base SQL (PostgreSQL, MySQL/MariaDB, SQL Server y Oracle) | Aceptado |
 
 Los ADR 0008 a 0011 salen del [análisis de calidad](../calidad/README.md) (escenarios E1 a E5).
 
