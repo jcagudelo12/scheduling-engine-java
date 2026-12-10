@@ -1806,9 +1806,9 @@
     "semantic_hash": ""
   },
   "docs/adr/README.md": {
-    "mtime": 1796922406.6815639,
-    "seen": 1796922435.1755466,
-    "ast_hash": "39b4835c27850d996a6427ce495554e4",
+    "mtime": 1796933413.307409,
+    "seen": 1796933433.877944,
+    "ast_hash": "7eeb383223a558a4cc15c6458da050f8",
     "semantic_hash": ""
   },
   "docs/api-http.md": {
@@ -1962,9 +1962,9 @@
     "semantic_hash": "55c4cb68fc256b2801a83824bbd5b0c9"
   },
   "solver/README.md": {
-    "mtime": 1796816596.867096,
-    "seen": 1796816614.3004773,
-    "ast_hash": "7ea12de0eef263079313def8f73d0cf6",
+    "mtime": 1796933413.3077812,
+    "seen": 1796933433.886535,
+    "ast_hash": "a0abdb41ad1d092805969f4e25bc8e41",
     "semantic_hash": ""
   },
   "bench/results/cpu.png": {
@@ -1986,9 +1986,9 @@
     "semantic_hash": ""
   },
   "docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md": {
-    "mtime": 1796816596.8669572,
-    "seen": 1796816614.2959964,
-    "ast_hash": "f6e9c85431bc77cabae1439a1c6a151a",
+    "mtime": 1796933413.307409,
+    "seen": 1796933433.8771183,
+    "ast_hash": "b0ad31be7b48f9cc860c813060091ad8",
     "semantic_hash": ""
   },
   "lab/experiment_tab.py": {
@@ -2892,9 +2892,9 @@
     "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/RankedSearch.java": {
-    "mtime": 1796816596.8678677,
-    "seen": 1796816614.2899382,
-    "ast_hash": "022325436fe2d20210e5fbf6619ec9b7",
+    "mtime": 1796933413.3084393,
+    "seen": 1796933433.8693485,
+    "ast_hash": "c50c1132c6f8df2a8ee978234b408dfc",
     "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/Ranking.java": {
@@ -2958,9 +2958,9 @@
     "semantic_hash": ""
   },
   "solver/src/test/java/sched/solver/TailPruningTest.java": {
-    "mtime": 1796816596.8681824,
-    "seen": 1796816614.290642,
-    "ast_hash": "3f9c1a945e4133682ce93702f4a4212f",
+    "mtime": 1796933413.3084393,
+    "seen": 1796933433.8706121,
+    "ast_hash": "dcce358c00cc992fcb19d98c84f2a410",
     "semantic_hash": ""
   },
   "bench/results/cola-de-busqueda.md": {
@@ -3603,6 +3603,18 @@
     "mtime": 1796922406.682845,
     "seen": 1796922435.1768997,
     "ast_hash": "6ba5814886e3d7c6b1135e5c30757b8a",
+    "semantic_hash": ""
+  },
+  "bench/results/busquedas-completas.md": {
+    "mtime": 1796933413.307409,
+    "seen": 1796933433.8738577,
+    "ast_hash": "408e9c73f30ae2aed304ff7280c3bf48",
+    "semantic_hash": ""
+  },
+  "docs/adr/0017-probar-que-no-hay-menos-dias-para-podar-los-criterios.md": {
+    "mtime": 1796933413.307409,
+    "seen": 1796933433.8779383,
+    "ast_hash": "4a5b511d161791f69cbe5c91f1958e1b",
     "semantic_hash": ""
   }
 }
