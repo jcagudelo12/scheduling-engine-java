@@ -116,7 +116,7 @@ class LectorIncrementalTest {
         return new LectorIncremental(base, relojFalso, solape, completaCada);
     }
 
-    LectorIncremental nuevoConHuellaCada(int huellaCada, Metricas metricas) {
+    LectorIncremental nuevoConHuellaCada(Duration huellaCada, Metricas metricas) {
         Reloj relojFalso = new Reloj() {
             @Override
             public Instant ahora() {
@@ -319,9 +319,9 @@ class LectorIncrementalTest {
     }
 
     @Test
-    void conHuellaCadaNSoloSeCalculaUnaDeCadaNLecturasIncrementales() throws Exception {
+    void conHuellaCadaSeisSegundosYCiclosDeDosSoloSeCalculaUnaDeCadaTres() throws Exception {
         ContadorDeHuellas contador = new ContadorDeHuellas();
-        lector = nuevoConHuellaCada(3, contador);
+        lector = nuevoConHuellaCada(Duration.ofSeconds(6), contador);
         lector.leer();                                    // primera lectura: completa, trae huellas
         for (int i = 0; i < 7; i++) {
             avanzar(2);
@@ -333,9 +333,9 @@ class LectorIncrementalTest {
     }
 
     @Test
-    void conHuellaCadaUnoSeCalculaEnTodosLosCiclos() throws Exception {
+    void conHuellaCadaCeroSeCalculaEnTodosLosCiclos() throws Exception {
         ContadorDeHuellas contador = new ContadorDeHuellas();
-        lector = nuevoConHuellaCada(1, contador);
+        lector = nuevoConHuellaCada(Duration.ZERO, contador);
         lector.leer();
         for (int i = 0; i < 4; i++) {
             avanzar(2);
@@ -347,8 +347,31 @@ class LectorIncrementalTest {
     }
 
     @Test
+    void laHuellaDependeDelTiempoNoDelNumeroDeCiclos() throws Exception {
+        // Huella cada 10 s con ciclos de 0,5 s: se calcula cada 10 s (cada 20 ciclos), no cada 5 ciclos.
+        ContadorDeHuellas contador = new ContadorDeHuellas();
+        lector = nuevoConHuellaCada(Duration.ofSeconds(10), contador);
+        lector.leer();
+        for (int i = 0; i < 40; i++) {
+            reloj = reloj.plusMillis(500);
+            lector.leer();
+        }
+        assertEquals(2, contador.calculadas - 1, "a los 10 s y a los 20 s");
+        assertEquals(38, contador.omitidas);
+        // Con ciclos de 4 s (más largos que antes): se calcula en cada ciclo que ya pasó de 10 s (a los 12 s).
+        contador = new ContadorDeHuellas();
+        lector = nuevoConHuellaCada(Duration.ofSeconds(10), contador);
+        lector.leer();
+        for (int i = 0; i < 3; i++) {
+            avanzar(4);
+            lector.leer();
+        }
+        assertEquals(List.of(false, false, true), base.huellasPedidas.subList(base.huellasPedidas.size() - 3, base.huellasPedidas.size()));
+    }
+
+    @Test
     void unBorradoSoloSeVeAlTocarLaHuellaPeroUnCambioDeCupoSeVeEnElActo() throws Exception {
-        lector = nuevoConHuellaCada(3, Metricas.NINGUNA);
+        lector = nuevoConHuellaCada(Duration.ofSeconds(6), Metricas.NINGUNA);
         lector.leer();
         avanzar(2);
         base.borrar("B");
@@ -372,7 +395,7 @@ class LectorIncrementalTest {
             public Instant ahora() { return reloj; }
             public void dormir(Duration d) { }
         };
-        lector = new LectorIncremental(base, relojFalso, Duration.ofSeconds(10), Duration.ofSeconds(60), 1000);
+        lector = new LectorIncremental(base, relojFalso, Duration.ofSeconds(10), Duration.ofSeconds(60), Duration.ofSeconds(2000));
         lector.leer();
         avanzar(2);
         base.borrar("B");

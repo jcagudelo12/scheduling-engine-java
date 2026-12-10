@@ -165,3 +165,27 @@ modificados. La lectura completa de seguridad cada 60 s no cambia.
 - **Observable.** `sdk_huellas_total{estado="calculada"|"omitida"}` en las métricas del SDK.
 - **Sigue abierto** lo de siempre para producción (supuesto S3, marca de modificación confiable en la base real): el valor de N debe revisarse con
   el tamaño y el costo reales de la huella en esa base; quien no acepte el retraso adicional fija `SDK_HUELLA_CADA=1`.
+
+## Nota (2026-12-10): intervalo de lectura adaptable y huella por tiempo
+
+El día de matrícula ([resultados](../../bench/results/dia-de-matricula.md)) mostró que el intervalo fijo de 2 s del SDK dejaba al motor ofreciendo
+cupos viejos: leer cada 500 ms bajó las "sugerencias viejas" del 41 % al 16 %. Pero leer cada 500 ms **siempre** cuadruplica las lecturas
+también en reposo, cuando nadie matricula. El SDK ahora **adapta el intervalo** (`SDK_INTERVALO_MIN_MS` = 500, `SDK_INTERVALO_MAX_MS` = 2000 por
+defecto), con una política en la capa de aplicación (`IntervaloAdaptable`), por lo que funciona con cualquier base SQL:
+
+- **Baja al mínimo en cuanto un ciclo trae un cambio; sube ×1,5 tras 3 ciclos seguidos sin cambios**, hasta el máximo. Asimétrica a propósito: los
+  cambios llegan en ráfagas, y un ciclo vacío no dice que la ráfaga terminó. Desde el último cambio tarda unos 14 s en volver a 2 s.
+- **Protección de la base:** el intervalo no baja de 5 veces lo que tardó la última lectura (`SDK_INTERVALO_FACTOR_LECTURA`; 0 la desactiva), de modo que
+  el SDK ocupa a la base como máximo 1/6 del tiempo aunque esté lenta. Se cuenta en `sdk_intervalo_protegido_total`.
+- **Compatibilidad:** `SDK_INTERVALO_MS` sigue siendo un intervalo fijo con el mismo significado (y `MIN = MAX` también). Lo único que cambia sin que
+  nadie toque nada es el valor por defecto: antes fijo de 2 s, ahora adaptable de 0,5 a 2 s.
+- **Medido** (1 871 grupos; [resultados](../../bench/results/sdk-intervalo-adaptable.md)): con 5 matrículas por segundo el adaptable da el mismo retraso
+  que el fijo de 500 ms (mediana 0,31 s frente a 1,15 s del fijo de 2 s) y en reposo cuesta casi lo mismo que el fijo de 2 s.
+
+**La huella pasa de "cada N ciclos" a "cada cierto tiempo"** (`SDK_HUELLA_CADA_MS`, 10 s por defecto; la nota del 2026-12-09 decía "5 ciclos de 2 s",
+que era lo mismo con intervalo fijo). Con ciclos de duración variable, contar ciclos habría hecho que el costo de la huella y el retraso de un
+borrado dependieran de la actividad: en plena matrícula (ciclos de 0,5 s) "cada 5 ciclos" son 2,5 s, cuatro veces más huellas justo cuando la
+base está más cargada. Por tiempo el costo es constante (unas 6 huellas por minuto). **Peor caso** para lo que solo ve la huella (un borrado de
+grupo, créditos o tope de créditos): `SDK_HUELLA_CADA_MS` más un intervalo más lo que tarda la lectura, es decir ~12 s en reposo (antes ~10 s) y
+~10,5 s con actividad; y nunca más que la lectura completa de respaldo (60 s, que ya era por tiempo). `SDK_HUELLA_CADA` (en ciclos) se sigue
+aceptando y se convierte a tiempo (N ciclos del intervalo más largo). Lo abierto para producción (supuesto S3) no cambia.

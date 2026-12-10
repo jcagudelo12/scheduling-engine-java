@@ -17,7 +17,10 @@
 #   DM_PIENSA_MIN/MAX     segundos que "piensa" antes de inscribirse (1 y 3)
 #   DM_REPLICAS           réplicas del motor (2)
 #   DM_API_TRABAJADORES   procesos de uvicorn de la universidad (1, como la imagen)
-#   DM_SDK_INTERVALO_MS   cada cuánto lee la base el SDK (2000, su valor por defecto)
+#   DM_SDK_INTERVALO_MS   intervalo FIJO de lectura del SDK (p. ej. 2000 = como antes de 2026-12-10; 500). Sin definir: el SDK usa su
+#                         intervalo adaptable por defecto (500 ms a 2 s). No se combina con DM_SDK_INTERVALO_MIN_MS / _MAX_MS
+#   DM_SDK_INTERVALO_MIN_MS, DM_SDK_INTERVALO_MAX_MS   límites del intervalo adaptable del SDK (vacío = el valor por defecto del SDK)
+#   DM_SDK_HUELLA_CADA_MS cada cuánto, como mínimo, calcula el SDK la huella del catálogo (vacío = 10 000 ms, su valor por defecto)
 #   DM_ETIQUETA           prefijo de los archivos de resultados (base); sirve para guardar otra configuración sin pisar la anterior
 #   DM_SALIDA             carpeta de resultados (bench/results/dia-de-matricula); los registros crudos van en SALIDA/crudos (no se versionan)
 #   DM_CALENTAMIENTO      estudiantes del nivel de calentamiento que se descarta (300; 0 = sin calentar)
@@ -54,7 +57,9 @@ export DM_API_TRABAJADORES=${DM_API_TRABAJADORES:-1}
 export DM_PUERTO_MOTOR=${DM_PUERTO_MOTOR:-18180} DM_PUERTO_UNIVERSIDAD=${DM_PUERTO_UNIVERSIDAD:-18170} DM_PUERTO_PROMETHEUS=${DM_PUERTO_PROMETHEUS:-19090}
 export DM_LB_CPUS=${DM_LB_CPUS:-4,5} DM_MOTOR_CPUS=${DM_MOTOR_CPUS:-6-9} DM_API_CPUS=${DM_API_CPUS:-10,11} DM_DB_CPUS=${DM_DB_CPUS:-12,13} DM_AUX_CPUS=${DM_AUX_CPUS:-14,15}
 K6_CPUS=${DM_K6_CPUS:-0-3}
-export SDK_INTERVALO_MS=${DM_SDK_INTERVALO_MS:-2000}
+# Vacío = el valor por defecto del SDK (sdk/docker-compose.yml pasa las variables vacías tal cual).
+export SDK_INTERVALO_MS=${DM_SDK_INTERVALO_MS:-} SDK_INTERVALO_MIN_MS=${DM_SDK_INTERVALO_MIN_MS:-} SDK_INTERVALO_MAX_MS=${DM_SDK_INTERVALO_MAX_MS:-}
+export SDK_HUELLA_CADA_MS=${DM_SDK_HUELLA_CADA_MS:-}
 PROY_MOTOR=dm-motor
 PROY_UNI=dm-universidad
 PROY_SDK=dm-sdk
@@ -176,7 +181,9 @@ API=$(compose_uni ps -q api)
 say "Cargando $POBLACION estudiantes en modo apertura (cupos completos, factor $FACTOR_CUPO)"
 compose_uni exec -T api python seed.py --estudiantes "$POBLACION" --apertura --factor-cupo "$FACTOR_CUPO"
 docker exec "$DB" psql -U universidad -d universidad -qc "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" >/dev/null
-say "Levantando el SDK (lectura cada $SDK_INTERVALO_MS ms)"
+if [ -n "$SDK_INTERVALO_MS" ]; then DESC_INTERVALO="intervalo fijo de $SDK_INTERVALO_MS ms"
+else DESC_INTERVALO="intervalo adaptable ${SDK_INTERVALO_MIN_MS:-500}-${SDK_INTERVALO_MAX_MS:-2000} ms"; fi
+say "Levantando el SDK ($DESC_INTERVALO)"
 compose_sdk up -d "${CONSTRUIR[@]}"
 SDK=$(compose_sdk ps -q sdk)
 

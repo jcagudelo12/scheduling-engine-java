@@ -32,8 +32,24 @@ class MetricasPrometheusTest {
                 "sdk_cambios_publicados_total{tipo=\"cupos\"} 0.0", "sdk_errores_total{origen=\"stream\"} 0.0",
                 "sdk_reconexiones_jdbc_total 0.0", "sdk_huellas_total{estado=\"calculada\"} 0.0",
                 "sdk_huellas_total{estado=\"omitida\"} 0.0", "sdk_cargas_completas_total 0.0", "sdk_ultima_sincronizacion_ok 0.0",
-                "sdk_stream_abierto 0.0", "sdk_retraso_publicacion_seconds_count 0",
+                "sdk_stream_abierto 0.0", "sdk_intervalo_actual_seconds 0.0", "sdk_intervalo_cambios_total{sentido=\"baja\"} 0.0",
+                "sdk_intervalo_cambios_total{sentido=\"sube\"} 0.0", "sdk_intervalo_protegido_total 0.0", "sdk_retraso_publicacion_seconds_count 0",
                 "sdk_lectura_duracion_seconds_count{tipo=\"completo\"} 0"}) {
+            assertTrue(t.contains(esperado), "falta " + esperado + " en:\n" + t);
+        }
+    }
+
+    @Test
+    void exponeElIntervaloActualSusCambiosYLaProteccion() throws IOException {
+        MetricasPrometheus m = new MetricasPrometheus();
+        m.intervalo(750);
+        m.cambioDeIntervalo(false);
+        m.cambioDeIntervalo(true);
+        m.cambioDeIntervalo(true);
+        m.intervaloProtegido();
+        String t = texto(m);
+        for (String esperado : new String[] {"sdk_intervalo_actual_seconds 0.75", "sdk_intervalo_cambios_total{sentido=\"baja\"} 2.0",
+                "sdk_intervalo_cambios_total{sentido=\"sube\"} 1.0", "sdk_intervalo_protegido_total 1.0"}) {
             assertTrue(t.contains(esperado), "falta " + esperado + " en:\n" + t);
         }
     }

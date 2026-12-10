@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import sched.sdk.adaptadores.postgres.FuentePostgres;
+import sched.sdk.aplicacion.IntervaloAdaptable.Politica;
 
 /**
  * La configuración del agente, leída de variables de entorno (docs en sdk/README.md). Nunca imprime la clave:
@@ -15,8 +16,8 @@ public record Configuracion(
         String dbUrl, String dbUsuario, String dbClave,
         String sqlGrupos, String sqlAsignaturas, String sqlReglas, String sqlCambios, String sqlHuellas,
         String motor, boolean tls, Path tlsCert, Path tlsLlave, Path tlsCa,
-        Duration intervalo, Duration esperaRespuesta, Duration esperaCarga, int gruposPorBloque, Path estado,
-        Deteccion deteccion, Duration solape, Duration lecturaCompletaCada, int huellaCada, int tiempoConsultaMs,
+        Politica intervalo, Duration esperaRespuesta, Duration esperaCarga, int gruposPorBloque, Path estado,
+        Deteccion deteccion, Duration solape, Duration lecturaCompletaCada, Duration huellaCada, int tiempoConsultaMs,
         int metricasPuerto, String metricasDireccion) {
 
     /** Cómo detecta los cambios: leyendo solo lo modificado (con redes de seguridad) o leyendo todo cada vez. */
@@ -27,8 +28,15 @@ public record Configuracion(
     /** Puerto de {@code /metrics} si no se indica otro (el habitual de los exportadores de Prometheus para agentes). */
     public static final int PUERTO_METRICAS_POR_DEFECTO = 9464;
 
-    /** Ciclos entre cálculos de la huella si no se indica otro. */
-    public static final int HUELLA_CADA_POR_DEFECTO = 5;
+    /**
+     * Tiempo mínimo entre cálculos de la huella si no se indica otro: 10 s, lo que daban 5 ciclos de 2 s (el valor anterior,
+     * medido el 2026-12-09), pero ahora no depende de cuánto dure cada ciclo.
+     */
+    public static final long HUELLA_CADA_MS_POR_DEFECTO = 10_000;
+
+    /** Intervalo de lectura adaptable si no se indica otro (medido en bench/results/sdk-intervalo-adaptable.md). */
+    public static final long INTERVALO_MIN_MS_POR_DEFECTO = 500;
+    public static final long INTERVALO_MAX_MS_POR_DEFECTO = 2000;
 
     /** Un valor obligatorio falta o es inválido. */
     public static final class ConfiguracionInvalida extends RuntimeException {
@@ -75,28 +83,93 @@ public record Configuracion(
                 valor(env, "SDK_SQL_CAMBIOS", FuentePostgres.SQL_CAMBIOS),
                 valor(env, "SDK_SQL_HUELLAS", FuentePostgres.SQL_HUELLAS),
                 obligatorio(env, "SDK_MOTOR"), tls, cert, llave, ca,
-                Duration.ofMillis(entero(env, "SDK_INTERVALO_MS", 2000)),
+                politicaDeIntervalo(env),
                 Duration.ofMillis(entero(env, "SDK_TIMEOUT_RESPUESTA_MS", 10_000)),
                 Duration.ofMillis(entero(env, "SDK_TIMEOUT_CARGA_MS", 60_000)),
                 (int) entero(env, "SDK_GRUPOS_POR_BLOQUE", 200),
                 Path.of(valor(env, "SDK_ESTADO", "sdk-estado.json")),
                 deteccion, Duration.ofMillis(entero(env, "SDK_SOLAPE_MS", 10_000)),
                 Duration.ofMillis(enteroOCero(env, "SDK_LECTURA_COMPLETA_CADA_MS", 60_000)),
-                huellaCada(env),
+                huellaCada(env, politicaDeIntervalo(env)),
                 (int) entero(env, "SDK_DB_TIMEOUT_CONSULTA_MS", FuentePostgres.TIEMPO_CONSULTA_MS),
                 puertoMetricas(env), valor(env, "SDK_METRICAS_DIRECCION", "0.0.0.0"));
     }
 
     /**
-     * {@code SDK_HUELLA_CADA}: cada cuántos ciclos incrementales se calcula la huella del catálogo (por defecto
-     * {@value #HUELLA_CADA_POR_DEFECTO}; 1 = en todos, como antes).
+     * El intervalo de lectura. Tres formas, de la más antigua a la más nueva:
+     * <ul>
+     *   <li>{@code SDK_INTERVALO_MS}: fijo (la configuración de siempre; mismo significado);</li>
+     *   <li>{@code SDK_INTERVALO_MIN_MS} y/o {@code SDK_INTERVALO_MAX_MS}: adaptable entre ambos (si falta uno, se usa el
+     *       valor por defecto, ajustado para que mínimo &lt;= máximo); igual a mínimo = máximo para un intervalo fijo;</li>
+     *   <li>nada: adaptable con los valores por defecto.</li>
+     * </ul>
+     * Usar {@code SDK_INTERVALO_MS} junto con MIN/MAX es ambiguo y se rechaza.
      */
-    private static int huellaCada(Map<String, String> env) {
-        long n = entero(env, "SDK_HUELLA_CADA", HUELLA_CADA_POR_DEFECTO);
-        if (n > 10_000) {
-            throw new ConfiguracionInvalida("SDK_HUELLA_CADA debe estar entre 1 y 10000");
+    private static Politica politicaDeIntervalo(Map<String, String> env) {
+        boolean fijoIndicado = valor(env, "SDK_INTERVALO_MS", null) != null;
+        boolean minIndicado = valor(env, "SDK_INTERVALO_MIN_MS", null) != null;
+        boolean maxIndicado = valor(env, "SDK_INTERVALO_MAX_MS", null) != null;
+        int vacios = (int) Math.min(entero(env, "SDK_INTERVALO_CICLOS_VACIOS", Politica.CICLOS_VACIOS_POR_DEFECTO), 1_000_000);
+        double subida = decimal(env, "SDK_INTERVALO_FACTOR_SUBIDA", Politica.FACTOR_SUBIDA_POR_DEFECTO, false);
+        double lectura = decimal(env, "SDK_INTERVALO_FACTOR_LECTURA", Politica.FACTOR_LECTURA_POR_DEFECTO, true);
+        long min;
+        long max;
+        if (fijoIndicado && (minIndicado || maxIndicado)) {
+            throw new ConfiguracionInvalida("SDK_INTERVALO_MS (intervalo fijo) no se combina con SDK_INTERVALO_MIN_MS / "
+                    + "SDK_INTERVALO_MAX_MS: use uno u otro (un intervalo fijo es MIN = MAX)");
+        } else if (fijoIndicado) {
+            min = max = entero(env, "SDK_INTERVALO_MS", 0);
+        } else {
+            min = entero(env, "SDK_INTERVALO_MIN_MS", maxIndicado
+                    ? Math.min(INTERVALO_MIN_MS_POR_DEFECTO, entero(env, "SDK_INTERVALO_MAX_MS", 0)) : INTERVALO_MIN_MS_POR_DEFECTO);
+            max = entero(env, "SDK_INTERVALO_MAX_MS", Math.max(INTERVALO_MAX_MS_POR_DEFECTO, min));
         }
-        return (int) n;
+        if (min > max) {
+            throw new ConfiguracionInvalida("SDK_INTERVALO_MIN_MS (" + min + ") no puede ser mayor que SDK_INTERVALO_MAX_MS (" + max + ")");
+        }
+        if (subida <= 1.0) {
+            throw new ConfiguracionInvalida("SDK_INTERVALO_FACTOR_SUBIDA debe ser mayor que 1");
+        }
+        return new Politica(Duration.ofMillis(min), Duration.ofMillis(max), vacios, subida, lectura);
+    }
+
+    /**
+     * Cada cuánto, como mínimo, se calcula la huella del catálogo. {@code SDK_HUELLA_CADA_MS} (por tiempo; 0 = en todos los
+     * ciclos; 10 000 por defecto). {@code SDK_HUELLA_CADA} (la forma anterior, en ciclos) se sigue aceptando: equivale a
+     * {@code N} ciclos del intervalo más largo (con intervalo fijo, exactamente N ciclos; N = 1 es en todos los ciclos).
+     * Indicar las dos es ambiguo y se rechaza.
+     */
+    private static Duration huellaCada(Map<String, String> env, Politica intervalo) {
+        boolean enMs = valor(env, "SDK_HUELLA_CADA_MS", null) != null;
+        boolean enCiclos = valor(env, "SDK_HUELLA_CADA", null) != null;
+        if (enMs && enCiclos) {
+            throw new ConfiguracionInvalida("SDK_HUELLA_CADA (en ciclos) no se combina con SDK_HUELLA_CADA_MS (en milisegundos): use solo la segunda");
+        }
+        if (enCiclos) {
+            long n = entero(env, "SDK_HUELLA_CADA", 1);
+            if (n > 10_000) {
+                throw new ConfiguracionInvalida("SDK_HUELLA_CADA debe estar entre 1 y 10000");
+            }
+            return n == 1 ? Duration.ZERO : intervalo.max().multipliedBy(n);
+        }
+        return Duration.ofMillis(enteroOCero(env, "SDK_HUELLA_CADA_MS", HUELLA_CADA_MS_POR_DEFECTO));
+    }
+
+    /** Un número decimal positivo; con {@code admiteCero}, también 0. */
+    private static double decimal(Map<String, String> env, String nombre, double porDefecto, boolean admiteCero) {
+        String v = valor(env, nombre, null);
+        if (v == null) {
+            return porDefecto;
+        }
+        try {
+            double d = Double.parseDouble(v.strip());
+            if (Double.isNaN(d) || Double.isInfinite(d) || d < 0 || (d == 0 && !admiteCero)) {
+                throw new ConfiguracionInvalida(nombre + " debe ser un número " + (admiteCero ? "mayor o igual a 0" : "positivo"));
+            }
+            return d;
+        } catch (NumberFormatException e) {
+            throw new ConfiguracionInvalida(nombre + " debe ser un número, no '" + v + "'");
+        }
     }
 
     /** {@code SDK_METRICAS_PUERTO}: 9464 por defecto; {@code 0} desactiva el endpoint {@code /metrics}. */
@@ -175,6 +248,6 @@ public record Configuracion(
         return "Configuracion[db=" + dbUrl + ", usuario=" + dbUsuario + ", motor=" + motor + ", tls=" + tls
                 + ", deteccion=" + deteccion + ", solape=" + solape + ", lecturaCompletaCada=" + lecturaCompletaCada + ", huellaCada=" + huellaCada
                 + ", metricas=" + (metricasPuerto == 0 ? "desactivadas" : metricasDireccion + ":" + metricasPuerto)
-                + ", intervalo=" + intervalo + ", gruposPorBloque=" + gruposPorBloque + ", estado=" + estado + "]";
+                + ", intervalo=" + intervalo.min().toMillis() + (intervalo.esFija() ? " ms (fijo)" : "-" + intervalo.max().toMillis() + " ms (adaptable)") + ", gruposPorBloque=" + gruposPorBloque + ", estado=" + estado + "]";
     }
 }

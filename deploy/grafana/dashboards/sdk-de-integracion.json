@@ -1,7 +1,7 @@
 {
   "uid": "sdk-de-integracion",
   "title": "SDK de integración",
-  "description": "El agente que lee la base de la universidad y publica sus cambios al motor: lecturas, cambios publicados, retraso, errores y reconexiones.",
+  "description": "El agente que lee la base de la universidad y publica sus cambios al motor: lecturas, intervalo de lectura, huellas, cambios publicados, retraso, errores y reconexiones.",
   "tags": [
     "sched-engine",
     "sdk"
@@ -648,6 +648,192 @@
     },
     {
       "type": "row",
+      "title": "Intervalo de lectura y huella",
+      "id": 19,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Intervalo de lectura actual",
+      "description": "Cuánto espera el SDK entre una lectura de la base y la siguiente. Con intervalo adaptable baja al mínimo cuando hay cambios y sube despacio cuando no los hay; si la base tarda en responder, no baja de 5 veces lo que tardó la lectura. Una línea plana es un intervalo fijo.",
+      "id": 20,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 15
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(sdk_intervalo_actual_seconds{job=\"sched-sdk\"})",
+          "legendFormat": "intervalo",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Cambios de intervalo y protección por minuto",
+      "description": "baja: el intervalo bajó (llegaron cambios); sube: subió (ciclos seguidos sin cambios); protegido: la lectura de la base tardó tanto que el intervalo no pudo bajar a lo que pedía la política (señal de base lenta o cargada).",
+      "id": 21,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 15
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (sentido) (rate(sdk_intervalo_cambios_total{job=\"sched-sdk\"}[$__rate_interval])) * 60",
+          "legendFormat": "{{sentido}}",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(sdk_intervalo_protegido_total{job=\"sched-sdk\"}[$__rate_interval])) * 60",
+          "legendFormat": "protegido",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Huellas del catálogo por minuto",
+      "description": "calculada: se pidió la huella a la base (la parte más cara de un ciclo); omitida: el ciclo la saltó porque aún no pasaba SDK_HUELLA_CADA_MS desde la última. Con el valor por defecto (10 s) salen unas 6 calculadas por minuto.",
+      "id": 22,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 15
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (estado) (rate(sdk_huellas_total{job=\"sched-sdk\"}[$__rate_interval])) * 60",
+          "legendFormat": "{{estado}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 15,
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
       "title": "Publicación al motor",
       "id": 12,
       "collapsed": false,
@@ -655,7 +841,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 23
       },
       "panels": []
     },
@@ -672,7 +858,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 15
+        "y": 24
       },
       "targets": [
         {
@@ -739,7 +925,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 15
+        "y": 24
       },
       "targets": [
         {
@@ -811,7 +997,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 15
+        "y": 24
       },
       "targets": [
         {
@@ -861,7 +1047,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 23
+        "y": 32
       },
       "panels": []
     },
@@ -878,7 +1064,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 24
+        "y": 33
       },
       "targets": [
         {
@@ -932,7 +1118,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 24
+        "y": 33
       },
       "targets": [
         {
