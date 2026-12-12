@@ -10,8 +10,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -219,22 +217,6 @@ public class CombinationsController {
     /** Nombre en la API del motivo de respuesta vacía; {@code null} si no hay (el campo se omite). */
     static String emptyReasonDto(EmptyReason reason) {
         return reason == null ? null : reason.wireName();
-    }
-
-    @ExceptionHandler(InvalidRequestException.class)
-    public ResponseEntity<InvalidRequestDto> handleInvalidRequest(InvalidRequestException error) {
-        return HttpErrors.invalidRequest(error.getMessage());
-    }
-
-    /** Más específico que el manejador general: Spring elige este para el tope de créditos. */
-    @ExceptionHandler(AppException.CreditLimitExceeded.class)
-    public ResponseEntity<CreditLimitErrorDto> handleCreditLimit(AppException.CreditLimitExceeded error) {
-        return HttpErrors.creditLimit(error);
-    }
-
-    @ExceptionHandler(AppException.class)
-    public ResponseEntity<String> handle(AppException error) {
-        return HttpErrors.general(error);
     }
 
     /**

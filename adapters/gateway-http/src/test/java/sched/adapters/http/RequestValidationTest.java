@@ -55,7 +55,7 @@ class RequestValidationTest {
     private void assertInvalid(String fragment, org.junit.jupiter.api.function.Executable call) {
         InvalidRequestException error = assertThrows(InvalidRequestException.class, call);
         assertTrue(error.getMessage().contains(fragment), error.getMessage());
-        var answer = combinations.handleInvalidRequest(error);
+        var answer = new HttpExceptionHandler().handleInvalidRequest(error);
         assertEquals(HttpStatus.BAD_REQUEST, answer.getStatusCode());
         assertEquals("invalid_request", answer.getBody().error());
         assertEquals(0, searches.get());

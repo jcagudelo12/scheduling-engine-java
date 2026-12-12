@@ -81,7 +81,7 @@ class AlternativesControllerTest {
 
         AppException.InvalidSelection error = assertThrows(AppException.InvalidSelection.class,
                 () -> controller.alternatives(request(Map.of("FIS", "FIS-01"), List.of("MAT-01"))));
-        assertEquals(HttpStatus.BAD_REQUEST, controller.handleInvalidSelection(error).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, new HttpExceptionHandler().handleInvalidSelection(error).getStatusCode());
     }
 
     @Test
@@ -90,7 +90,7 @@ class AlternativesControllerTest {
 
         var error = assertThrows(CombinationsController.InvalidRequestException.class,
                 () -> controller.alternatives(request(Map.of("MAT", "MAT-01"), List.of(" "))));
-        assertEquals(HttpStatus.BAD_REQUEST, controller.handleInvalidRequest(error).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, new HttpExceptionHandler().handleInvalidRequest(error).getStatusCode());
     }
 
     @Test
@@ -133,7 +133,7 @@ class AlternativesControllerTest {
         AppException.InvalidSelection error = assertThrows(AppException.InvalidSelection.class,
                 () -> controller.alternatives(request(Map.of("QUI", "QUI-01"))));
 
-        var answer = controller.handleInvalidSelection(error);
+        var answer = new HttpExceptionHandler().handleInvalidSelection(error);
         assertEquals(HttpStatus.BAD_REQUEST, answer.getStatusCode());
         assertEquals("invalid_request", answer.getBody().error());
     }
@@ -144,7 +144,7 @@ class AlternativesControllerTest {
 
         var error = assertThrows(CombinationsController.InvalidRequestException.class,
                 () -> controller.alternatives(request(Map.of("MAT", " "))));
-        assertEquals(HttpStatus.BAD_REQUEST, controller.handleInvalidRequest(error).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, new HttpExceptionHandler().handleInvalidRequest(error).getStatusCode());
     }
 
     @Test
@@ -153,7 +153,7 @@ class AlternativesControllerTest {
 
         var error = assertThrows(AppException.CreditLimitExceeded.class,
                 () -> controller.alternatives(request(Map.of("MAT", "MAT-02"))));
-        var answer = controller.handleCreditLimit(error);
+        var answer = new HttpExceptionHandler().handleCreditLimit(error);
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, answer.getStatusCode());
         assertEquals(7, answer.getBody().totalCredits());
     }
@@ -162,6 +162,6 @@ class AlternativesControllerTest {
     void catalogNotLoadedAnswers503() {
         var error = assertThrows(AppException.CatalogUnavailable.class,
                 () -> controller.alternatives(request(Map.of())));
-        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, controller.handle(error).getStatusCode());
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, new HttpExceptionHandler().handle(error).getStatusCode());
     }
 }
