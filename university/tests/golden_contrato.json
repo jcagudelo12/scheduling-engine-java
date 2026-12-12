@@ -354,7 +354,7 @@
      "creditos": 3,
      "jornada": "mañana",
      "sede": "Norte",
-     "creada_en": "<fecha>",
+     "creada_en": "<fecha>+00:00",
      "horario": [
       {
        "dia": 1,
@@ -370,7 +370,7 @@
      "creditos": 3,
      "jornada": "mañana",
      "sede": null,
-     "creada_en": "<fecha>",
+     "creada_en": "<fecha>+00:00",
      "horario": [
       {
        "dia": 3,

@@ -4,6 +4,7 @@ el código). Si un cambio altera una ruta, el SDK, el e2e o la página /app/ pod
 Para regenerar el archivo a propósito: `GENERAR_GOLDEN=1 pytest tests/test_contrato_json.py`."""
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -16,8 +17,11 @@ ADMIN = {"X-Admin-Clave": "admin-de-prueba"}
 
 
 def _normalizar(x):
+    """Quita lo que cambia en cada corrida (token, expiración, instante de la inscripción) pero deja el formato de la zona
+    horaria de la fecha (`+00:00` o `Z`), porque también forma parte del contrato."""
     if isinstance(x, dict):
-        return {k: ("<fecha>" if k == "creada_en" else "<token>" if k == "token" else "<n>" if k == "expira_en" else _normalizar(v))
+        return {k: (re.sub(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?", "<fecha>", v) if k == "creada_en"
+                    else "<token>" if k == "token" else "<n>" if k == "expira_en" else _normalizar(v))
                 for k, v in x.items()}
     if isinstance(x, list):
         return [_normalizar(v) for v in x]
@@ -102,3 +106,4 @@ def test_el_contrato_http_no_cambia(mini):
     assert len(visto) == len(esperado)
     for v, e in zip(visto, esperado):
         assert v == e, f"cambió el contrato en «{v['paso']}»"
+        assert json.dumps(v) == json.dumps(e), f"cambió el orden de las claves en «{v['paso']}»"
