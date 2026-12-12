@@ -146,12 +146,10 @@ public final class LectorIncremental implements FuenteAcademica {
 
     @Override
     public void cerrar() {
-        if (origen instanceof AutoCloseable c) {
-            try {
-                c.close();
-            } catch (Exception e) {
-                log.debug("Error al cerrar el origen: {}", e.getMessage());
-            }
+        try {
+            origen.close();
+        } catch (RuntimeException e) {
+            log.debug("Error al cerrar el origen: {}", e.getMessage());
         }
     }
 }

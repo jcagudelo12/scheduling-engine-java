@@ -199,13 +199,20 @@ public final class Sincronizador {
 
     /** Cierra el stream (las réplicas del motor quedan desactualizadas hasta el siguiente cambio) y el motor. */
     public void cerrar() {
-        descartarCanal();
-        motor.close();
-        fuente.cerrar();
-        if (ultimoSeq > 0) {
-            estado.guardar(ultimoSeq);
+        try {
+            descartarCanal();
+            motor.close();
+        } finally {
+            // Aunque el motor falle al cerrar, la fuente se libera y el último seq se guarda.
+            try {
+                fuente.cerrar();
+            } finally {
+                if (ultimoSeq > 0) {
+                    estado.guardar(ultimoSeq);
+                }
+                log.info("SDK detenido. Último seq confirmado = {}", ultimoSeq);
+            }
         }
-        log.info("SDK detenido. Último seq confirmado = {}", ultimoSeq);
     }
 
     public long ultimoSeq() {
