@@ -220,7 +220,8 @@ final class RankedSearch {
                 case DAYS_KIND -> d = i;
                 case GAPS -> g0 = i;
                 case SEATS -> s0 = i;
-                default -> c0 = i;
+                case CAMPUS -> c0 = i;
+                default -> throw new AssertionError("componente desconocido: " + kind[i]);
             }
         }
         additive = new int[additives];
@@ -307,9 +308,10 @@ final class RankedSearch {
                         heuristic[i][g] = -(long) seats[g];
                     }
                 }
-                default -> {
+                case CAMPUS -> {
                     // Sin valor propio útil: empata y decide el siguiente criterio o el id.
                 }
+                default -> throw new AssertionError("componente desconocido: " + kind[i]);
             }
         }
         int capacity = 1;
@@ -451,7 +453,7 @@ final class RankedSearch {
             List<Long> scores = new ArrayList<>(ranking.order().size());
             for (int i = 0; i < ranking.order().size(); i++) {
                 long v = e.vector[lead + i];
-                scores.add(ranking.order().get(i) == Criterion.SEATS ? -v : v);
+                scores.add(Metrics.signed(ranking.order().get(i), v));
             }
             result.add(new Scored(new Schedule(picked), avoid));
             allScores.add(scores);
