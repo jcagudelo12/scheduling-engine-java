@@ -1271,15 +1271,7 @@ final class RankedSearch {
     /** Fila de cruces de {@code g}: los grupos de otros cursos cuyas franjas se solapan con las suyas. */
     private long[] conflictsOf(int g) {
         stats.conflictRows++;
-        long[] row = new long[words];
-        WeekSpans mine = spans[g];
-        int course = courseOf[g];
-        for (int b = 0; b < spans.length; b++) {
-            if (courseOf[b] != course && mine.overlaps(spans[b])) {
-                row[b >>> 6] |= 1L << b;
-            }
-        }
-        return row;
+        return ConflictRows.of(g, spans, courseOf, words);
     }
 
     /** Forward checking: dominios del siguiente nivel sin los grupos que chocan con {@code g}. */
