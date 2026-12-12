@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import sched.application.ports.EngineMetrics;
-import sched.domain.Criterion;
 import sched.domain.EnrollmentRules;
 import sched.domain.Preferences;
 import sched.domain.Section;
@@ -95,13 +94,9 @@ public final class GenerateCombinations {
             // Toda combinación incluye todos los cursos pedidos: el mínimo de créditos se decide una vez, aquí.
             boolean below = !student.filters().meetsMinCredits(total);
             // Si se excede el tope (o no se llega al mínimo) no se leen los grupos: la búsqueda no se va a hacer.
-            List<Section> candidates = below || CreditCheck.exceeds(total, rules.maxCredits())
-                    ? List.of()
-                    : catalog.openSectionsOf(student.eligibleCourses(), student.filters()::admits);
-            // Solo si el estudiante pidió ordenar por cupo: el cupo de cada candidato (el solver recibe grupos, no cupos).
-            Map<SectionId, Integer> seats = student.criteria().contains(Criterion.SEATS)
-                    ? Ranks.seatsOf(catalog, candidates)
-                    : Map.of();
+            List<Section> candidates = Ranks.candidatesOf(
+                    catalog, student, below || CreditCheck.exceeds(total, rules.maxCredits()));
+            Map<SectionId, Integer> seats = Ranks.seatsIfRanked(catalog, student.criteria(), candidates);
             return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, seats, below);
         });
 

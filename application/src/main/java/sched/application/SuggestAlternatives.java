@@ -155,8 +155,7 @@ public final class SuggestAlternatives {
             // Si no se llega al mínimo de créditos pedido no hay nada que buscar (igual que con el tope).
             boolean below = !student.filters().meetsMinCredits(total);
             boolean exceeds = below || CreditCheck.exceeds(total, rules.maxCredits());
-            List<Section> candidates = new ArrayList<>(
-                    exceeds ? List.of() : catalog.openSectionsOf(student.eligibleCourses(), student.filters()::admits));
+            List<Section> candidates = new ArrayList<>(Ranks.candidatesOf(catalog, student, exceeds));
             boolean ownAdded = false;
             Map<CourseId, Selected> selected = new LinkedHashMap<>();
             if (!exceeds) {
@@ -182,10 +181,7 @@ public final class SuggestAlternatives {
                 candidates.sort(Comparator.<Section>comparingInt(c -> order.indexOf(c.course()))
                         .thenComparing(Section::id));
             }
-            // Solo si el estudiante pidió ordenar por cupo: el cupo de cada candidato (el solver recibe grupos, no cupos).
-            Map<SectionId, Integer> seats = student.criteria().contains(Criterion.SEATS)
-                    ? Ranks.seatsOf(catalog, candidates)
-                    : Map.of();
+            Map<SectionId, Integer> seats = Ranks.seatsIfRanked(catalog, student.criteria(), candidates);
             return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, selected, seats, below);
         });
 
