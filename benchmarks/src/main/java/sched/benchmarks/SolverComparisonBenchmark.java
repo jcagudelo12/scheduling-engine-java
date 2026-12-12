@@ -22,11 +22,10 @@ import sched.domain.Section;
 import sched.domain.SectionId;
 import sched.domain.TimeSlot;
 import sched.domain.Weekday;
-import sched.solver.BacktrackingSolver;
-import sched.solver.ForwardCheckingSolver;
 import sched.solver.Problem;
 import sched.solver.SectionCost;
 import sched.solver.Solver;
+import sched.solver.SolverKind;
 
 /**
  * Compara los solvers en (a) 6 cursos × 5 grupos con hasta 500 resultados y (b) un peor caso sin
@@ -59,11 +58,7 @@ public class SolverComparisonBenchmark {
 
     @Setup
     public void setup() {
-        solver = switch (solverName) {
-            case "backtracking" -> new BacktrackingSolver();
-            case "forward-checking" -> new ForwardCheckingSolver();
-            default -> throw new IllegalArgumentException(solverName);
-        };
+        solver = SolverKind.parse(solverName).create();
         regular = regularProblem();
         noSolution = noSolutionProblem();
         enrollment5 = enrollmentProblem(5, SectionCost.ZERO);

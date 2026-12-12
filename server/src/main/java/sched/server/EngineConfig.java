@@ -42,9 +42,8 @@ import sched.application.IngestState;
 import sched.application.Readiness;
 import sched.application.SuggestAlternatives;
 import sched.application.ports.EngineMetrics;
-import sched.solver.BacktrackingSolver;
-import sched.solver.ForwardCheckingSolver;
 import sched.solver.Solver;
+import sched.solver.SolverKind;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Composición: crea los adaptadores concretos y los inyecta en los casos de uso. */
@@ -239,12 +238,12 @@ class EngineConfig {
 
     @Bean
     Solver solver(@Value("${sched.solver}") String name) {
-        return switch (name) {
-            case "forward-checking" -> new ForwardCheckingSolver();
-            case "backtracking" -> new BacktrackingSolver();
-            default -> throw new IllegalArgumentException(
-                    "SCHED_SOLVER desconocido: '" + name + "' (use forward-checking o backtracking)");
-        };
+        try {
+            return SolverKind.parse(name).create();
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                    "SCHED_SOLVER desconocido: '" + name + "' (use forward-checking o backtracking)", e);
+        }
     }
 
     /** Límites de tamaño de las solicitudes de consulta (valores por defecto en application.properties). */
