@@ -53,7 +53,7 @@ x-engine: &engine
 services:
   nats:
     # Variante alpine (misma versión del servidor): trae "wget" para el healthcheck; la imagen base no trae shell.
-    image: nats:2.15.0-alpine
+    image: nats:2.15.3-alpine@sha256:558394a23dd3c36f2d3a64b51865fd09908010e80a542cea5e75c2af543ed62a
     command: ["-c", "/etc/nats/nats.conf"]
     environment:
       NATS_INGEST_PASSWORD: ${NATS_INGEST_PASSWORD:?falta NATS_INGEST_PASSWORD en deploy/.env (vuelva a ejecutar deploy/setup-dev.sh)}
@@ -172,7 +172,7 @@ services:
   # proxy, que reenvía a la API de Docker solo la lectura de contenedores (y el ping y los eventos que Traefik necesita)
   # y rechaza todo lo demás (crear, borrar, ejecutar...). Está en una red interna, sin salida ni puertos publicados.
   docker-socket-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
     environment:
       CONTAINERS: "1"
       # Todo lo demás en 0 (es el valor por defecto de la imagen); POST también, así que es solo lectura.
@@ -195,7 +195,7 @@ services:
     restart: unless-stopped
 
   lb:
-    image: traefik:v3.7.19
+    image: traefik:v3.8.2@sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267
     command:
       - --providers.docker=true
       # La API de Docker se lee por el proxy de solo lectura (arriba), no por el socket.
@@ -237,7 +237,7 @@ services:
 
   # Métricas del motor (solo desarrollo): ver deploy/prometheus/. Perfil opcional.
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
     profiles: [observability]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -259,7 +259,7 @@ services:
   # Sin volumen a propósito: todo (datasource y tablero) sale de deploy/grafana/, así que no hay
   # estado que se desfase de la contraseña de deploy/.env. Lo que se edite en la interfaz no persiste.
   grafana:
-    image: grafana/grafana:13.3.1
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
     profiles: [observability]
     # Se niega a arrancar sin contraseña: con la variable vacía Grafana usaría admin/admin.
     entrypoint:
@@ -296,7 +296,7 @@ services:
   # necesita leer el host (cgroups, /var/lib/docker y el socket de Docker), todo en solo lectura.
   # No lo use así en producción; allí use el agente de métricas del orquestador.
   cadvisor:
-    image: ghcr.io/google/cadvisor:v0.61.1
+    image: ghcr.io/google/cadvisor:v0.61.1@sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916
     profiles: [observability]
     command:
       - --docker_only=true

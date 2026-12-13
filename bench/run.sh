@@ -9,6 +9,8 @@
 # Cada repetición parte de cero (NATS vacío), con el motor en núcleos fijos, el mismo catálogo
 # y los mismos estudiantes en el mismo orden. Resultado: bench/results/report.md.
 set -euo pipefail
+# k6 fijado por versión exacta y huella (no "latest"): los resultados dependen de la versión de k6.
+K6_IMAGEN=${K6_IMAGEN:-grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276}
 cd "$(dirname "$0")/.."
 
 REPS=${REPS:-3}
@@ -63,7 +65,7 @@ run_k6() { # prefijo tasa duración nombre
     -v "$PWD/bench:/bench" -w /bench \
     -e TARGET="http://$ENGINE:8080" -e RATE="$rate" -e DURATION="$duration" \
     -e OUT="/${OUT}/${prefix}_${name}.json" \
-    grafana/k6 run --quiet load.js >/dev/null 2>&1 || true
+    "$K6_IMAGEN" run --quiet load.js >/dev/null 2>&1 || true
   kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null || true
 }
 
@@ -80,7 +82,7 @@ record_environment() {
     echo "| Docker | $(docker version --format '{{.Server.Version}}') |"
     echo "| Imagen | $(docker image inspect -f '{{.Id}}' sched-engine-java:dev | cut -c8-19) ($(docker image ls -f reference=sched-engine-java:dev --format '{{.Size}}')) |"
     echo "| Java | $(docker run --rm --entrypoint java sched-engine-java:dev -version 2>&1 | head -1) |"
-    echo "| k6 | $(docker run --rm grafana/k6 version 2>/dev/null | head -1) |"
+    echo "| k6 | $(docker run --rm "$K6_IMAGEN" version 2>/dev/null | head -1) |"
     echo "| Núcleos | motor \`$ENGINE_CPUS\`, NATS \`$NATS_CPUS\`, k6 \`$K6_CPUS\` |"
     echo "| Combinaciones por respuesta | hasta $MAX_COMBINATIONS |"
     echo "| Repeticiones | $REPS; $DURATION por tasa, $COOLDOWN s de pausa entre tasas |"

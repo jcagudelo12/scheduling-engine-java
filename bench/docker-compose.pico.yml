@@ -42,7 +42,7 @@ x-engine: &engine
 
 services:
   nats:
-    image: nats:2.15.0
+    image: nats:2.15.3@sha256:6d7d130826bfe0aab94096ad635de3475b963b128e0a5788ba84fe9f76c51961
     command: ["-js"]
     cpuset: ${NATS_CPUS:-5,7}
 
@@ -78,7 +78,7 @@ services:
     cpuset: ${ENGINE3_CPUS:-12,14}
 
   lb:
-    image: traefik:v3.7.19
+    image: traefik:v3.8.2@sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267
     cpuset: ${LB_CPUS:-0,1}
     command:
       - --providers.docker=true
@@ -103,7 +103,7 @@ services:
 
   # Traefik NO monta el socket de Docker: habla con este proxy, que solo deja leer contenedores (ver deploy/docker-compose.yml).
   docker-socket-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
     environment:
       CONTAINERS: "1"
       POST: "0"
