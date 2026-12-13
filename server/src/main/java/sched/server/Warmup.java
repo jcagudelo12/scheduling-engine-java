@@ -65,7 +65,8 @@ import tools.jackson.databind.json.JsonMapper;
  * cuando, pasado el mínimo, {@link #QUIET_WINDOWS} ventanas seguidas compilan menos de
  * {@link #QUIET_MS} ms; o al llegar al máximo, pase lo que pase. Se hace una sola vez por proceso:
  * una réplica que queda desactualizada y se recupera no vuelve a calentarse. Si falla con una excepción
- * se registra y la instancia queda marcada como calentada igualmente.
+ * se registra ({@link #failed()}, y el gauge {@code sched.warmup.failed}) y la instancia queda marcada como calentada
+ * igualmente; un {@link Error} se propaga después de marcarla.
  *
  * <p>Nunca se registran datos de estudiantes ni tokens (los casos son sintéticos). Al apagar el contexto
  * se interrumpe.
@@ -109,6 +110,7 @@ final class Warmup implements SmartLifecycle {
 
     private final AtomicLong searches = new AtomicLong();
     private volatile boolean stopRequested;
+    private volatile boolean failed;
     private volatile Report report;
     private volatile Thread thread;
 
@@ -174,6 +176,11 @@ final class Warmup implements SmartLifecycle {
         return report;
     }
 
+    /** {@code true} si el calentamiento terminó con una excepción (la instancia queda lista igualmente). */
+    boolean failed() {
+        return failed;
+    }
+
     long searches() {
         return searches.get();
     }
@@ -232,13 +239,23 @@ final class Warmup implements SmartLifecycle {
                     report.elapsed().toMillis(), report.searches(), report.reason(), report.jitMillis());
         } catch (InterruptedException _) {
             log.info("calentamiento interrumpido por el apagado");
-        } catch (Throwable e) {
-            log.warn("el calentamiento falló y se omite; la instancia se marca como calentada: {}: {}",
-                    e.getClass().getSimpleName(), e.getMessage());
-            report = new Report(since(started), searches.get(), "falló: " + e.getClass().getSimpleName(), 0);
+        } catch (Exception e) {
+            recordFailure(e, started);
+        } catch (Error e) {
+            // Un Error (memoria agotada, etc.) no se traga: se anota, se marca la instancia lista y se propaga.
+            recordFailure(e, started);
+            throw e;
         } finally {
             readiness.markWarmedUp();
         }
+    }
+
+    /** Anota que el calentamiento falló: la instancia igualmente queda lista (ver {@link Readiness}). */
+    private void recordFailure(Throwable e, long started) {
+        failed = true;
+        log.warn("el calentamiento falló y se omite; la instancia se marca como calentada: {}: {}",
+                e.getClass().getSimpleName(), e.getMessage());
+        report = new Report(since(started), searches.get(), "falló: " + e.getClass().getSimpleName(), 0);
     }
 
     private Report warmUp() throws InterruptedException, AppException.CatalogUnavailable {
@@ -285,6 +302,7 @@ final class Warmup implements SmartLifecycle {
         }
         Throwable error = failure.get();
         if (error != null) {
+            failed = true;
             log.warn("un hilo de calentamiento falló: {}: {}", error.getClass().getSimpleName(), error.getMessage());
         }
         return new Report(since(started), searches.get(), reason, compileMillis.getAsLong() - jitStart);
