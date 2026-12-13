@@ -101,7 +101,8 @@ public final class Main {
                 motor,
                 new EstadoArchivo(config.estado()),
                 reloj,
-                new Sincronizador.Parametros(config.intervalo(), config.esperaRespuesta(), Sincronizador.Parametros.TOPE_RETROCESO),
+                new Sincronizador.Parametros(config.intervalo(), config.esperaRespuesta(), Sincronizador.Parametros.TOPE_RETROCESO,
+                        config.enviosEnVuelo()),
                 () -> parada.getCount() == 0,
                 metricas);
 

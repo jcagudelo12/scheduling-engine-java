@@ -68,6 +68,20 @@ class ConfiguracionTest {
     }
 
     @Test
+    void losEnviosEnVueloTienenUnDefectoYSeValidan() {
+        assertEquals(Configuracion.ENVIOS_EN_VUELO_POR_DEFECTO, Configuracion.desde(minimo()).enviosEnVuelo());
+        Map<String, String> env = minimo();
+        env.put("SDK_ENVIOS_EN_VUELO", "1");
+        assertEquals(1, Configuracion.desde(env).enviosEnVuelo(), "1 = de uno en uno, como antes");
+        env.put("SDK_ENVIOS_EN_VUELO", "64");
+        assertEquals(64, Configuracion.desde(env).enviosEnVuelo());
+        for (String invalido : new String[] {"0", "-3", "abc", String.valueOf(Configuracion.ENVIOS_EN_VUELO_MAXIMO + 1)}) {
+            env.put("SDK_ENVIOS_EN_VUELO", invalido);
+            assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env), invalido);
+        }
+    }
+
+    @Test
     void deteccionIncrementalPorDefectoConSolapeYLecturaCompletaPeriodica() {
         Configuracion c = Configuracion.desde(minimo());
         assertEquals(Configuracion.Deteccion.INCREMENTAL, c.deteccion());

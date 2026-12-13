@@ -224,6 +224,54 @@ class MotorGrpcTest {
     }
 
     @Test
+    void sePuedenEscribirVariosEventosSinEsperarYLasRespuestasLlegaranEnOrden() throws Exception {
+        try (CanalDeCambios canal = motor.abrirCambios()) {
+            assertTrue(canal.admiteEnVuelo());
+            Duration espera = Duration.ofSeconds(5);
+            for (long seq = 2; seq <= 6; seq++) {
+                canal.enviarSinEsperar(seq, new Cambio.CuposCambiados("A", (int) seq));
+            }
+            assertEquals(List.of(2L, 3L, 4L, 5L, 6L), eventos.stream().map(CatalogEvent::getSeq).toList(),
+                    "los cinco se escribieron sin leer ninguna respuesta");
+            for (long seq = 2; seq <= 6; seq++) {
+                assertEquals(new RespuestaMotor.Ack(seq), canal.esperarRespuesta(espera));
+            }
+            // enviar() sigue funcionando (escribe y espera) sobre el mismo stream.
+            assertEquals(new RespuestaMotor.Ack(7), canal.enviar(7, new Cambio.GrupoBorrado("B"), espera));
+        }
+        assertEquals(1, streamsAbiertos.get());
+    }
+
+    @Test
+    void conVariosEnVueloUnResyncLlegaEnSuLugarYLasRespuestasSiguenEnOrden() throws Exception {
+        respuesta = e -> e.getSeq() == 3
+                ? SyncStatus.newBuilder().setResyncRequired(ResyncRequired.newBuilder().setExpectedSeq(3).setReceivedSeq(3)).build()
+                : SyncStatus.newBuilder().setAck(Ack.newBuilder().setSeq(e.getSeq())).build();
+        try (CanalDeCambios canal = motor.abrirCambios()) {
+            Duration espera = Duration.ofSeconds(5);
+            for (long seq = 2; seq <= 4; seq++) {
+                canal.enviarSinEsperar(seq, new Cambio.GrupoBorrado("B"));
+            }
+            assertEquals(new RespuestaMotor.Ack(2), canal.esperarRespuesta(espera));
+            assertEquals(new RespuestaMotor.ResyncRequerido(3, 3), canal.esperarRespuesta(espera));
+            assertEquals(new RespuestaMotor.Ack(4), canal.esperarRespuesta(espera));
+        }
+    }
+
+    @Test
+    void siElStreamSeCaeConEventosEnVueloLaEsperaFallaYLasSiguientesTambien() throws Exception {
+        CanalDeCambios canal = motor.abrirCambios();
+        canal.enviarSinEsperar(2, new Cambio.GrupoBorrado("B"));
+        assertEquals(new RespuestaMotor.Ack(2), canal.esperarRespuesta(Duration.ofSeconds(5)));
+        servidor.shutdownNow();
+        servidor.awaitTermination();
+        assertThrows(CanalCaido.class, () -> canal.esperarRespuesta(Duration.ofSeconds(5)));
+        assertFalse(canal.vivo());
+        assertThrows(CanalCaido.class, () -> canal.esperarRespuesta(Duration.ofSeconds(5)));
+        assertThrows(CanalCaido.class, () -> canal.enviarSinEsperar(3, new Cambio.GrupoBorrado("B")));
+    }
+
+    @Test
     void traduceResyncYRechazo() throws Exception {
         try (CanalDeCambios canal = motor.abrirCambios()) {
             respuesta = e -> SyncStatus.newBuilder().setResyncRequired(

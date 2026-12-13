@@ -40,6 +40,22 @@ class MetricasPrometheusTest {
     }
 
     @Test
+    void exponeLaDuracionDelEnvioDeCadaCicloYCuantosCambiosConfirmo() throws IOException {
+        MetricasPrometheus m = new MetricasPrometheus();
+        String vacio = texto(m);
+        assertTrue(vacio.contains("sdk_envio_duracion_seconds_count 0"), vacio);
+        assertTrue(vacio.contains("sdk_envio_cambios_por_ciclo_count 0"), vacio);
+        m.envioDeCiclo(0.012, 40);
+        m.envioDeCiclo(1.5, 400);
+        m.envioDeCiclo(-0.001, 1); // el reloj no retrocede, pero nunca se informa un negativo
+        String t = texto(m);
+        for (String esperado : new String[] {"sdk_envio_duracion_seconds_count 3", "sdk_envio_duracion_seconds_bucket{le=\"0.025\"} 2",
+                "sdk_envio_duracion_seconds_bucket{le=\"2.5\"} 3", "sdk_envio_cambios_por_ciclo_count 3", "sdk_envio_cambios_por_ciclo_sum 441.0"}) {
+            assertTrue(t.contains(esperado), "falta " + esperado + " en:\n" + t);
+        }
+    }
+
+    @Test
     void exponeElIntervaloActualSusCambiosYLaProteccion() throws IOException {
         MetricasPrometheus m = new MetricasPrometheus();
         m.intervalo(750);

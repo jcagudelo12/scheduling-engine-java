@@ -22,6 +22,8 @@ import sched.sdk.aplicacion.Metricas;
  *       {@code SDK_HUELLA_CADA_MS}); cuenta las de las lecturas completas y las de los ciclos incrementales;</li>
  *   <li>{@code sdk_cambios_publicados_total{tipo}}: cambios confirmados por el motor ({@code cupos},
  *       {@code actualizado}, {@code borrado}) y {@code sdk_cargas_completas_total};</li>
+ *   <li>{@code sdk_envio_duracion_seconds}: cuánto tarda el envío de los cambios de un ciclo (del primero escrito a la
+ *       confirmación del último), solo en los ciclos que confirmaron cambios; y {@code sdk_envio_cambios_por_ciclo};</li>
  *   <li>{@code sdk_retraso_publicacion_segundos}: del cambio en la base a su confirmación por el motor;</li>
  *   <li>{@code sdk_errores_total{origen}} ({@code base}, {@code motor}, {@code stream}) y
  *       {@code sdk_reconexiones_jdbc_total};</li>
@@ -35,6 +37,7 @@ import sched.sdk.aplicacion.Metricas;
 public final class MetricasPrometheus implements Metricas {
 
     private static final double[] SEGUNDOS_LECTURA = {0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5};
+    private static final double[] SEGUNDOS_ENVIO = {0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30};
     private static final double[] SEGUNDOS_RETRASO = {0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60, 120};
 
     private final PrometheusRegistry registro;
@@ -51,6 +54,8 @@ public final class MetricasPrometheus implements Metricas {
     private final CounterDataPoint cambiosActualizado;
     private final CounterDataPoint cambiosBorrado;
     private final CounterDataPoint cargasCompletas;
+    private final Histogram envioDuracion;
+    private final Histogram envioCambios;
     private final Histogram retraso;
     private final CounterDataPoint errorBase;
     private final CounterDataPoint errorMotor;
@@ -108,6 +113,14 @@ public final class MetricasPrometheus implements Metricas {
         cambiosBorrado = cambios.labelValues("borrado");
         cargasCompletas = Counter.builder().withoutExemplars().name("sdk_cargas_completas_total")
                 .help("Cargas completas del catálogo al motor.").register(registro).labelValues();
+
+        envioDuracion = Histogram.builder().withoutExemplars().name("sdk_envio_duracion_seconds").unit(Unit.SECONDS)
+                .help("Segundos que tarda el envío de los cambios de un ciclo, del primero escrito a la confirmación del último "
+                        + "(solo ciclos que confirmaron cambios).")
+                .classicUpperBounds(SEGUNDOS_ENVIO).register(registro);
+        envioCambios = Histogram.builder().withoutExemplars().name("sdk_envio_cambios_por_ciclo")
+                .help("Cambios confirmados en un ciclo que envió cambios.")
+                .classicUpperBounds(1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500).register(registro);
 
         retraso = Histogram.builder().withoutExemplars().name("sdk_retraso_publicacion_seconds").unit(Unit.SECONDS)
                 .help("Segundos entre el cambio en la base (updated_at) y su confirmación por el motor. Solo lectura incremental.")
@@ -175,6 +188,12 @@ public final class MetricasPrometheus implements Metricas {
             case ACTUALIZADO -> cambiosActualizado.inc();
             case BORRADO -> cambiosBorrado.inc();
         }
+    }
+
+    @Override
+    public void envioDeCiclo(double segundos, int cambios) {
+        envioDuracion.observe(Math.max(0, segundos));
+        envioCambios.observe(cambios);
     }
 
     @Override
