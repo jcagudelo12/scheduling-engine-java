@@ -416,12 +416,28 @@ test('las materias quitables se leen en orden, sin repetir y solo entre las pedi
   assert.match(dropOrderFrom('QUI 101$', asked).error, /101\$/);
 });
 
-test('drop_order solo viaja si hay materias quitables y /alternatives no lo lleva', () => {
+test('drop_order solo viaja si hay materias quitables', () => {
   const base = { withToken: true };
   assert.equal('drop_order' in buildCombinationsRequest(base), false);
   assert.equal('drop_order' in buildCombinationsRequest({ ...base, dropOrder: [] }), false);
   assert.deepEqual(buildCombinationsRequest({ ...base, dropOrder: ['QUI101', 'FIS101'] }).drop_order, ['QUI101', 'FIS101']);
-  assert.equal('drop_order' in buildAlternativesRequest({ ...base, selection: {}, dropOrder: ['QUI101'] }), false);
+  assert.equal('drop_order' in buildAlternativesRequest({ ...base, selection: {} }), false);
+  assert.equal('drop_order' in buildAlternativesRequest({ ...base, selection: {}, dropOrder: [] }), false);
+});
+
+test('/alternatives lleva drop_order, sin las materias cuyo grupo ya está inscrito', () => {
+  const selection = { MAT101: 'MAT-1', FIS101: 'FIS-1', QUI101: 'QUI-1' };
+  const base = { withToken: true, selection, dropOrder: ['QUI101', 'FIS101'] };
+  assert.deepEqual(buildAlternativesRequest(base).drop_order, ['QUI101', 'FIS101']);
+  const enrolled = buildAlternativesRequest({ ...base, enrolled: ['FIS-1'] });
+  assert.deepEqual(enrolled.drop_order, ['QUI101']);
+  assert.deepEqual(enrolled.enrolled, ['FIS-1']);
+  // Si todas las quitables están inscritas, el campo no viaja.
+  assert.equal('drop_order' in buildAlternativesRequest({ ...base, dropOrder: ['FIS101'], enrolled: ['FIS-1'] }), false);
+  // Un grupo inscrito que ya no está en la selección no cuenta (tampoco viaja en `enrolled`).
+  const stale = buildAlternativesRequest({ ...base, enrolled: ['OTRO-1'] });
+  assert.deepEqual(stale.drop_order, ['QUI101', 'FIS101']);
+  assert.equal('enrolled' in stale, false);
 });
 
 test('se avisa de las materias quitadas solo cuando el motor quitó alguna', () => {

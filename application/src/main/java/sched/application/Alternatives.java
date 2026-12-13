@@ -31,6 +31,10 @@ import sched.domain.SectionId;
  * @param seatsLeft cupo disponible, según el catálogo con que se calculó, de los grupos que aparecen en las
  *     alternativas devueltas (calculado después de la búsqueda; no la influye). Los grupos ya inscritos no
  *     figuran: el cupo que falta es el del propio estudiante
+ * @param droppedCourses cursos que se quitaron de la solicitud por la prioridad del estudiante ({@code drop_order}), en
+ *     el orden en que los listó; vacía si no se quitó ninguno. Cuando no está vacía, {@code totalCredits} y las
+ *     alternativas son las de los cursos que quedaron; {@code selectionValid} y {@code conflicts} siguen describiendo
+ *     la selección original completa
  */
 public record Alternatives(
         long catalogSeq,
@@ -43,10 +47,29 @@ public record Alternatives(
         boolean complete,
         List<CourseId> coursesWithoutOptions,
         EmptyReason emptyReason,
-        Map<SectionId, Integer> seatsLeft) {
+        Map<SectionId, Integer> seatsLeft,
+        List<CourseId> droppedCourses) {
 
     public Alternatives {
         seatsLeft = Map.copyOf(seatsLeft);
+        droppedCourses = List.copyOf(droppedCourses);
+    }
+
+    /** Sin cursos quitados. */
+    public Alternatives(
+            long catalogSeq,
+            boolean stale,
+            int totalCredits,
+            int maxCredits,
+            boolean selectionValid,
+            Conflicts conflicts,
+            List<Alternative> alternatives,
+            boolean complete,
+            List<CourseId> coursesWithoutOptions,
+            EmptyReason emptyReason,
+            Map<SectionId, Integer> seatsLeft) {
+        this(catalogSeq, stale, totalCredits, maxCredits, selectionValid, conflicts,
+                alternatives, complete, coursesWithoutOptions, emptyReason, seatsLeft, List.of());
     }
 
     /** Sin cupos por grupo. */

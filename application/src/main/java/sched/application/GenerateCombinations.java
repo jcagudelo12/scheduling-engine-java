@@ -108,7 +108,7 @@ public final class GenerateCombinations {
      * @throws IllegalArgumentException si {@code dropOrder} repite cursos o tiene alguno que no está pedido
      */
     public Combinations execute(StudentContext student, List<CourseId> dropOrder) throws AppException {
-        requireValid(student, dropOrder);
+        DropSearch.requireValid(student.eligibleCourses(), dropOrder);
         // Llegan curso por curso y ordenados por id: resultados reproducibles.
         Snapshot snapshot = replica.read((catalog, stale) -> {
             int total = catalog.totalCredits(student.eligibleCourses());
@@ -158,29 +158,9 @@ public final class GenerateCombinations {
             return respond(student, snapshot, ranking, found, snapshot.totalCredits(), found.complete(), List.of());
         }
 
-        Set<CourseId> withOptions = new HashSet<>();
-        for (Section section : snapshot.candidates()) {
-            withOptions.add(section.course());
-        }
-        Set<CourseId> droppable = new HashSet<>(dropOrder);
-        List<CourseId> mandatory = student.eligibleCourses().stream().filter(c -> !droppable.contains(c)).toList();
-        PriorityDrop.Probe probe = courses -> {
-            if (!withOptions.containsAll(courses)) {
-                return PriorityDrop.Verdict.DOES_NOT_FIT;
-            }
-            if (deadline.expired()) {
-                return PriorityDrop.Verdict.UNKNOWN;
-            }
-            // Solo existe / no existe: una combinación, sin costo ni ranking.
-            SearchResult probed = effort.record(solver.search(new Problem(
-                    courses.isEmpty() ? List.of() : orderedLike(student, courses), candidatesOf(snapshot, courses), 1,
-                    SectionCost.ZERO, deadline.remaining(), true, null, student.filters().maxDailyMinutes())));
-            if (!probed.results().isEmpty()) {
-                return PriorityDrop.Verdict.FITS;
-            }
-            return probed.complete() ? PriorityDrop.Verdict.DOES_NOT_FIT : PriorityDrop.Verdict.UNKNOWN;
-        };
-        PriorityDrop.Plan plan = PriorityDrop.plan(mandatory, dropOrder, probe);
+        DropSearch dropSearch = new DropSearch(solver, deadline, effort, student.eligibleCourses(),
+                snapshot.candidates(), student.filters().maxDailyMinutes());
+        PriorityDrop.Plan plan = dropSearch.plan(dropOrder);
         if (plan.outcome() != PriorityDrop.Outcome.PLANNED) {
             // Ni las obligatorias caben (o no se pudo probar): se responde vacío, sin quitar nada.
             metrics.searchFinished(EngineMetrics.Operation.COMBINATIONS, effort.elapsed(), 0, plan.exact(),
@@ -188,7 +168,7 @@ public final class GenerateCombinations {
             return respond(student, snapshot, ranking, found, snapshot.totalCredits(), plan.exact(), List.of());
         }
 
-        List<CourseId> kept = orderedLike(student, plan.kept());
+        List<CourseId> kept = dropSearch.orderedLike(plan.kept());
         int keptCredits = snapshot.totalCredits();
         for (CourseId course : plan.dropped()) {
             keptCredits -= snapshot.dropCredits().get(course);
@@ -203,32 +183,11 @@ public final class GenerateCombinations {
                     Map.of(), plan.dropped());
         }
         SearchResult last = effort.record(solver.search(new Problem(
-                kept, candidatesOf(snapshot, plan.kept()), maxResults, problemCost, deadline.remaining(), true, ranking,
+                kept, dropSearch.candidatesOf(plan.kept()), maxResults, problemCost, deadline.remaining(), true, ranking,
                 student.filters().maxDailyMinutes())));
         metrics.searchFinished(EngineMetrics.Operation.COMBINATIONS, effort.elapsed(), last.results().size(),
                 last.complete() && plan.exact(), effort.nodes());
         return respond(student, snapshot, ranking, last, keptCredits, last.complete() && plan.exact(), plan.dropped());
-    }
-
-    private static void requireValid(StudentContext student, List<CourseId> dropOrder) {
-        Set<CourseId> requested = new HashSet<>(student.eligibleCourses());
-        Set<CourseId> seen = new HashSet<>();
-        for (CourseId course : dropOrder) {
-            if (!requested.contains(course) || !seen.add(course)) {
-                throw new IllegalArgumentException(
-                        "drop_order debe tener cursos pedidos y sin repetir: " + dropOrder);
-            }
-        }
-    }
-
-    /** Los cursos de {@code courses} en el orden en que los pidió el estudiante (resultados reproducibles). */
-    private static List<CourseId> orderedLike(StudentContext student, Set<CourseId> courses) {
-        return student.eligibleCourses().stream().filter(courses::contains).toList();
-    }
-
-    /** Los candidatos de {@code courses}, en su orden original (por curso y por id). */
-    private static List<Section> candidatesOf(Snapshot snapshot, Set<CourseId> courses) {
-        return snapshot.candidates().stream().filter(s -> courses.contains(s.course())).toList();
     }
 
     private Combinations respond(
@@ -250,47 +209,5 @@ public final class GenerateCombinations {
                 schedules, complete, CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()),
                 null, Ranks.seatsOfReturned(snapshot.seats(), schedules.stream().map(ScoredSchedule::schedule).toList(),
                         Set.of()), dropped);
-    }
-
-    /** El único presupuesto de tiempo de toda la solicitud: cada búsqueda recibe lo que queda. */
-    private static final class Deadline {
-        private final Duration limit;
-        private final long start = System.nanoTime();
-
-        Deadline(Duration limit) {
-            this.limit = limit;
-        }
-
-        /** Tiempo que queda ({@code null} = sin límite); nunca negativo. */
-        Duration remaining() {
-            if (limit == null) {
-                return null;
-            }
-            long left = limit.toNanos() - (System.nanoTime() - start);
-            return Duration.ofNanos(Math.max(0, left));
-        }
-
-        boolean expired() {
-            return limit != null && remaining().isZero();
-        }
-    }
-
-    /** Suma lo que costaron todas las búsquedas de la solicitud, para informarlo como una sola. */
-    private static final class Effort {
-        private final long start = System.nanoTime();
-        private long nodes;
-
-        SearchResult record(SearchResult result) {
-            nodes += Math.max(0, result.nodes());
-            return result;
-        }
-
-        long nodes() {
-            return nodes;
-        }
-
-        Duration elapsed() {
-            return Duration.ofNanos(System.nanoTime() - start);
-        }
     }
 }

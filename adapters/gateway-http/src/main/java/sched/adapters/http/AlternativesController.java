@@ -42,7 +42,9 @@ public class AlternativesController {
      * (opcional): grupos de la selección que el estudiante ya tiene inscritos; cuentan como con
      * cupo aunque la réplica marque 0 y quedan exentos de los filtros. {@code shifts},
      * {@code campuses} y {@code allowed}: filtros estrictos, igual que en {@code /combinations}; también
-     * {@code free_days}, {@code max_daily_minutes} y {@code min_credits}.
+     * {@code free_days}, {@code max_daily_minutes} y {@code min_credits}. {@code drop_order} (opcional): prioridad por
+     * materia como en {@code /combinations} (ids de {@code eligible_courses} quitables, de la menos a la más
+     * importante); no puede incluir cursos cuyo grupo de {@code selection} esté en {@code enrolled}.
      */
     public record AlternativesRequestDto(
             String studentId,
@@ -56,7 +58,26 @@ public class AlternativesController {
             List<String> criteria,
             List<String> freeDays,
             Number maxDailyMinutes,
-            Number minCredits) {
+            Number minCredits,
+            List<String> dropOrder) {
+
+        /** Sin prioridad por materia: todas las materias son obligatorias. */
+        public AlternativesRequestDto(
+                String studentId,
+                List<String> eligibleCourses,
+                List<SlotDto> avoid,
+                Map<String, String> selection,
+                List<String> enrolled,
+                List<String> shifts,
+                List<String> campuses,
+                List<SlotDto> allowed,
+                List<String> criteria,
+                List<String> freeDays,
+                Number maxDailyMinutes,
+                Number minCredits) {
+            this(studentId, eligibleCourses, avoid, selection, enrolled, shifts, campuses, allowed, criteria,
+                    freeDays, maxDailyMinutes, minCredits, null);
+        }
 
         /** Sin días libres, tope diario ni mínimo de créditos. */
         public AlternativesRequestDto(
@@ -107,7 +128,24 @@ public class AlternativesController {
             List<AlternativeDto> alternatives,
             boolean complete,
             List<String> coursesWithoutOptions,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String emptyReason) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) String emptyReason,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> droppedCourses) {
+
+        /** Sin cursos quitados. */
+        public AlternativesResponse(
+                long catalogSeq,
+                boolean stale,
+                int totalCredits,
+                int maxCredits,
+                boolean selectionValid,
+                ConflictsDto conflicts,
+                List<AlternativeDto> alternatives,
+                boolean complete,
+                List<String> coursesWithoutOptions,
+                String emptyReason) {
+            this(catalogSeq, stale, totalCredits, maxCredits, selectionValid, conflicts, alternatives, complete,
+                    coursesWithoutOptions, emptyReason, null);
+        }
 
         /** Sin motivo de respuesta vacía. */
         public AlternativesResponse(
@@ -186,17 +224,19 @@ public class AlternativesController {
             throw new InvalidRequestException("falta el cuerpo de la solicitud");
         }
         List<TimeSlot> avoid = CombinationsController.parseAvoid(request.avoid(), limits);
+        List<String> eligible = RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits);
         StudentContext student = new StudentContext(
                 new StudentId(RequestIdentity.studentId(request.studentId(), verified, limits)),
-                RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits)
-                        .stream().map(CourseId::new).toList(),
+                eligible.stream().map(CourseId::new).toList(),
                 new Preferences(avoid),
                 CombinationsController.parseFilters(request.shifts(), request.campuses(), request.allowed(),
                         request.freeDays(), request.maxDailyMinutes(), request.minCredits(), limits),
                 CombinationsController.effectiveCriteria(request.criteria(), !avoid.isEmpty(), defaults));
         boolean showScores = request.criteria() != null;
-        Alternatives result = suggest.execute(student, parseSelection(request.selection()),
-                parseEnrolled(request.enrolled()));
+        Map<CourseId, SectionId> selection = parseSelection(request.selection());
+        Set<SectionId> enrolled = parseEnrolled(request.enrolled());
+        List<CourseId> dropOrder = parseDropOrder(request.dropOrder(), eligible, selection, enrolled);
+        Alternatives result = suggest.execute(student, selection, enrolled, dropOrder);
         return new AlternativesResponse(
                 result.catalogSeq(),
                 result.stale(),
@@ -211,7 +251,25 @@ public class AlternativesController {
                 result.alternatives().stream().map(a -> toDto(a, showScores, result.seatsLeft(), defaults)).toList(),
                 result.complete(),
                 result.coursesWithoutOptions().stream().map(CourseId::value).toList(),
-                CombinationsController.emptyReasonDto(result.emptyReason()));
+                CombinationsController.emptyReasonDto(result.emptyReason()),
+                result.droppedCourses().stream().map(CourseId::value).toList());
+    }
+
+    /**
+     * Las reglas de {@code /combinations} más una: un curso cuyo grupo de la selección ya está inscrito no se puede
+     * quitar (400), porque el estudiante ya tiene su cupo.
+     */
+    private List<CourseId> parseDropOrder(
+            List<String> dropOrder, List<String> eligible, Map<CourseId, SectionId> selection, Set<SectionId> enrolled) {
+        List<CourseId> parsed = CombinationsController.parseDropOrder(dropOrder, eligible, limits);
+        for (CourseId course : parsed) {
+            SectionId chosen = selection.get(course);
+            if (chosen != null && enrolled.contains(chosen)) {
+                throw new InvalidRequestException("drop_order: '" + course.value() + "' tiene el grupo '"
+                        + chosen.value() + "' ya inscrito y no se puede quitar");
+            }
+        }
+        return parsed;
     }
 
     private Map<CourseId, SectionId> parseSelection(Map<String, String> selection) {

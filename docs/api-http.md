@@ -213,7 +213,7 @@ Reglas:
 - **Si ni las obligatorias caben** (las que no están en `drop_order`), la respuesta es vacía y no se quita nada.
 - **Créditos.** `max_credits` (el `422`) se verifica sobre la solicitud completa, antes de buscar. `min_credits` se evalúa sobre las materias que **quedan**: si no llega, `schedules` va vacío con `"empty_reason": "min_credits_not_met"` y `dropped_courses` informado.
 - **Tiempo.** Todo el proceso comparte el mismo [tiempo máximo de búsqueda](#tiempo-máximo-de-búsqueda). Si se agota antes de probar una materia, esa materia no se agrega (se informa como quitada) y `complete` es `false`: podría haber cabido. Si la primera búsqueda se corta sin hallar nada, no se quita ninguna materia.
-- **`/alternatives` no usa `drop_order`** (sigue pendiente).
+- **`/alternatives` también lo usa**, con las reglas propias de la selección y de los grupos inscritos: ver [`POST /alternatives`](#prioridad-por-materia-en-alternatives).
 
 ### Filtros del estudiante
 
@@ -385,6 +385,7 @@ problema.
 | `400` | Una ventana de `avoid` es inválida (día desconocido o ausente, `end_minute` no mayor que `start_minute`, fuera de `0..1440`) | `{ "error": "invalid_request", "message": "avoid[0]: ..." }` |
 | `400` | Un filtro es inválido: ventana de `allowed` mal formada (`allowed[0]: ...`), jornada o sede vacía, demasiado larga o con caracteres de control, demasiados elementos, o `shifts` y `allowed` enviados a la vez | `{ "error": "invalid_request", "message": "shifts y allowed no se pueden usar a la vez: filtre por jornada o por franjas permitidas, no por las dos" }` |
 | `400` | `drop_order` inválido: un id con caracteres no permitidos (`drop_order[0]: solo se permiten letras...`), repetido (`drop_order: 'FIS101' está repetido`), que no está en las materias de la solicitud (`drop_order: 'XXX' no está en eligible_courses`) o con más elementos que materias | `{ "error": "invalid_request", "message": "drop_order: 'FIS101' está repetido" }` |
+| `400` | (Solo `/alternatives`) `drop_order` incluye un curso cuyo grupo de `selection` está en `enrolled` | `{ "error": "invalid_request", "message": "drop_order: 'FIS101' tiene el grupo 'FIS101-01' ya inscrito y no se puede quitar" }` |
 | `400` | `free_days`, `max_daily_minutes` o `min_credits` inválidos: día desconocido (`free_days[0]: día inválido 'lunes' (monday ... sunday)`), repetido (`free_days: 'monday' está repetido`), más de 7; o un número que no es entero o está fuera de rango (`max_daily_minutes: debe ser un entero entre 1 y 1440`, `min_credits: debe ser un entero entre 1 y 500`) | `{ "error": "invalid_request", "message": "max_daily_minutes: debe ser un entero entre 1 y 1440" }` |
 | `400` | `criteria` inválido: un nombre desconocido (se distinguen mayúsculas; los válidos son `days`, `gaps`, `avoid`, `seats`, `campus_changes`), repetido, nulo, o más de 5 elementos | `{ "error": "invalid_request", "message": "criteria: criterio desconocido 'fama' (use days, gaps, avoid, seats, campus_changes)" }` |
 | `413` | El cuerpo supera `SCHED_MAX_BODY_BYTES`. Se corta sin procesarlo | `{ "error": "payload_too_large", "message": "..." }` |
@@ -466,6 +467,7 @@ salen del token; con `SCHED_AUTH=none` el cuerpo trae también `student_id` y `e
 | `selection` | objeto | no | Selección actual: `{ "<curso>": "<grupo>" }`. Puede no cubrir todos los cursos. Ausente = sin elecciones |
 | `shifts`, `campuses`, `allowed`, `free_days`, `max_daily_minutes`, `min_credits` | | no | Los mismos [filtros estrictos](#filtros-del-estudiante) de `/combinations` (`shifts` y `allowed` no se combinan). Solo los grupos que los cumplen son candidatos, y las alternativas respetan el máximo por día. Con `min_credits` no alcanzado, `alternatives` llega vacío con `empty_reason` |
 | `criteria` | string[] | no | Los mismos [criterios de orden](#criterios-de-orden) de `/combinations`. Van **después** de la distancia, que siempre manda (ver [Orden](#orden)) |
+| `drop_order` | string[] | no | **Prioridad por materia**, como en `/combinations` ([ADR 0020](adr/0020-prioridad-por-materia-en-combinaciones.md#nota-2026-12-13-prioridad-por-materia-también-en-alternatives)): ids de `eligible_courses` que se pueden quitar si no hay ninguna alternativa con todas, de la menos a la más importante. **No puede incluir un curso cuyo grupo de `selection` esté en `enrolled`** (esos no se quitan): es un `400`. Ver [Prioridad por materia en `/alternatives`](#prioridad-por-materia-en-alternatives). Ausente, `null` o `[]` = todas obligatorias, como siempre |
 | `enrolled` | lista de grupos | no | Grupos de la `selection` que el estudiante **ya tiene inscritos**. Cuentan como con cupo aunque la réplica marque 0 (quizá el último cupo lo tomó él), no generan `no_seats`, **quedan exentos de los filtros** (ya están inscritos, aunque no cumplan la jornada, la sede o las franjas) y pueden conservarse con `distance` 0. Cada uno debe estar en `selection`, o es un `400`. Ausente = ninguno |
 
 Un curso **sin elección** se elige libremente: aporta distancia 0 con cualquier grupo y aparece
@@ -525,6 +527,7 @@ existe en el catálogo cuenta como sin cupo.
 | `catalog_seq`, `stale`, `total_credits`, `max_credits` | Igual que en `/combinations` |
 | `complete` | `true` si la búsqueda terminó y las alternativas son exactas; `false` si venció el [tiempo máximo de búsqueda](#tiempo-máximo-de-búsqueda): las alternativas son válidas pero pueden no ser las mejores |
 | `empty_reason` | Igual que en `/combinations`: solo aparece con `"min_credits_not_met"` |
+| `dropped_courses` | **Solo aparece cuando no está vacío:** materias que el motor quitó (de las de `drop_order`) para encontrar alternativas, en el orden de `drop_order`. Con ella, `total_credits` cuenta solo las que quedaron y las alternativas solo traen grupos de ellas. Sin `drop_order`, o si no hizo falta quitar nada, el campo no existe |
 | `courses_without_options` | Igual que en `/combinations`: cursos pedidos sin ningún grupo candidato (cupo o filtros). El grupo inscrito de un curso cuenta como candidato aunque no pase los filtros |
 | `selection_valid` | `true` si la selección cubre todos los cursos, todos sus grupos tienen cupo, cumplen los filtros (salvo los inscritos) y no se cruzan. Entonces la primera alternativa es la propia selección (`distance` 0) |
 | `conflicts.without_seats` | Grupos de la selección sin cupo o inexistentes |
@@ -557,7 +560,17 @@ penalización 0. La búsqueda es exacta: son las mejores de todas las posibles.
 Con `criteria`, el orden es: primero menor `distance` (sigue mandando, para conservar la selección), luego los
 criterios del estudiante en el orden que dio (en lugar de solo `penalty`; `avoid` cuenta solo si lo incluyó) y, por
 último, los ids de grupo. Sin `criteria` se usa el [orden por defecto](#orden-por-defecto-más-cupo-primero) (con `"criteria": []`, todo igual que antes del 2026-12-13). La *prioridad por materia* (qué curso sacrificar
-primero) sigue pendiente ([ADR 0006](adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md)).
+primero) está en la sección siguiente.
+
+### Prioridad por materia en `/alternatives`
+
+Funciona como en [`/combinations`](#prioridad-por-materia) (mismo `drop_order`, mismo `dropped_courses`, mismo conjunto conservado: el lexicográficamente mejor por importancia), con estas reglas propias:
+
+- **Solo si no hay ninguna alternativa con todas las materias.** Si existe al menos una (aunque cambie muchos grupos), se devuelve esa y no se quita nada.
+- **Las materias inscritas no se quitan.** Si el grupo que la `selection` tiene para un curso está en `enrolled`, ese curso no puede estar en `drop_order` (`400`, por ejemplo `drop_order: 'FIS101' tiene el grupo 'FIS101-01' ya inscrito y no se puede quitar`). Para el motor es una materia obligatoria.
+- **Un curso quitado que estaba en `selection`** no aparece en las alternativas ni en sus `changes`, y `distance` solo cuenta los cursos que se conservan.
+- **`selection_valid` y `conflicts`** siguen describiendo la selección original completa, así que con `dropped_courses` lo normal es `selection_valid: false`.
+- **Créditos y tiempo**: como en `/combinations` (el `422` sobre la solicitud completa, `min_credits` sobre lo conservado, un único presupuesto de tiempo; una búsqueda vacía que se cortó por tiempo no quita nada).
 
 ### Errores
 

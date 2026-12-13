@@ -274,7 +274,7 @@ export function scoresText(scores) {
  * Cuerpo de /combinations. Con token, el estudiante y los cursos salen del token firmado: no se
  * envían. Sin token (SCHED_AUTH=none) van en el cuerpo. `criteria` solo se envía si el estudiante
  * eligió alguno: sin él el motor ordena únicamente por las franjas a evitar. `drop_order` (materias que se pueden
- * quitar, de la menos a la más importante) solo si marcó alguna; /alternatives no lo usa.
+ * quitar, de la menos a la más importante) solo si marcó alguna.
  */
 export function buildCombinationsRequest({
   studentId, courses, avoid, withToken, shifts, campuses, allowed, criteria, freeDays, maxDailyMinutes, minCredits,
@@ -297,17 +297,21 @@ export function buildCombinationsRequest({
   return body;
 }
 
-/** `selection` es { curso: grupo }; `enrolled`, lista de grupos que deben estar en `selection`. */
+/**
+ * `selection` es { curso: grupo }; `enrolled`, lista de grupos que deben estar en `selection`. `dropOrder` como en
+ * /combinations, pero sin las materias cuyo grupo ya está inscrito: esas no se pueden quitar (el servidor respondería 400).
+ */
 export function buildAlternativesRequest({
   studentId, courses, avoid, withToken, selection, enrolled, shifts, campuses, allowed, criteria,
-  freeDays, maxDailyMinutes, minCredits,
+  freeDays, maxDailyMinutes, minCredits, dropOrder,
 }) {
-  const body = buildCombinationsRequest({
-    studentId, courses, avoid, withToken, shifts, campuses, allowed, criteria, freeDays, maxDailyMinutes, minCredits,
-  });
-  body.selection = { ...selection };
   const chosen = new Set(Object.values(selection));
   const kept = (enrolled ?? []).filter((section) => chosen.has(section));
+  const body = buildCombinationsRequest({
+    studentId, courses, avoid, withToken, shifts, campuses, allowed, criteria, freeDays, maxDailyMinutes, minCredits,
+    dropOrder: (dropOrder ?? []).filter((course) => !kept.includes(selection[course])),
+  });
+  body.selection = { ...selection };
   if (kept.length > 0) body.enrolled = kept;
   return body;
 }
