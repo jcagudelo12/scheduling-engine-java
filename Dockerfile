@@ -11,7 +11,7 @@
 # invalida cuando cambia un pom. Los tres compiladores de abajo parten de esta capa: cambiar una clase no vuelve a bajar
 # nada. Si agrega un módulo a pom.xml, agregue aquí su "COPY <módulo>/pom.xml" (si falta, el build falla al leer el reactor).
 # Nota: dependency:go-offline no baja el ejecutable protoc (lo resuelve el plugin al generar): lo baja cada compilador.
-FROM maven:3.9.16-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS deps
+FROM maven:3.10.0-eclipse-temurin-27@sha256:a83dca2f65c72ace081f55a63231adbd6d88741caa4fdc68f7d5c9e450d1070c AS deps
 WORKDIR /app
 COPY pom.xml ./
 COPY .mvn .mvn
@@ -74,7 +74,7 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAM
 
 # Llaves desechables SOLO para el entrenamiento de la caché AOT (ver el final): se crean aquí, se montan durante un único
 # RUN del build y no quedan en ninguna capa de la imagen final. No son las de ningún servicio real.
-FROM maven:3.9.16-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS aot-keys
+FROM maven:3.10.0-eclipse-temurin-27@sha256:a83dca2f65c72ace081f55a63231adbd6d88741caa4fdc68f7d5c9e450d1070c AS aot-keys
 RUN mkdir -p /aot-keys/public \
     && openssl genpkey -algorithm ED25519 -out /aot-keys/private.pem \
     && openssl pkey -in /aot-keys/private.pem -pubout -out /aot-keys/public/aot-training.pem \
