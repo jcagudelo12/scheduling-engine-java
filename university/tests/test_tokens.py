@@ -67,3 +67,26 @@ def test_limites_del_motor():
         tokens.firmar(llave, sub="E1", courses=[str(i) for i in range(13)], **KW)
     with pytest.raises(ValueError):
         tokens.firmar(llave, sub="E1", courses=[], ttl=901, **KW)
+
+
+def _b64(datos: bytes) -> str:
+    return base64.urlsafe_b64encode(datos).rstrip(b"=").decode()
+
+
+@pytest.mark.parametrize("cabecera", [b"[]", b"1", b'"EdDSA"', b"null", b"{no es json", b"\xff\xfe"])
+def test_cabecera_que_no_es_un_objeto_json_es_token_invalido(cabecera):
+    """Antes: AttributeError (`list` no tiene `.get`) y, por la API, un 500."""
+    llave = Ed25519PrivateKey.generate()
+    ok = dict(iss="institucion-dev", aud="sched-engine")
+    with pytest.raises(tokens.TokenInvalido):
+        tokens.verificar(llave.public_key(), f"{_b64(cabecera)}.{_b64(b'{}')}.{_b64(b'x' * 64)}", **ok)
+
+
+@pytest.mark.parametrize("cuerpo", [b"[]", b"7", b'"texto"', b"null", b"[" * 100000])
+def test_payload_firmado_que_no_es_un_objeto_json_es_token_invalido(cuerpo):
+    llave = Ed25519PrivateKey.generate()
+    cab = _b64(json.dumps({"alg": "EdDSA", "typ": "JWT", "kid": "dev-1"}).encode())
+    firmado = f"{cab}.{_b64(cuerpo)}"
+    token = f"{firmado}.{_b64(llave.sign(firmado.encode()))}"
+    with pytest.raises(tokens.TokenInvalido):
+        tokens.verificar(llave.public_key(), token, iss="institucion-dev", aud="sched-engine")
