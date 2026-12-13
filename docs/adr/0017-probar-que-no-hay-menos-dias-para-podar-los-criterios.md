@@ -47,3 +47,8 @@ No cambia el orden de exploración ni la decisión de ramificar por ids (`nodeTi
   obliga a reprobar el desempate por ids.
 - **Una cota de huecos más justa** (solo los minutos dentro del rango del día, o los mínimos del dominio actual): los nodos no cambiaron o bajaron 13 % con más tiempo por nodo; descartadas.
 - **Una cota de días por conjuntos alcanzables, sin mirar cruces:** nunca llegó al valor de la peor en 280.000 comprobaciones; no ayuda. Hacen falta los cruces y el tope diario.
+
+## Nota (2026-12-13)
+
+Lo que quedaba pendiente (la prueba por nodo es de una sola pasada) se resolvió en el [ADR 0021](0021-probar-el-minimo-de-dias-y-buscar-por-conjuntos-de-dias.md): con `days` primero se prueba una vez, desde la raíz, que
+ninguna combinación usa menos días que la peor, y se busca conjunto de días por conjunto de días. Las incompletas con `days,gaps,avoid` + 4 h bajaron de 217 a 3 en el real.

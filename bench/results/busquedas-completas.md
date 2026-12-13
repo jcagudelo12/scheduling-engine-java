@@ -215,3 +215,143 @@ Las 30 búsquedas elegidas al azar entre las que la base no terminaba (real, `da
 - Una sola máquina y una sola JVM por corrida; sin carga de k6 ni HTTP. Las cifras sirven para comparar antes y después, no como capacidad del motor. Las incompletas dependen del reloj (la base dio 819/549 en la ronda anterior y 821/557 aquí).
 - Las comparaciones byte a byte cubren las solicitudes que la base termina (400 ms, o 60 s en una muestra de 96); de las 1.294 que la base no termina en 400 ms no se compararon las 1.198 restantes (las cubren las pruebas aleatorias).
 - No se corrió el banco con carga real de usuarios (k6): solo `SearchEffort` y JMH.
+
+---
+
+# Segunda ronda (2026-12-13): qué incompletas quedan con el orden por defecto nuevo y cómo bajarlas
+
+Rama `perf/busquedas-incompletas`, sobre `main` (`bd4b0f8`). Decisión: [ADR 0021](../../docs/adr/0021-probar-el-minimo-de-dias-y-buscar-por-conjuntos-de-dias.md).
+Mismo método de arriba: `SearchEffort`, 150 ms, solver y un solo hilo, 2 pasadas (la segunda, con la JVM caliente), una JVM a la vez en una máquina sin otra carga, `bench/` (sintético),
+`bench/lab-runs/pico-1205/real-esc` (real) y `bench/lab-runs/criterios/jornada-sede`. **Cuentas**: de las 34.755 solicitudes por escenario, 60 (real y jornada y sede) o 30 (sintético) terminan en un error de la solicitud
+(por ejemplo un curso sin grupos abiertos): no son búsquedas y no se cuentan; el denominador es 34.695 (real, jornada y sede) y 34.725 (sintético). Se reprodujo la línea base en `main` antes de tocar nada
+(217 y 49 incompletas en el real con 4 h y 6 h, contra 221 y 54 de la medición anterior: la diferencia es el reloj).
+
+## 1. Diagnóstico: qué queda con `main`
+
+### 1.1 Cuántas hay, por configuración
+
+| Configuración (150 ms) | Real | Jornada y sede | Sintético |
+|---|---|---|---|
+| **Orden por defecto (`DEFAULT_CRITERIA=seats`, ADR 0019)** | **1** (0,003 %) | **0** | **0** |
+| `CRITERIA=gaps` | 1 | 4 | 0 |
+| `CRITERIA=days,gaps,avoid` + 4 h | 217 (0,63 %) | 88 (0,25 %) | 0 |
+| `CRITERIA=days,gaps,avoid` + 6 h | 49 (0,14 %) | 18 (0,05 %) | 0 |
+| `CRITERIA=days,avoid` + 5 h (no estaba en la ronda anterior) | 673 (1,94 %) | no se midió | no se midió |
+
+**Con el orden por defecto, que es lo que hoy pasa en producción cuando el estudiante no elige criterios, ya casi no hay incompletas**: una sola búsqueda de las 34.695 del real (una de `/alternatives` con 8 cursos y 478
+candidatos; completa en 0,3 a 1 s) y ninguna en jornada y sede ni en el sintético. Con `seats` el primer criterio (el cupo) se poda desde el primer nodo (`firstExceeds`, `improvable`); no es el caso difícil.
+El caso dominante que queda son los estudiantes que **eligen `days` primero** (con tope diario).
+
+### 1.2 Cómo son las que no terminan (con `main`, las que llegan a 150 ms)
+
+Cada una se volvió a correr aislada con 150 ms (para tener su respuesta con tope), con 5 s y, si no terminaba, con 60 s. En todas, la lista de 5 ya estaba llena al llegar al tope (las 5 se
+llenan en unos 12 nodos): **el tiempo no se va buscando la primera solución, sino demostrando o mejorando**.
+
+| Grupo | n | Cursos (mín / mediana / máx) | Candidatos (mín / mediana / máx) | Nodos a los 150 ms (mediana) | Nodos totales / nodos a 150 ms (mediana) |
+|---|---|---|---|---|---|
+| real, `days,gaps,avoid` + 4 h | 217 | 6 / 7 / 8 | 196 / 419 / 570 | 6.658 | 3,0 |
+| real, + 6 h | 49 | 7 / 8 / 8 | 275 / 474 / 578 | 3.970 | 3,1 |
+| jornada y sede, + 4 h | 88 | 6 / 7 / 8 | 196 / 358 / 515 | 7.170 | 2,3 |
+| jornada y sede, + 6 h | 18 | 6 / 8 / 8 | 275 / 449 / 568 | 9.282 | 2,9 |
+| real, `seats` (por defecto) | 1 | 8 | 478 | 57.476 | 4,4 |
+
+**Cuánto tiempo necesitarían** (cada una aislada, sin tope a 5 s y a 60 s):
+
+| Grupo | hasta 0,3 s | 0,3 a 1 s | 1 a 5 s | 5 a 60 s | más de 60 s | La respuesta con tope ya era igual a la completa |
+|---|---|---|---|---|---|---|
+| real + 4 h (217) | 66 | 106 | 36 | 8 | 1 | 157 (72 %) |
+| real + 6 h (49) | 10 | 26 | 13 | 0 | 0 | 27 (55 %) |
+| jornada y sede + 4 h (88) | 30 | 39 | 12 | 7 | 0 | 64 (73 %) |
+| jornada y sede + 6 h (18) | 7 | 4 | 7 | 0 | 0 | 12 (67 %) |
+| real, `seats` (1) | 0 | 1 | 0 | 0 | 0 | 0 (1 distinta) |
+
+Resumen: **el 80 % de las incompletas necesitaría menos de 1 s** (3 a 7 veces el tope), solo 15 de 372 necesitan 5 s o más y una sola no terminó en 60 s (real, 8 cursos, 570 candidatos). La respuesta que se devolvía
+con tope era la correcta en 3 de cada 4 casos; en los otros, era peor (otra combinación entre las 5).
+
+### 1.3 Dónde se va el tiempo
+
+Se contaron los nodos por nivel en una muestra (real, 4 h): casi todo está en los niveles 3 y 4 de 7 (por ejemplo `[1, 34, 1.597, 33.914, 139.666, 529, 907, 250]`) y la peor de las 5 era `[6, 0, 0]` (seis días, ningún hueco,
+ningún `avoid`): ya se había hallado lo mejor posible en huecos y `avoid`, y lo que faltaba era **demostrar que ninguna combinación usa cinco días o menos**. Dos pruebas para descartar otras causas:
+(a) ignorar los ids al desempatar (solo para medir) deja los nodos casi igual (±3 %): no son empates; (b) la prueba de "menos días" por nodo (ADR 0017) es de una sola pasada y no llega, así que se repite en miles de nodos una
+conclusión que es global (el mínimo de días del problema).
+
+## 2. Qué se cambió
+
+[ADR 0021](../../docs/adr/0021-probar-el-minimo-de-dias-y-buscar-por-conjuntos-de-dias.md). Con `days` primero, la poda de la cola activa y la lista llena: (1) se prueba desde la raíz que ninguna combinación usa menos días que la peor
+(para cada conjunto de `w - 1` días, una búsqueda con verificación hacia adelante de una combinación que quepa en él); (2) si se prueba, se recorre conjunto por conjunto de `w` días (con los dominios reducidos a lo que cabe en él),
+conservando las 5 halladas. Es exacta (una combinación con `w` días cae en un solo conjunto; no hay con menos).
+
+## 3. Antes y después (150 ms, 2 pasadas, `main` -> rama; tiempos en us por solicitud)
+
+| Configuración | Escenario | Incompletas | Tiempo medio | p99 | p99,9 |
+|---|---|---|---|---|---|
+| `days,gaps,avoid` + 4 h | real | **217 -> 3** | 3.217 -> 1.115 | 95.803 -> 10.004 | 153.492 -> 30.921 |
+| `days,gaps,avoid` + 4 h | jornada y sede | **88 -> 4** | 1.092 -> 371 | 13.619 -> 6.000 | 151.869 -> 19.973 |
+| `days,gaps,avoid` + 4 h | sintético | 0 -> 0 | 106 -> 108 | 747 -> 760 | 3.128 -> 3.277 |
+| `days,gaps,avoid` + 6 h | real | **49 -> 14** | 1.513 -> 1.077 | 16.876 -> 8.765 | 150.565 -> 31.079 |
+| `days,gaps,avoid` + 6 h | jornada y sede | **18 -> 4** | 506 -> 341 | 7.452 -> 6.013 | 65.962 -> 15.852 |
+| `days,gaps,avoid` + 6 h | sintético | 0 -> 0 | 160 -> 162 | 1.787 -> 1.800 | 4.009 -> 4.079 |
+| `days,avoid` + 5 h | real | **673 -> 525** | 5.139 -> 3.953 | 150.655 -> 150.370 | 153.192 -> 153.042 |
+| `DEFAULT_CRITERIA=seats` | real | 1 -> 1 | 146,5 -> 147,5 | 1.025 -> 1.019 | 7.211 -> 7.332 |
+| `DEFAULT_CRITERIA=seats` | jornada y sede | 0 -> 0 | 67,3 -> 67,8 | 450 -> 454 | 2.818 -> 2.816 |
+| `DEFAULT_CRITERIA=seats` | sintético | 0 -> 0 | 31,3 -> 30,3 | 99 -> 98 | 187 -> 192 |
+| `CRITERIA=gaps` | real | 1 -> 1 | 764 -> 692 | 10.871 -> 9.844 | 36.555 -> 34.393 |
+| `CRITERIA=gaps` | jornada y sede | 4 -> 4 | 250 -> 241 | 3.672 -> 3.430 | 24.215 -> 23.630 |
+| `CRITERIA=gaps` | sintético | 0 -> 0 | 144 -> 132 | 1.658 -> 1.506 | 4.115 -> 3.898 |
+
+Los nodos de `seats`, `gaps` y del sintético son idénticos (la ruta nueva solo existe con `days` primero y la cola activa); las diferencias de tiempo ahí son el ruido de la máquina. La prueba y la búsqueda por conjuntos
+de días están en `days,gaps,avoid` y `days,avoid`; en `days,avoid` + 5 h la prueba tiene un costo parecido al de la búsqueda de antes, por eso la mejora es menor (673 -> 525).
+
+Las que quedan (real + 4 h: 3; + 6 h: 14; jornada y sede: 4 y 4) necesitarían, aisladas, entre 0,15 y 2,2 s: ninguna de las 25 pasa de 5 s. Las 14 del real con 6 h tienen, 10 de ellas, como mejor `[5, 120, 0]` (cinco días, 120 minutos de huecos):
+lo que falta es demostrar que **no hay menos de 120 minutos de huecos con cinco días**, y para eso no hay un recorte barato exacto (ver §5).
+
+## 4. Verificación
+
+- `./mvnw -B -o verify`: exit 0, 717 pruebas en total (solver: 71, 4 más que en `main`: dos propiedades de 4.000 y 3.000 casos y dos ejemplos nuevos en `TailPruningTest`).
+- **Volcados de `SearchEffort`** (5 s, 2 pasadas): los seis sha256 de referencia **idénticos** (sin criterios: sintético `d65a7c6b...`, real `4a44b28f...`, jornada y sede `a14f90d8...`; con `DEFAULT_CRITERIA=seats`: `b06473e3...`, `e45586be...`, `d93689a7...`).
+- **Contra `main`, respuesta por respuesta** (1 s de tope en ambos, 1 pasada, solo las que ambas terminan): 13 variantes en el real, jornada y sede (`days,gaps,avoid` con 4 h, 6 h y sin tope; `days` con 4 h; `days,avoid` con 5 h; `days,seats` con 6 h; `gaps,days,avoid`;
+  `days,campus_changes,gaps`; sábado libre + 6 h; 12 créditos mínimos + 6 h; prioridad por materia al azar + 4 h): **451.364 respuestas iguales, 0 distintas**. La rama terminó 232 búsquedas más que `main` y **ninguna** de las que `main` terminó se quedó sin terminar. (La primera versión, que
+  reiniciaba la lista al pasar a los conjuntos de días, dejó 3 búsquedas de `days,avoid` + 5 h que `main` terminaba en menos de 1 s y ella no: se corrigió conservando las 5 halladas; ver ADR 0021.)
+- **Las que `main` no terminaba**: se tomaron 68 al azar entre esas 232 (8 configuraciones) y se corrió `main` con 40 s: las 68 terminaron y las 68 son **byte a byte iguales** a las de la rama.
+- **Pruebas de propiedad** (`TailPruningTest`): la búsqueda por conjuntos de días igual a la enumeración exhaustiva de `BacktrackingSolver` (4.000 casos con días primero, 3 a 6 cursos, seis días, topes de 0 a 6 h, k de 1 a 5) y a la misma búsqueda sin podas (3.000);
+  una prueba comprueba que la ruta se usa en una parte apreciable de los casos. **Mutaciones** que la suite detecta (4 de 4): conjuntos de `w - 2` en la prueba; conjuntos de `layerDays - 1` en la búsqueda; no vaciar la lista en la primera versión (que la reiniciaba);
+  no contar como guardada la combinación repetida (rompe los grupos equivalentes: ese error lo vio primero la comparación contra `main`, y las propiedades de arriba también lo detectan: 6 fallas). Dos mutaciones no se detectan porque
+  son equivalentes (exigir "exactamente `w` días" al guardar y la guarda de "hay `w - 1` días presentes": ya las garantiza el piso probado).
+- **JMH** (`SolverComparisonBenchmark`, `forward-checking`, `-wi 2 -w 1 -i 4 -r 2 -f 1`, us por operación, 2 rondas alternadas; base construida con `git archive main`): sin diferencia fuera del ruido (esos casos no pasan por `RankedSearch`).
+
+| Caso | main (1) | rama (1) | main (2) | rama (2) |
+|---|---|---|---|---|
+| enrollment5 | 7,67 ± 0,07 | 7,75 ± 0,10 | 8,17 ± 0,27 | 7,66 ± 0,08 |
+| enrollment50 | 18,12 ± 0,35 | 18,12 ± 0,24 | 17,90 ± 0,44 | 18,06 ± 1,14 |
+| enrollment500 | 140,2 ± 2,0 | 139,6 ± 2,7 | 139,0 ± 1,9 | 138,8 ± 2,3 |
+| enrollmentCost5 | 19,22 ± 0,24 | 19,34 ± 0,28 | 19,42 ± 0,11 | 20,00 ± 0,44 |
+| enrollmentCost50 | 62,3 ± 0,8 | 61,9 ± 1,6 | 61,3 ± 1,1 | 60,6 ± 0,9 |
+| enrollmentCost500 | 543,7 ± 10,1 | 542,6 ± 2,4 | 540,1 ± 1,8 | 532,7 ± 1,5 |
+| noSolution7x8 | 8,72 ± 0,08 | 8,48 ± 0,16 | 8,78 ± 0,02 | 8,70 ± 0,03 |
+| regular6x5 | 70,0 ± 4,3 | 69,8 ± 0,8 | 70,2 ± 0,7 | 70,5 ± 1,1 |
+
+## 5. Qué se probó y se descartó, y qué queda
+
+| Idea | Resultado | Decisión |
+|---|---|---|
+| Quitar de los dominios, al crear cada hijo, los grupos que ya no pueden entrar por el primer criterio (días o cupo) | mismos nodos (la prueba del ADR 0017 ya los descartaba) | descartada |
+| Cota de huecos **por curso** (cada curso solo aporta un grupo, que reduce cada día a lo sumo `min(hueco, minutos)`), en el nodo y antes de crear el hijo | mismos nodos exactos: lo que queda no depende de la cota de huecos | descartada (se quitó el código) |
+| Ignorar los ids al desempatar (solo para medir) | nodos iguales (±1 %) | no son empates |
+| Subir la cota de días con el piso en `nodeBound` (cambia el orden de ramificación por ids) | mismo tiempo | descartada |
+| Reiniciar con la lista vacía al pasar a los conjuntos de días | con `days,avoid` + 5 h, 3 búsquedas pasaban de 0,1 s a más de 1 s (el primer conjunto recorrido no daba buenas respuestas y no había con qué podar) | se conservan las 5 halladas |
+| Una pasada de soporte (consistencia) en la búsqueda de la prueba | mismos nodos (124.576 contra 124.576) con más tiempo por nodo | descartada |
+
+**Lo que queda no tiene una mejora exacta barata**: quedan 25 búsquedas de las 138.780 (0,02 %) con `days,gaps,avoid` y tope diario, y una de `seats`, todas con respuesta en menos de 2,5 s si se les diera tiempo;
+la demostración que falta es la de los huecos (por ejemplo, que `[5, 120, 0]` es lo mejor con cinco días), que depende de combinaciones de tres o más cursos que ni la verificación hacia adelante ni la consistencia de pares ven. `days,avoid` con un tope de
+5 h sigue con 525 (1,5 %): ahí el tiempo es el de la demostración de que no hay cuatro o cinco días (124.000 nodos en una muestra), y bajarlo exigiría una búsqueda de la prueba más inteligente (por ejemplo, propagar el tope diario por conjunto).
+
+**Recomendación:** no subir el tope de 150 ms ni tocar el contrato. Con el orden por defecto ya no hay un problema (1 búsqueda de 34.695), y las incompletas restantes son de estudiantes que piden `days` primero con topes muy estrechos, donde el 72 % de las
+veces la respuesta ya era la correcta. Si se quiere bajar más, la siguiente vía es una prueba por conjunto de días con propagación del tope diario, o dejar que la prueba use un tiempo propio.
+
+## 6. Qué no se verificó
+
+- Una sola máquina y una sola JVM por corrida; sin carga de k6 ni HTTP.
+- Las incompletas dependen del reloj: `main` dio 217 y 49 ahora y 221 y 54 en la ronda anterior.
+- Los nodos que se reportan no incluyen los de la búsqueda de la prueba (que no tiene contador propio); una búsqueda con la ruta nueva muestra menos nodos que trabajo real.
+- La comparación byte a byte cubre las solicitudes que `main` termina con 1 s de tope y una muestra de 68 de las 232 que no (con 40 s); el resto de esas 232 las cubren las pruebas de propiedad.
+- `days,avoid` y `days,gaps,avoid` en el sintético con la ruta nueva: solo una variante (4 h) por reloj; las demás se midieron en el real y en jornada y sede.

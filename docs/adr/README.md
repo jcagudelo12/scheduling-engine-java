@@ -28,6 +28,7 @@ notas fechadas o lo reemplaza otro. Términos técnicos: [conceptos-base.md](../
 | [0018](0018-controladores-jdbc-aparte.md) | Distribuir aparte los controladores JDBC de licencia no permisiva (MySQL, MariaDB y Oracle) | Aceptado |
 | [0019](0019-orden-por-defecto-mas-cupo-primero.md) | Ordenar por "más cupo primero" cuando el estudiante no elige criterios, y marcar los grupos casi llenos | Aceptado |
 | [0020](0020-prioridad-por-materia-en-combinaciones.md) | Quitar las materias menos importantes cuando no caben todas (prioridad por materia en `/combinations`) | Aceptado |
+| [0021](0021-probar-el-minimo-de-dias-y-buscar-por-conjuntos-de-dias.md) | Probar el mínimo de días desde la raíz y buscar conjunto de días por conjunto de días (criterios con `days` primero) | Aceptado |
 
 Los ADR 0008 a 0011 salen del [análisis de calidad](../calidad/README.md) (escenarios E1 a E5).
 
