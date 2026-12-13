@@ -8,7 +8,8 @@ final class ConflictRows {
     private ConflictRows() {}
 
     /** Fila de cruces de {@code g}: los grupos de otros cursos cuyas franjas se solapan con las suyas. */
-    static long[] of(int g, WeekSpans[] spans, int[] courseOf, int words) {
+    static long[] of(int g, WeekSpans[] spans, int[] courseOf, int words, ForwardCheckingSolver.Stats stats) {
+        stats.conflictRows++;
         long[] row = new long[words];
         WeekSpans mine = spans[g];
         int course = courseOf[g];

@@ -521,7 +521,7 @@ public final class ForwardCheckingSolver implements Solver {
                         b &= b - 1;
                         long[] conf = conflicts[g];
                         if (conf == null) {
-                            conf = conflicts[g] = conflictsOf(g);
+                            conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
                         }
                         if (!hasViableSupport(c, conf)) {
                             bits[w] &= ~(1L << g);
@@ -564,17 +564,11 @@ public final class ForwardCheckingSolver implements Solver {
             throw new IllegalStateException("dominio vacío");
         }
 
-        /** Fila de cruces de {@code g}: los grupos de otros cursos cuyas franjas se solapan con las suyas. */
-        private long[] conflictsOf(int g) {
-            stats.conflictRows++;
-            return ConflictRows.of(g, spans, courseOf, words);
-        }
-
         /** Forward checking: dominios del siguiente nivel sin los grupos que chocan con {@code g}. */
         private boolean filter(int level, int v, int g) {
             long[] conf = conflicts[g];
             if (conf == null) {
-                conf = conflicts[g] = conflictsOf(g);
+                conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
             }
             if (daily != null) {
                 daily.begin();
