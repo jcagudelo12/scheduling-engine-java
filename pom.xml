@@ -44,6 +44,8 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <grpc.version>1.86.0</grpc.version>
         <protobuf.version>4.37.0</protobuf.version>
+        <error-prone-annotations.version>2.51.0</error-prone-annotations.version>
+        <guava.version>33.7.2-android</guava.version>
         <jnats.version>2.27.0</jnats.version>
         <jmh.version>1.37</jmh.version>
         <jqwik.version>1.10.2</jqwik.version>
@@ -102,6 +104,22 @@
                 <groupId>com.google.protobuf</groupId>
                 <artifactId>protobuf-java</artifactId>
                 <version>${protobuf.version}</version>
+            </dependency>
+            <!-- Convergencia: grpc-api pide 2.51.0 y guava (de grpc-protobuf) 2.50.0; se fija la mayor. -->
+            <dependency>
+                <groupId>com.google.errorprone</groupId>
+                <artifactId>error_prone_annotations</artifactId>
+                <version>${error-prone-annotations.version}</version>
+            </dependency>
+            <!--
+              Convergencia: grpc-api, grpc-core, etc. traen guava 33.7.2-android y grpc-services 33.7.2-jre (misma
+              versión, distinta variante). Se fija -android, que es la que ya llegaba al classpath por "el más cercano
+              gana", para no cambiar nada en tiempo de ejecución.
+            -->
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>${guava.version}</version>
             </dependency>
             <dependency>
                 <groupId>javax.annotation</groupId>
@@ -193,8 +211,8 @@
             </plugin>
             <!--
               Reglas de la build (maven-enforcer-plugin): Java 25 y Maven 3.9 o superior, sin versiones
-              duplicadas en un mismo pom. dependencyConvergence no se activa: hoy falla (p. ej. error_prone_annotations 2.47.0 vs 2.50.0
-              por grpc y guava); activarla cuando se fijen esas versiones en dependencyManagement.
+              duplicadas en un mismo pom y convergencia de dependencias (una sola versión de cada librería en el
+              árbol; los conflictos se resuelven fijando la versión en dependencyManagement).
             -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -209,6 +227,7 @@
                                 <requireJavaVersion><version>[25,)</version></requireJavaVersion>
                                 <requireMavenVersion><version>[3.9.0,)</version></requireMavenVersion>
                                 <banDuplicatePomDependencyVersions/>
+                                <dependencyConvergence/>
                             </rules>
                         </configuration>
                     </execution>
