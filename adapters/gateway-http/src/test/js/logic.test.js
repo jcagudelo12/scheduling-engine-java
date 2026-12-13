@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import {
   CRITERIA, DEFAULT_TIMEOUT_MS, FILTER_MODES, MAX_CRITERIA, TIMEOUT_MESSAGE, criteriaFrom, scoresText,
   buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToAvoid, cellsToWindows, conflictsText,
-  courseColors, creditsText, decodeTokenPayload, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters, hhmmToMinutes, minutesToHHMM,
+  courseColors, creditsText, decodeTokenPayload, dropOrderFrom, droppedText, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters, hhmmToMinutes, minutesToHHMM,
   noOptionsText, parseCourses, parseFilterList, reasonText, sectionExtraText, seatsText, selectionFrom, slotsText, timeoutFromQuery,
   UNIVERSITY_BASE, buildEnrollRequest, buildLoginRequest, enrollmentErrorMessage, enrollmentSuccessText, loginErrorMessage,
   sessionText, studentText,
@@ -406,4 +406,26 @@ test('callEngine sirve para la universidad: manda el token y devuelve el cuerpo 
   assert.equal(seen.url, '/universidad/inscripciones/lote');
   assert.equal(seen.init.headers.Authorization, 'Bearer T');
   assert.deepEqual(JSON.parse(seen.init.body), { grupos: ['a'] });
+});
+
+test('las materias quitables se leen en orden, sin repetir y solo entre las pedidas', () => {
+  const asked = ['MAT101', 'FIS101', 'QUI101'];
+  assert.deepEqual(dropOrderFrom('', asked), { dropOrder: [], error: null });
+  assert.deepEqual(dropOrderFrom('QUI101, FIS101 QUI101', asked), { dropOrder: ['QUI101', 'FIS101'], error: null });
+  assert.match(dropOrderFrom('QUI101, XXX999', asked).error, /XXX999/);
+  assert.match(dropOrderFrom('QUI 101$', asked).error, /101\$/);
+});
+
+test('drop_order solo viaja si hay materias quitables y /alternatives no lo lleva', () => {
+  const base = { withToken: true };
+  assert.equal('drop_order' in buildCombinationsRequest(base), false);
+  assert.equal('drop_order' in buildCombinationsRequest({ ...base, dropOrder: [] }), false);
+  assert.deepEqual(buildCombinationsRequest({ ...base, dropOrder: ['QUI101', 'FIS101'] }).drop_order, ['QUI101', 'FIS101']);
+  assert.equal('drop_order' in buildAlternativesRequest({ ...base, selection: {}, dropOrder: ['QUI101'] }), false);
+});
+
+test('se avisa de las materias quitadas solo cuando el motor quitó alguna', () => {
+  assert.equal(droppedText(undefined), null);
+  assert.equal(droppedText([]), null);
+  assert.match(droppedText(['FIS101', 'QUI101']), /^Se quitó: FIS101, QUI101\./);
 });

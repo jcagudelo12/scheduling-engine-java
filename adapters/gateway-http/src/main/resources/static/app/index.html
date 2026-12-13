@@ -77,6 +77,11 @@
         <ul id="token-asignaturas" class="chips" aria-labelledby="token-asignaturas-etiqueta"></ul>
         <p class="muted">Solo se muestran: el motor lee y valida el token; esta página no confía en su contenido.</p>
       </div>
+      <div class="field">
+        <label for="quitables">Materias que podrías quitar (opcional)</label>
+        <input id="quitables" type="text" placeholder="FIS101, QUI101" autocomplete="off" spellcheck="false" aria-describedby="ayuda-quitables">
+        <p id="ayuda-quitables" class="muted">Si no existe ningún horario con todas tus asignaturas, el motor puede quitar algunas y mostrarte el mejor horario con las que sí caben. Escribe las que aceptarías quitar, <strong>de la que quitarías primero a la que quitarías al final</strong> (la última de la lista es la que más quieres conservar). Las que no escribas son obligatorias. Si todas caben, no se quita ninguna.</p>
+      </div>
     </section>
 
     <section aria-labelledby="t-filtros">
