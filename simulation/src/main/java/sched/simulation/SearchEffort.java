@@ -62,6 +62,11 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>Con las variables {@code FREE_DAYS=saturday,friday}, {@code MAX_DAILY_MINUTES=360} y {@code MIN_CREDITS=12} cada
  * solicitud lleva además esos filtros estrictos (se suman a los que ya traiga la solicitud); sin ellas, ninguno.
  *
+ * <p>Con {@code DROP_ORDER=random:<semilla>[:<k>]} cada solicitud de {@code /combinations} marca como quitables {@code k}
+ * de sus cursos (todos si se omite {@code k}) en un orden aleatorio reproducible (la semilla y el número de solicitud lo
+ * fijan), como lo haría un estudiante que manda {@code drop_order} (ADR 0020); las de {@code /alternatives} no cambian.
+ * Sin ella no cambia nada, y la línea canónica solo agrega {@code dropped=[...]} cuando se quitó algún curso.
+ *
  * <p>{@code timeout_ms = 0} busca sin tiempo máximo (puede tardar muchísimo: úselo solo con una muestra). Se
  * repite todo {@code pasadas} veces y solo se escribe la última, ya con la JVM caliente. Una fila por solicitud:
  * tipo, curso(s) pedidos, grupos abiertos candidatos (ya con los filtros del estudiante, si los trae), el curso con más grupos, si lleva {@code avoid}, nodos,
@@ -97,6 +102,30 @@ public final class SearchEffort {
     private static final int MAX_DAILY_MINUTES = intFromEnvironment("MAX_DAILY_MINUTES");
     /** Créditos mínimos de {@code MIN_CREDITS}; 0 = sin mínimo. */
     private static final int MIN_CREDITS = intFromEnvironment("MIN_CREDITS");
+
+    /** Prioridad por materia de {@code DROP_ORDER=random:<semilla>[:<k>]}; {@code null} = ninguna, como siempre. */
+    private static final DropMode DROP_MODE = DropMode.fromEnvironment(System.getenv("DROP_ORDER"));
+
+    /** Cuántos cursos de cada solicitud se marcan quitables y con qué semilla se ordenan. */
+    private record DropMode(long seed, int count) {
+        static DropMode fromEnvironment(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return null;
+            }
+            String[] parts = raw.strip().split(":");
+            if (parts.length < 2 || parts.length > 3 || !parts[0].equals("random")) {
+                throw new IllegalArgumentException("DROP_ORDER debe ser random:<semilla>[:<k>]: " + raw);
+            }
+            return new DropMode(Long.parseLong(parts[1]), parts.length == 3 ? Integer.parseInt(parts[2]) : Integer.MAX_VALUE);
+        }
+
+        /** Orden de sacrificio reproducible: mezcla los cursos con la semilla y la posición de la solicitud. */
+        List<CourseId> orderFor(List<CourseId> courses, int index) {
+            List<CourseId> shuffled = new ArrayList<>(courses);
+            java.util.Collections.shuffle(shuffled, new java.util.Random(seed * 1_000_003L + index));
+            return List.copyOf(shuffled.subList(0, Math.min(count, shuffled.size())));
+        }
+    }
 
     private SearchEffort() {
     }
@@ -182,7 +211,9 @@ public final class SearchEffort {
                     int results = 0;
                     String canonical;
                     try {
-                        Combinations response = generate.execute(student);
+                        Combinations response = DROP_MODE == null
+                                ? generate.execute(student)
+                                : generate.execute(student, DROP_MODE.orderFor(student.eligibleCourses(), i));
                         results = response.schedules().size();
                         canonical = dump == null ? null : canonical(response);
                     } catch (AppException e) {
@@ -297,6 +328,9 @@ public final class SearchEffort {
                 .append(" complete=").append(c.complete()).append(" without=").append(c.coursesWithoutOptions());
         if (c.emptyReason() != null) {
             sb.append(" empty=").append(c.emptyReason());
+        }
+        if (!c.droppedCourses().isEmpty()) {
+            sb.append(" dropped=").append(c.droppedCourses());
         }
         for (ScoredSchedule s : c.schedules()) {
             sb.append(" | ").append(ids(s.schedule())).append(" p=").append(s.penalty());
