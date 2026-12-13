@@ -1,5 +1,5 @@
 # Universidad simulada (solo desarrollo). Ver university/README.md.
-FROM python:3.12.16-slim
+FROM python:3.15.2-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # Usuario sin privilegios (docker-compose.yml lo reemplaza por el de quien lanza el script, con `user:`).
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin universidad
