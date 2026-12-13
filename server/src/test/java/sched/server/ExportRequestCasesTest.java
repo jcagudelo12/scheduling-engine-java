@@ -40,6 +40,7 @@ import sched.adapters.http.CombinationsController;
 import sched.adapters.http.HealthController;
 import sched.adapters.http.HttpExceptionHandler;
 import sched.adapters.http.JwtAuthFilter;
+import sched.adapters.http.QueryDefaults;
 import sched.adapters.http.RequestIdFilter;
 import sched.adapters.http.RequestLimits;
 import sched.adapters.http.auth.JwtVerifier;
@@ -180,17 +181,26 @@ class ExportRequestCasesTest {
         }
 
         @Bean
+        QueryDefaults queryDefaults(
+                @Value("${sched.default-criteria}") String criteria,
+                @Value("${sched.almost-full-seats}") int almostFullSeats) {
+            return QueryDefaults.parse(criteria, almostFullSeats);
+        }
+
+        @Bean
         CombinationsController combinationsController(
-                CatalogReplica replica, @Value("${sched.max-combinations}") int max, RequestLimits limits) {
+                CatalogReplica replica, @Value("${sched.max-combinations}") int max, RequestLimits limits,
+                QueryDefaults defaults) {
             Solver solver = new ForwardCheckingSolver();
-            return new CombinationsController(new GenerateCombinations(solver, replica, max, null), limits);
+            return new CombinationsController(new GenerateCombinations(solver, replica, max, null), limits, defaults);
         }
 
         @Bean
         AlternativesController alternativesController(
-                CatalogReplica replica, @Value("${sched.max-alternatives}") int max, RequestLimits limits) {
+                CatalogReplica replica, @Value("${sched.max-alternatives}") int max, RequestLimits limits,
+                QueryDefaults defaults) {
             Solver solver = new ForwardCheckingSolver();
-            return new AlternativesController(new SuggestAlternatives(solver, replica, max, null), limits);
+            return new AlternativesController(new SuggestAlternatives(solver, replica, max, null), limits, defaults);
         }
     }
 

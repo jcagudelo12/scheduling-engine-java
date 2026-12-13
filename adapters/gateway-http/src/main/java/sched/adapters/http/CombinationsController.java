@@ -24,6 +24,7 @@ import sched.domain.Criterion;
 import sched.domain.Preferences;
 import sched.domain.Schedule;
 import sched.domain.Section;
+import sched.domain.SectionId;
 import sched.domain.StudentFilters;
 import sched.domain.StudentContext;
 import sched.domain.StudentId;
@@ -145,10 +146,27 @@ public class CombinationsController {
         }
     }
 
-    /** {@code shift} y {@code campus} son nulos cuando la institución no informó jornada o sede. */
-    public record SectionDto(String sectionId, String courseId, List<SlotDto> slots, String shift, String campus) {
+    /**
+     * {@code shift} y {@code campus} son nulos cuando la institución no informó jornada o sede. {@code seatsLeft}
+     * (cupo que le quedaba al grupo en el catálogo de la consulta) y {@code almostFull} (quedan
+     * {@link QueryDefaults#almostFullSeats()} o menos) se omiten cuando no se conocen, por ejemplo en un grupo que el
+     * estudiante ya tiene inscrito.
+     */
+    public record SectionDto(
+            String sectionId,
+            String courseId,
+            List<SlotDto> slots,
+            String shift,
+            String campus,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer seatsLeft,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean almostFull) {
 
-        /** Sin jornada ni sede. */
+        /** Sin cupo. */
+        public SectionDto(String sectionId, String courseId, List<SlotDto> slots, String shift, String campus) {
+            this(sectionId, courseId, slots, shift, campus, null, null);
+        }
+
+        /** Sin jornada, sede ni cupo. */
         public SectionDto(String sectionId, String courseId, List<SlotDto> slots) {
             this(sectionId, courseId, slots, null, null);
         }
@@ -170,15 +188,22 @@ public class CombinationsController {
 
     private final GenerateCombinations generate;
     private final RequestLimits limits;
+    private final QueryDefaults defaults;
 
     /** Con los límites por defecto de {@link RequestLimits#DEFAULTS}. */
     public CombinationsController(GenerateCombinations generate) {
         this(generate, RequestLimits.DEFAULTS);
     }
 
+    /** Sin criterios de orden por defecto ({@link QueryDefaults#NO_DEFAULT_CRITERIA}). */
     public CombinationsController(GenerateCombinations generate, RequestLimits limits) {
+        this(generate, limits, QueryDefaults.NO_DEFAULT_CRITERIA);
+    }
+
+    public CombinationsController(GenerateCombinations generate, RequestLimits limits, QueryDefaults defaults) {
         this.generate = generate;
         this.limits = limits;
+        this.defaults = defaults;
     }
 
     /** Sin token verificado: el contexto sale del cuerpo. */
@@ -194,21 +219,23 @@ public class CombinationsController {
         if (request == null) {
             throw new InvalidRequestException("falta el cuerpo de la solicitud");
         }
+        List<TimeSlot> avoid = parseAvoid(request.avoid(), limits);
         StudentContext student = new StudentContext(
                 new StudentId(RequestIdentity.studentId(request.studentId(), verified, limits)),
                 RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits)
                         .stream().map(CourseId::new).toList(),
-                new Preferences(parseAvoid(request.avoid(), limits)),
+                new Preferences(avoid),
                 parseFilters(request.shifts(), request.campuses(), request.allowed(), request.freeDays(),
                         request.maxDailyMinutes(), request.minCredits(), limits),
-                parseCriteria(request.criteria()));
+                effectiveCriteria(request.criteria(), !avoid.isEmpty(), defaults));
         Combinations result = generate.execute(student);
+        boolean showScores = request.criteria() != null;
         return new CombinationsResponse(
                 result.catalogSeq(),
                 result.stale(),
                 result.totalCredits(),
                 result.maxCredits(),
-                result.schedules().stream().map(CombinationsController::toDto).toList(),
+                result.schedules().stream().map(scored -> toDto(scored, showScores, result.seatsLeft(), defaults)).toList(),
                 result.complete(),
                 result.coursesWithoutOptions().stream().map(CourseId::value).toList(),
                 emptyReasonDto(result.emptyReason()));
@@ -307,6 +334,14 @@ public class CombinationsController {
         return parsed;
     }
 
+    /**
+     * Los criterios con que se ordena la solicitud: los pedidos ({@code criteria}, incluida la lista vacía, que es
+     * "ninguno" explícito) o, si el campo no vino, los por defecto de {@link QueryDefaults}.
+     */
+    static List<Criterion> effectiveCriteria(List<String> requested, boolean hasAvoid, QueryDefaults defaults) {
+        return requested == null ? defaults.criteriaWhenAbsent(hasAvoid) : parseCriteria(requested);
+    }
+
     static List<TimeSlot> parseAvoid(List<SlotDto> avoid, RequestLimits limits) {
         return parseWindows("avoid", avoid, limits);
     }
@@ -337,11 +372,15 @@ public class CombinationsController {
         return windows;
     }
 
-    private static ScheduleDto toDto(ScoredSchedule scored) {
+    /**
+     * {@code showScores} es falso cuando el orden vino de los criterios por defecto y no de lo que pidió el estudiante:
+     * entonces no se agrega {@code scores}, y la respuesta tiene la forma de siempre.
+     */
+    private static ScheduleDto toDto(
+            ScoredSchedule scored, boolean showScores, Map<SectionId, Integer> seatsLeft, QueryDefaults defaults) {
         Schedule schedule = scored.schedule();
-        return new ScheduleDto(scored.penalty(), scoresDto(scored.scores()), schedule.sections().stream()
-                .map(CombinationsController::toDto)
-                .toList());
+        return new ScheduleDto(scored.penalty(), showScores ? scoresDto(scored.scores()) : null,
+                schedule.sections().stream().map(s -> toDto(s, seatsLeft, defaults)).toList());
     }
 
     /** Puntajes por nombre de criterio, en el orden pedido; {@code null} si no hay. */
@@ -354,8 +393,9 @@ public class CombinationsController {
         return dto;
     }
 
-    /** El grupo con sus franjas; jornada y sede van nulas si la institución no las informó. */
-    static SectionDto toDto(Section s) {
+    /** El grupo con sus franjas y su cupo ({@code seatsLeft}, si se conoce); jornada y sede van nulas si no se informaron. */
+    static SectionDto toDto(Section s, Map<SectionId, Integer> seatsLeft, QueryDefaults defaults) {
+        Integer left = seatsLeft.get(s.id());
         return new SectionDto(
                 s.id().value(),
                 s.course().value(),
@@ -363,6 +403,8 @@ public class CombinationsController {
                         .map(slot -> new SlotDto(slot.day().name().toLowerCase(), slot.start(), slot.end()))
                         .toList(),
                 s.shift().isEmpty() ? null : s.shift(),
-                s.campus().isEmpty() ? null : s.campus());
+                s.campus().isEmpty() ? null : s.campus(),
+                left,
+                left == null ? null : defaults.isAlmostFull(left));
     }
 }

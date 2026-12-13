@@ -1,7 +1,9 @@
 package sched.application;
 
 import java.util.List;
+import java.util.Map;
 import sched.domain.CourseId;
+import sched.domain.SectionId;
 
 /**
  * Resultado junto con el estado del catálogo con que se calculó.
@@ -18,6 +20,8 @@ import sched.domain.CourseId;
  *     al menos uno. Mientras no esté vacía no puede haber combinaciones
  * @param emptyReason por qué no hay combinaciones aunque los cursos tienen grupos (por ejemplo, no se alcanza el
  *     mínimo de créditos pedido); {@code null} en los demás casos
+ * @param seatsLeft cupo disponible, según el catálogo con que se calculó, de los grupos que aparecen en las
+ *     combinaciones devueltas (calculado después de la búsqueda; no la influye); vacío si no hay combinaciones
  */
 public record Combinations(
         long catalogSeq,
@@ -27,7 +31,8 @@ public record Combinations(
         List<ScoredSchedule> schedules,
         boolean complete,
         List<CourseId> coursesWithoutOptions,
-        EmptyReason emptyReason) {
+        EmptyReason emptyReason,
+        Map<SectionId, Integer> seatsLeft) {
 
     /**
      * Copias defensivas: las listas del registro no cambian aunque quien lo creó siga con la suya. Una lista ya
@@ -37,6 +42,21 @@ public record Combinations(
     public Combinations {
         schedules = List.copyOf(schedules);
         coursesWithoutOptions = List.copyOf(coursesWithoutOptions);
+        seatsLeft = Map.copyOf(seatsLeft);
+    }
+
+    /** Sin cupos por grupo. */
+    public Combinations(
+            long catalogSeq,
+            boolean stale,
+            int totalCredits,
+            int maxCredits,
+            List<ScoredSchedule> schedules,
+            boolean complete,
+            List<CourseId> coursesWithoutOptions,
+            EmptyReason emptyReason) {
+        this(catalogSeq, stale, totalCredits, maxCredits, schedules, complete, coursesWithoutOptions, emptyReason,
+                Map.of());
     }
 
     /** Sin motivo de respuesta vacía. */

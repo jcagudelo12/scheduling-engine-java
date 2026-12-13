@@ -28,6 +28,9 @@ import sched.domain.SectionId;
  *     inscrito de un curso cuenta como candidato aunque no pase los filtros
  * @param emptyReason por qué no hay alternativas aunque los cursos tienen grupos (por ejemplo, no se alcanza el
  *     mínimo de créditos pedido); {@code null} en los demás casos
+ * @param seatsLeft cupo disponible, según el catálogo con que se calculó, de los grupos que aparecen en las
+ *     alternativas devueltas (calculado después de la búsqueda; no la influye). Los grupos ya inscritos no
+ *     figuran: el cupo que falta es el del propio estudiante
  */
 public record Alternatives(
         long catalogSeq,
@@ -39,7 +42,28 @@ public record Alternatives(
         List<Alternative> alternatives,
         boolean complete,
         List<CourseId> coursesWithoutOptions,
-        EmptyReason emptyReason) {
+        EmptyReason emptyReason,
+        Map<SectionId, Integer> seatsLeft) {
+
+    public Alternatives {
+        seatsLeft = Map.copyOf(seatsLeft);
+    }
+
+    /** Sin cupos por grupo. */
+    public Alternatives(
+            long catalogSeq,
+            boolean stale,
+            int totalCredits,
+            int maxCredits,
+            boolean selectionValid,
+            Conflicts conflicts,
+            List<Alternative> alternatives,
+            boolean complete,
+            List<CourseId> coursesWithoutOptions,
+            EmptyReason emptyReason) {
+        this(catalogSeq, stale, totalCredits, maxCredits, selectionValid, conflicts,
+                alternatives, complete, coursesWithoutOptions, emptyReason, Map.of());
+    }
 
     /** Sin motivo de respuesta vacía. */
     public Alternatives(

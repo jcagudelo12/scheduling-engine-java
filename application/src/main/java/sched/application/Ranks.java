@@ -4,9 +4,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.ToIntFunction;
 import sched.domain.Catalog;
 import sched.domain.Criterion;
+import sched.domain.Schedule;
 import sched.domain.Section;
 import sched.domain.SectionId;
 import sched.domain.StudentContext;
@@ -28,11 +30,22 @@ final class Ranks {
     }
 
     /**
-     * Los cupos de los candidatos, solo si el estudiante pidió ordenar por cupo (el solver recibe grupos, no
-     * cupos); si no, vacío y sin leer el catálogo.
+     * El cupo, tomado de {@code seats} (el de todos los candidatos, leído del mismo catálogo de la búsqueda), de los
+     * grupos que aparecen en {@code schedules}, sin los de {@code exempt} (inscritos). Se calcula después de la
+     * búsqueda y solo sobre lo que se devuelve: no interviene en ella.
      */
-    static Map<SectionId, Integer> seatsIfRanked(Catalog catalog, List<Criterion> criteria, List<Section> candidates) {
-        return criteria.contains(Criterion.SEATS) ? seatsOf(catalog, candidates) : Map.of();
+    static Map<SectionId, Integer> seatsOfReturned(
+            Map<SectionId, Integer> seats, List<Schedule> schedules, Set<SectionId> exempt) {
+        Map<SectionId, Integer> returned = new HashMap<>();
+        for (Schedule schedule : schedules) {
+            for (Section section : schedule.sections()) {
+                Integer left = seats.get(section.id());
+                if (left != null && !exempt.contains(section.id())) {
+                    returned.put(section.id(), left);
+                }
+            }
+        }
+        return returned;
     }
 
     /**

@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import sched.application.ports.EngineMetrics;
 import sched.domain.EnrollmentRules;
 import sched.domain.Preferences;
@@ -96,7 +97,8 @@ public final class GenerateCombinations {
             // Si se excede el tope (o no se llega al mínimo) no se leen los grupos: la búsqueda no se va a hacer.
             List<Section> candidates = Ranks.candidatesOf(
                     catalog, student, below || CreditCheck.exceeds(total, rules.maxCredits()));
-            Map<SectionId, Integer> seats = Ranks.seatsIfRanked(catalog, student.criteria(), candidates);
+            // Los cupos se leen siempre (no solo al ordenar por cupo): se informan de los grupos devueltos, ver Combinations#seatsLeft.
+            Map<SectionId, Integer> seats = Ranks.seatsOf(catalog, candidates);
             return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, seats, below);
         });
 
@@ -130,6 +132,8 @@ public final class GenerateCombinations {
                     : new ScoredSchedule(scored.schedule(), scored.cost(), Ranks.scores(student.criteria(), found, i)));
         }
         return new Combinations(snapshot.seq(), snapshot.stale(), snapshot.totalCredits(), snapshot.maxCredits(),
-                schedules, found.complete(), CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()));
+                schedules, found.complete(), CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()),
+                null, Ranks.seatsOfReturned(snapshot.seats(), schedules.stream().map(ScoredSchedule::schedule).toList(),
+                        Set.of()));
     }
 }

@@ -54,6 +54,11 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>Con la variable de entorno {@code CRITERIA=days,gaps,avoid} cada solicitud lleva esos criterios de orden del
  * estudiante (ver {@link Criterion}); sin ella, ninguno.
  *
+ * <p>Con {@code DEFAULT_CRITERIA=seats} (igual que {@code SCHED_DEFAULT_CRITERIA} del servidor, ADR 0019) las solicitudes sin
+ * {@code CRITERIA} se ordenan por esos criterios, con {@code avoid} antes si la solicitud lo trae: así se reproduce lo que hace
+ * el motor por defecto ("más cupo primero"). Sin ella (o vacía) no hay criterios: el orden de antes del ADR 0019, y los
+ * volcados siguen dando los mismos sha256 de siempre ({@code bench/results/busquedas-completas.md}). {@code CRITERIA} manda.
+ *
  * <p>Con las variables {@code FREE_DAYS=saturday,friday}, {@code MAX_DAILY_MINUTES=360} y {@code MIN_CREDITS=12} cada
  * solicitud lleva además esos filtros estrictos (se suman a los que ya traiga la solicitud); sin ellas, ninguno.
  *
@@ -81,7 +86,10 @@ public final class SearchEffort {
      * Criterios de orden que se agregan a cada solicitud, de la variable de entorno {@code CRITERIA} (nombres de la API
      * separados por coma, por ejemplo {@code days,gaps,avoid}). Vacía o ausente: ninguno, como antes.
      */
-    private static final List<Criterion> CRITERIA = criteriaFromEnvironment();
+    private static final List<Criterion> CRITERIA = criteriaFromEnvironment("CRITERIA");
+
+    /** Criterios que se usan cuando {@code CRITERIA} no está, de {@code DEFAULT_CRITERIA} (ver arriba). */
+    private static final List<Criterion> DEFAULT_CRITERIA = criteriaFromEnvironment("DEFAULT_CRITERIA");
 
     /** Días libres que se agregan a cada solicitud, de {@code FREE_DAYS} (nombres de día en inglés separados por coma). */
     private static final Set<Weekday> FREE_DAYS = freeDaysFromEnvironment();
@@ -111,8 +119,8 @@ public final class SearchEffort {
         return raw == null || raw.isBlank() ? 0 : Integer.parseInt(raw.strip());
     }
 
-    private static List<Criterion> criteriaFromEnvironment() {
-        String raw = System.getenv("CRITERIA");
+    private static List<Criterion> criteriaFromEnvironment(String variable) {
+        String raw = System.getenv(variable);
         List<Criterion> criteria = new ArrayList<>();
         if (raw != null) {
             for (String name : raw.split(",")) {
@@ -252,7 +260,8 @@ public final class SearchEffort {
                     w.get("start_minute").asInt(), w.get("end_minute").asInt()).orElseThrow());
         }
         return new StudentContext(new StudentId(body.get("student_id").asString()), courses, new Preferences(avoid),
-                new StudentFilters(shifts, campuses, allowed, FREE_DAYS, MAX_DAILY_MINUTES, MIN_CREDITS), CRITERIA);
+                new StudentFilters(shifts, campuses, allowed, FREE_DAYS, MAX_DAILY_MINUTES, MIN_CREDITS),
+                CRITERIA.isEmpty() ? Criterion.whenAbsent(DEFAULT_CRITERIA, !avoid.isEmpty()) : CRITERIA);
     }
 
     private static void row(PrintWriter out, String kind, int idx, StudentContext student, CatalogReplica replica,
