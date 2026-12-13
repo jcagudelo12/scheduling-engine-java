@@ -12,6 +12,13 @@ y encender la demo del motor sin escribir comandos largos. Por qué existe y qu�
 > 2. **Solo para su máquina de desarrollo.** Para lanzar contenedores, el laboratorio recibe el
 >    [socket de Docker](../docs/conceptos-base.md#socket-de-docker), y quien lo controla controla toda la máquina.
 >    Escucha solo en `127.0.0.1`. **Nunca lo despliegue en un servidor.**
+>
+>    En concreto, el riesgo es este: el socket se monta con lectura y escritura (el laboratorio crea y borra
+>    contenedores, así que un proxy de solo lectura no sirve), el contenedor usa la red del equipo (`network_mode: host`)
+>    y la página **no pide usuario ni contraseña**. Por eso el puerto `8090` debe quedarse en `127.0.0.1`: si lo abre a
+>    la red (cambiando `STREAMLIT_SERVER_ADDRESS` en `lab/docker-compose.yml`), cualquiera de esa red podría controlar su
+>    máquina. Como mitigación, el contenedor corre sin capacidades de Linux (`cap_drop: ALL`) y sin poder escalar
+>    privilegios (`no-new-privileges`).
 
 Fase actual: **3** (pestañas *Escenario*, *Prueba de carga*, *Experimento*, *Historial* y *Demo*). Es la última fase
 prevista (ver el ADR).

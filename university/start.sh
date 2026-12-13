@@ -12,8 +12,9 @@ set -euo pipefail
 
 DIR=$(cd "$(dirname "$0")" && pwd -P)
 REPO_DIR=$(dirname "$DIR")
-export HOST_UID=$(id -u)
-export HOST_GID=$(id -g)
+HOST_UID=$(id -u)
+HOST_GID=$(id -g)
+export HOST_UID HOST_GID
 COMPOSE=(docker compose -f "$DIR/docker-compose.yml")
 CON_MOTOR=0
 
@@ -58,6 +59,8 @@ case "${1:-up}" in
   stop) "${COMPOSE[@]}" down; exit 0 ;;
   logs) exec "${COMPOSE[@]}" logs -f api ;;
   reset)
+    # "read" necesita una terminal para confirmar; sin ella (un script, un pipe, CI) no se borra nada a ciegas.
+    [ -t 0 ] || { echo "error: 'reset' pide confirmación y no hay una terminal (stdin no es interactivo); ejecútelo desde una terminal." >&2; exit 1; }
     read -r -p "Esto BORRA todos los datos de la universidad simulada. ¿Seguro? (escribe si): " r
     [ "$r" = "si" ] || { echo "Cancelado."; exit 1; }
     preparar_env
@@ -75,9 +78,14 @@ preparar_env
 echo "==> Levantando la base de datos y la API"
 esperar_api
 # La API ya migró el esquema; si no hay datos, se cargan los de demostración.
-if ! "${COMPOSE[@]}" exec -T api python seed.py 2>&1; then
-  echo "(Si dice que la base ya tiene datos, todo está bien: no se vuelve a cargar.)"
-fi
+# seed.py sale con 2 cuando la base ya tiene datos (no es un error); cualquier otro código distinto de 0 sí lo es.
+codigo=0
+"${COMPOSE[@]}" exec -T api python seed.py 2>&1 || codigo=$?
+case "$codigo" in
+  0) ;;
+  2) echo "(La base ya tiene datos: no se vuelve a cargar. Para empezar de cero: university/start.sh reset.)" ;;
+  *) echo "error: seed.py falló con el código $codigo (revise el mensaje de arriba y university/start.sh logs)." >&2; exit "$codigo" ;;
+esac
 echo
 echo "Listo: abre http://127.0.0.1:8070/docs (escribe 127.0.0.1)."
 if [ "$CON_MOTOR" = 1 ]; then

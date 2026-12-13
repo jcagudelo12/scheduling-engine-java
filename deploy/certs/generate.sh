@@ -31,6 +31,8 @@ if [ -f ca/ca.crt ] && [ -f ingest/server.crt ] && [ -f nats/server.crt ] && [ -
 fi
 rm -rf ca ingest nats engine client
 mkdir -p ca ingest nats engine client
+# La CA no se monta en ningún contenedor: su carpeta solo la lee quien ejecuta el script (la llave nace sin ventana abierta).
+chmod 700 ca
 
 DAYS=825
 new_key() { openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$1" 2>/dev/null; }
@@ -66,6 +68,9 @@ cp ca/ca.crt ingest/ca.crt
 cp ca/ca.crt engine/ca.crt
 cp ca/ca.crt client/ca.crt
 rm -f ca/ca.srl
+# 0644 y no 0600, a propósito: las carpetas se montan en los contenedores (bind mount de solo lectura) y quien lee la llave es
+# el usuario "sched" del Dockerfile (ingest, simulador) o el de la imagen de NATS, con un uid distinto al dueño del archivo
+# en el equipo. Con 0600 solo el dueño la leería y los contenedores no arrancarían. Aceptable solo en desarrollo local.
 chmod 644 ingest/*.key nats/*.key client/*.key
 chmod 600 ca/ca.key
 
