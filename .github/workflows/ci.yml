@@ -67,9 +67,15 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: ${{ matrix.suite }}/requirements.txt
-      # bench/requirements.txt no trae pytest; en lab y university ya viene fijado (se repite sin efecto).
-      - run: pip install -r ${{ matrix.suite }}/requirements.txt pytest
+          cache-dependency-path: ${{ matrix.suite }}/requirements*.txt
+      # bench/requirements.txt no trae pytest; lab lo fija en su requirements.txt y university en requirements-dev.txt
+      # (que también trae httpx, que necesita el TestClient de Starlette).
+      - run: |
+          if [ -f ${{ matrix.suite }}/requirements-dev.txt ]; then
+            pip install -r ${{ matrix.suite }}/requirements-dev.txt
+          else
+            pip install -r ${{ matrix.suite }}/requirements.txt pytest
+          fi
       # Se omiten solos (con motivo) los PDF del ITM en bench/itm/cache (ignorados por git) y el jar del simulador.
       # university necesita Docker (PostgreSQL desechable): ubuntu-latest lo trae.
       - run: python -m pytest -q -rs

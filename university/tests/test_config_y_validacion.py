@@ -1,7 +1,6 @@
 """Conexión con claves raras, carrera al crear un grupo, token mal formado por la API y reglas de forma en OpenAPI."""
 import base64
 import dataclasses
-import json
 import threading
 
 import psycopg
