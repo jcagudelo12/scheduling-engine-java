@@ -58,8 +58,7 @@ public final class Sincronizador {
 
     private long ultimoSeq;
     private FotoCatalogo anterior = FotoCatalogo.vacia();
-    private CanalDeCambios canal;
-    private final Retroceso retrocesoCanal;
+    private final GestorDeCanal canales;
     private Instant ultimoLatido;
     private FuenteAcademica.InfoLectura infoLectura;
     /** Lo que tardó la lectura del ciclo en curso (reloj del Sincronizador, también si falló) y el intervalo que se usó antes. */
@@ -89,7 +88,8 @@ public final class Sincronizador {
         this.reloj = reloj;
         this.parametros = parametros;
         this.detenido = detenido;
-        this.retrocesoCanal = new Retroceso(parametros.topeRetroceso());
+        this.canales = new GestorDeCanal(motor, metricas, reloj, detenido, new Retroceso(parametros.topeRetroceso()),
+                () -> error(Metricas.Origen.MOTOR));
         this.ultimoLatido = reloj.ahora();
         this.intervalo = new IntervaloAdaptable(parametros.intervalo());
     }
@@ -140,7 +140,7 @@ public final class Sincronizador {
         if (!recargar("arranque")) {
             return false;
         }
-        abrirCanalUnaVez();
+        canales.abrirUnaVez();
         conErrores = false; // los reintentos del arranque ya quedaron contados en sdk_errores_total
         terminarCiclo();
         return true;
@@ -151,12 +151,9 @@ public final class Sincronizador {
         enviados = cupos = actualizados = borrados = recargas = 0;
         conErrores = false;
         duracionLectura = Duration.ZERO;
-        if (canal != null && !canal.vivo()) {
-            log.warn("El stream de cambios se cerró; se reabrirá");
-            descartarCanal();
-        }
-        if (canal == null) {
-            abrirCanalUnaVez();
+        canales.descartarSiMurio();
+        if (canales.actual() == null) {
+            canales.abrirUnaVez();
         }
         FotoCatalogo actual;
         Instant inicioLectura = reloj.ahora();
@@ -200,7 +197,7 @@ public final class Sincronizador {
     /** Cierra el stream (las réplicas del motor quedan desactualizadas hasta el siguiente cambio) y el motor. */
     public void cerrar() {
         try {
-            descartarCanal();
+            canales.descartar();
             motor.close();
         } finally {
             // Aunque el motor falle al cerrar, la fuente se libera y el último seq se guarda.
@@ -226,52 +223,61 @@ public final class Sincronizador {
             if (detenido.getAsBoolean()) {
                 return;
             }
-            RespuestaMotor.Ack ack = enviarUno(cambio);
-            if (ack == null) {
+            if (!(enviarUno(cambio) instanceof Envio.Confirmado)) {
                 return; // Se recargó (o se detuvo): el resto ya no corresponde a la foto anterior.
             }
         }
     }
 
-    /**
-     * Envía un cambio hasta que el motor lo confirme. Devuelve el Ack, o {@code null} si hubo que hacer una carga
-     * completa (resincronización o rechazo) o se pidió detener.
-     */
-    private RespuestaMotor.Ack enviarUno(Cambio cambio) {
+    /** Cómo terminó el envío de un cambio: los tres desenlaces son distintos para quien llama. */
+    private sealed interface Envio {
+        /** El motor confirmó el cambio. */
+        record Confirmado(RespuestaMotor.Ack ack) implements Envio {
+        }
+
+        /** Hubo que hacer una carga completa (resincronización o rechazo): el cambio ya no se envía. */
+        record Recargado() implements Envio {
+        }
+
+        /** Se pidió detener (o no se pudo recargar por eso) antes de lograr el envío. */
+        record Detenido() implements Envio {
+        }
+    }
+
+    /** Envía un cambio hasta que el motor lo confirme, haya que recargar o se pida detener. */
+    private Envio enviarUno(Cambio cambio) {
         while (!detenido.getAsBoolean()) {
-            if (!asegurarCanal()) {
-                return null;
+            if (!canales.asegurar()) {
+                return new Envio.Detenido();
             }
             long seq = ultimoSeq + 1;
             RespuestaMotor respuesta;
             try {
-                respuesta = canal.enviar(seq, cambio, parametros.esperaRespuesta());
+                respuesta = canales.actual().enviar(seq, cambio, parametros.esperaRespuesta());
             } catch (CanalCaido e) {
                 log.warn("Se cayó el stream de cambios enviando seq {} ({}); se reconecta y se reenvía con el mismo seq", seq, e.getMessage());
                 error(Metricas.Origen.STREAM);
-                descartarCanal();
-                reloj.dormir(retrocesoCanal.siguiente());
+                canales.descartar();
+                canales.esperar();
                 continue;
             }
             switch (respuesta) {
                 case RespuestaMotor.Ack ack -> {
-                    retrocesoCanal.reiniciar();
+                    canales.reiniciarEspera();
                     confirmar(seq, cambio);
-                    return ack;
+                    return new Envio.Confirmado(ack);
                 }
                 case RespuestaMotor.ResyncRequerido r -> {
                     log.warn("El motor pide resincronizar (esperaba seq {}, recibió {}): carga completa", r.esperado(), r.recibido());
-                    recargar("resincronización pedida por el motor");
-                    return null;
+                    return recargar("resincronización pedida por el motor") ? new Envio.Recargado() : new Envio.Detenido();
                 }
                 case RespuestaMotor.Rechazado r -> {
                     log.warn("El motor rechazó el cambio seq {} del grupo {}: {}. Se hace una carga completa", r.seq(), cambio.id(), r.motivo());
-                    recargar("cambio rechazado por el motor");
-                    return null;
+                    return recargar("cambio rechazado por el motor") ? new Envio.Recargado() : new Envio.Detenido();
                 }
             }
         }
-        return null;
+        return new Envio.Detenido();
     }
 
     private void confirmar(long seq, Cambio cambio) {
@@ -335,42 +341,6 @@ public final class Sincronizador {
             reloj.dormir(retroceso.siguiente());
         }
         return false;
-    }
-
-    // ---- Stream ----
-
-    /** Abre el stream si falta, reintentando con espera creciente. {@code false} si se pidió detener. */
-    private boolean asegurarCanal() {
-        while (canal == null) {
-            if (detenido.getAsBoolean()) {
-                return false;
-            }
-            if (!abrirCanalUnaVez()) {
-                reloj.dormir(retrocesoCanal.siguiente());
-            }
-        }
-        return true;
-    }
-
-    private boolean abrirCanalUnaVez() {
-        try {
-            canal = motor.abrirCambios();
-            metricas.streamAbierto(true);
-            log.info("Stream de cambios abierto");
-            return true;
-        } catch (MotorNoDisponible e) {
-            log.warn("No se pudo abrir el stream de cambios: {}", e.getMessage());
-            error(Metricas.Origen.MOTOR);
-            return false;
-        }
-    }
-
-    private void descartarCanal() {
-        if (canal != null) {
-            canal.close();
-            canal = null;
-            metricas.streamAbierto(false);
-        }
     }
 
     // ---- Registro ----
