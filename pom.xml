@@ -57,7 +57,7 @@
         <jacoco.version>0.8.16</jacoco.version>
         <!-- Versiones de plugins y de la API de anotaciones (antes literales en los pom de los módulos). -->
         <!-- Esta propiedad también la define Spring Boot (5.1.8): aquí se sobrescribe. -->
-        <protobuf-maven-plugin.version>5.1.10</protobuf-maven-plugin.version>
+        <protobuf-maven-plugin.version>5.1.13</protobuf-maven-plugin.version>
         <exec-maven-plugin.version>3.5.0</exec-maven-plugin.version>
         <lint.args>-Xlint:all,-processing</lint.args>
         <maven-enforcer-plugin.version>3.6.2</maven-enforcer-plugin.version>
