@@ -28,12 +28,30 @@ public final class Main {
     private Main() {
     }
 
+    /** MySQL, MariaDB y Oracle no van dentro del jar (ADR 0018): si su controlador no está en el classpath, se avisa al arrancar. */
+    static boolean hayControlador(String url) {
+        try {
+            java.sql.DriverManager.getDriver(url);
+            return true;
+        } catch (java.sql.SQLException e) {
+            return false;
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Configuracion config;
         try {
             config = Configuracion.desde(System.getenv());
         } catch (Configuracion.ConfiguracionInvalida e) {
             System.err.println("error de configuración: " + e.getMessage() + " (ver sdk/README.md)");
+            System.exit(2);
+            return;
+        }
+        if (!hayControlador(config.dbUrl())) {
+            System.err.println("error de configuración: no hay controlador JDBC para la base de SDK_DB_URL (" + config.dialecto().name().toLowerCase(java.util.Locale.ROOT) + ")"
+                    + ". PostgreSQL y SQL Server vienen en sched-sdk.jar; MySQL, MariaDB y Oracle van aparte: ponga su jar de la carpeta"
+                    + " drivers/ en el classpath, por ejemplo  java --enable-native-access=ALL-UNNAMED -cp \"sched-sdk.jar:drivers/*\""
+                    + " sched.sdk.Main  (ver sdk/README.md, \"El jar y los controladores\")");
             System.exit(2);
             return;
         }

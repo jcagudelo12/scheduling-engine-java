@@ -34,7 +34,7 @@ class FuenteJdbcPostgresTest extends FuenteJdbcContratoTest {
 
     @Override
     void crearBase() throws Exception {
-        postgres = new GenericContainer<>("postgres:17.6-alpine")
+        postgres = new GenericContainer<>("postgres:17.12-alpine")
                 .withEnv("POSTGRES_USER", "universidad")
                 .withEnv("POSTGRES_PASSWORD", "admin-clave")
                 .withEnv("POSTGRES_DB", "universidad")

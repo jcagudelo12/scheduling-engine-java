@@ -41,7 +41,8 @@ Un **único adaptador JDBC genérico** y un **dialecto** por base que encapsula 
   el solape de 10 s cubre el redondeo (ver abajo).
 - **Esquemas de referencia** en `sdk/esquemas/<base>/` (MySQL/MariaDB, SQL Server, Oracle) como guía para el área de TI: tablas mínimas, las vistas `sdk_*` y el usuario de solo lectura.
   El esquema real de la universidad no tiene que parecerse: solo importan las vistas.
-- **Los cuatro controladores JDBC van dentro del jar sombreado** (el usuario elige la base solo con la URL): el jar pasa de 22 MB a 35 MB. Ver Alternativas.
+- **Los controladores JDBC van dentro del jar sombreado** (el usuario elige la base solo con la URL): el jar pasa de 22 MB a 35 MB. Ver Alternativas.
+  > **Nota 2026-12-12:** por licencias, solo PostgreSQL y SQL Server siguen dentro del jar; MySQL, MariaDB y Oracle se distribuyen aparte (carpeta `drivers/`). Ver [ADR 0018](0018-controladores-jdbc-aparte.md). El resto de este ADR no cambia.
 - **Pruebas con bases reales (Testcontainers):** las mismas pruebas de contrato (`FuenteJdbcContratoTest`) corren contra las cinco (PostgreSQL, MySQL 8.4, MariaDB 11.4, SQL Server 2022, Oracle 23ai Free). Por
   defecto solo corre PostgreSQL (la base de la demo, ~15 s); las otras cuatro (imágenes de 0,5 a 2,9 GB, 10 a 40 s cada una) con `-Psdk-multibase`, y en CI en un job aparte.
 

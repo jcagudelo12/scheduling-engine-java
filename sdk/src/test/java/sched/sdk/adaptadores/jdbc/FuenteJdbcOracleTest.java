@@ -22,10 +22,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class FuenteJdbcOracleTest extends FuenteJdbcContratoTest {
 
     /**
-     * {@code gvenzl/oracle-free:23-slim}: 2,9 GB en disco, arranca en ~30 s. La variante {@code -faststart} arranca en
+     * {@code gvenzl/oracle-free:23.26.4-slim}: 2,9 GB en disco, arranca en ~30 s. La variante {@code -faststart} arranca en
      * unos segundos menos pero ocupa 6,5 GB; se puede elegir con {@code -Dsdk.oracle.imagen=...}.
      */
-    private static final String IMAGEN_POR_DEFECTO = "gvenzl/oracle-free:23-slim";
+    private static final String IMAGEN_POR_DEFECTO = "gvenzl/oracle-free:23.26.4-slim";
     private static final Path ESQUEMA = Path.of("esquemas", "oracle");
     private GenericContainer<?> contenedor;
     private String url;

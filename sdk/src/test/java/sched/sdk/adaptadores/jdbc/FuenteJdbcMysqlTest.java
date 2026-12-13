@@ -9,7 +9,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class FuenteJdbcMysqlTest extends FuenteJdbcMysqlFamiliaTest {
     @Override
     String imagen() {
-        return "mysql:8.4";
+        return "mysql:8.4.13";   // LTS; exacta, sin etiqueta flotante
     }
 
     @Override

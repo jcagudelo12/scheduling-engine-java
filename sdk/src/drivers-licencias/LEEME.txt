@@ -1,0 +1,20 @@
+Controladores JDBC que NO van dentro de sched-sdk.jar
+=====================================================
+
+Estos tres jar son los originales de Maven Central, sin tocar. Se distribuyen aparte porque sus licencias
+(GPL-2.0 con excepción FOSS, LGPL-2.1 y Oracle FUTC) no son permisivas: así sched-sdk.jar queda solo con código permisivo
+(Apache-2.0, BSD, MIT). Cada jar trae al lado el texto de su licencia (LICENSE-*.txt).
+
+  mysql-connector-j-*.jar      MySQL
+  mariadb-java-client-*.jar    MariaDB
+  ojdbc11-*.jar                Oracle
+
+Use solo los de la base que tiene: borre los otros sin miedo (junto con su LICENSE-*.txt). PostgreSQL y SQL Server vienen
+dentro de sched-sdk.jar y no necesitan nada de aquí.
+
+El SDK los encuentra si esta carpeta está en el classpath (el comodín "drivers/*" las carga todas):
+
+  Linux/macOS:  java --enable-native-access=ALL-UNNAMED -cp "sched-sdk.jar:drivers/*" sched.sdk.Main
+  Windows:      java --enable-native-access=ALL-UNNAMED -cp "sched-sdk.jar;drivers/*" sched.sdk.Main
+
+Más detalle: sdk/README.md (sección "Controladores JDBC") y docs/adr/0018-controladores-jdbc-aparte.md.
