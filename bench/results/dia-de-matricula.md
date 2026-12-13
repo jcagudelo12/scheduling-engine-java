@@ -200,3 +200,86 @@ inscripciones que el estudiante vio como error por tiempo agotado, **1.056 (28 %
 - El inicio de sesión real solo se midió hasta 1.000 estudiantes con un núcleo (`antes`/`despues`); el resto de los niveles omiten el login (tokens firmados con la llave de desarrollo, con los mismos `courses` que daría el login). No se midió un día de matrícula con login real y más núcleos.
 - Los "segundos hasta catálogo consistente" de las tablas (~6,6 s) incluyen los 5 s que el script espera a que la base quede quieta: el motor alcanzó a la base ~1 s después.
 - Los límites de Traefik se quitaron (ver arriba); los tiempos incluyen Traefik pero no un cliente real (red, TLS, navegador). Los resultados valen para esta máquina (16 hilos) y esta configuración de núcleos.
+
+## Después de la revisión de calidad y seguridad (2026-12-13)
+
+Se repitió la prueba tras fusionar la revisión de calidad y seguridad (ver el resumen de cambios abajo). Se reconstruyeron todas las imágenes (`DM_CONSTRUIR=1`) y se usó **la misma configuración** que las corridas de arriba para poder comparar: mismos niveles, 100 s de ventana, factor de cupo 0,5, 2 réplicas del motor, mismos núcleos fijos (la máquina sigue siendo de 16 hilos). Una sola corrida por configuración, así que las diferencias pequeñas no son concluyentes.
+
+> **Qué cambió entre las dos tandas.** Universidad: la inscripción por lote bloquea todos los grupos en **una** consulta (8 consultas por lote de 6 grupos en vez de 49), límite de intentos fallidos de inicio de sesión por cuenta (429 tras 5 fallos), dependencias nuevas (fastapi 0.168, starlette 1.10) y contenedor sin root.
+> Despliegue: dos usuarios de NATS (`ingest` y `query`), Traefik habla con Docker a través de un docker-socket-proxy, límites de recursos (motor 1 GB y 2 núcleos por réplica) y chequeos de salud, puertos solo en 127.0.0.1. Java: refactores sin cambio de rendimiento previsto.
+
+| Corrida nueva | Comando (resumido) | Se compara con | Archivos |
+|---|---|---|---|
+| `cs-sesion` | `DM_LOGIN=omitir DM_SDK_INTERVALO_MS=2000 DM_ETIQUETA=cs-sesion`, niveles 1.000, 2.500, 5.000 y 8.000 | `sesion` | `tablas-cs-sesion.md` |
+| `cs-sdk500` | 2.500 estudiantes, `DM_SDK_INTERVALO_MS=500`, población de 8.000 | `sdk500` | `tablas-cs-sdk500.md` |
+| `cs-escala` | `DM_API_TRABAJADORES=2 DM_API_CPUS=8-11 DM_DB_CPUS=12-15`, k6 `0,1`, Traefik `2,3`, motor `4,5`, niveles 5.000 y 8.000 | `escala` | `tablas-cs-escala.md` |
+| `cs-login` | inicio de sesión **real**, niveles 300, 600 y 1.000, 60 s | `despues` | `tablas-cs-login.md` |
+
+El SDK se fijó a 2 s (`DM_SDK_INTERVALO_MS=2000`) porque las corridas de referencia son anteriores al intervalo adaptable (2026-12-10); sin eso, el SDK de hoy leería cada 0,5 a 2 s y no sería comparable.
+
+### Resultado en una frase
+
+**La inscripción es entre 2 y 600 veces más rápida y la API ya no se encola; no hubo ningún error nuevo ni de consistencia.** Con 8.000 estudiantes y la configuración base (1 proceso de la API, 2 hilos), la inscripción pasó de p95 = 16,9 s a 77 ms.
+
+### Antes y después, por nivel (sesión ya abierta)
+
+Milisegundos. "Antes" = `sesion` (2026-12-09); "Después" = `cs-sesion`.
+
+| Estudiantes | Éxito (antes → después) | Intentos medios | Inscripción p50 / p95 / p99, antes | Inscripción p50 / p95 / p99, después | Combinaciones p95 / p99 (antes → después) | Descartados por k6 | 5xx, 429, tiempos agotados |
+|---|---|---|---|---|---|---|---|
+| 1.000 | 98,6 → 98,7 % | 1,19 → 1,20 | 37 / 77 / 92 | **16 / 22 / 28** | 3 / 5 → 3 / 6 | 0 → 0 | 0 |
+| 2.500 | 91,6 → 92,6 % | 1,54 → 1,51 | 42 / 99 / 147 | **16 / 29 / 39** | 3 / 4 → 3 / 5 | 0 → 0 | 0 |
+| 5.000 | 72,7 → 73,7 % | 2,05 → 1,88 | 3.522 / 6.165 / 6.463 | **16 / 34 / 46** | 3 / 5 → 2 / 4 | 565 → 39 | 0 |
+| 8.000 | 58,8 → 54,6 % | 2,29 → 2,16 | 11.032 / 16.952 / 17.172 | **19 / 77 / 131** | 3 / 4 → 3 / 4 | 1.922 → 312 | 0 |
+
+Las alternativas (p50 2 a 3 ms) y las combinaciones (p50 2 a 3 ms) quedan igual. Los 429 y los 401 son **0** en todos los niveles y corridas.
+
+**Con más núcleos y el SDK a 500 ms:**
+
+| Corrida | Éxito (antes → después) | Inscripción p50 / p95 / p99, antes | Inscripción p50 / p95 / p99, después |
+|---|---|---|---|
+| `sdk500`, 2.500 | 94,2 → 94,1 % | 45 / 107 / 200 | **17 / 32 / 68** |
+| `escala`, 5.000 | 73,4 → 73,1 % | 72 / 131 / 176 | **16 / 27 / 34** |
+| `escala`, 8.000 | 55,1 → 54,2 % | 394 / 1.159 / 1.442 | **16 / 29 / 40** |
+
+### Qué mejoró y por qué
+
+- **La inscripción por lote.** La consulta que bloquea los grupos con `SELECT ... FOR UPDATE` ya no se hace grupo por grupo. Con 8.000 estudiantes (1 proceso de la API), antes tardaba en total **154 s** (44.110 llamadas, 3,49 ms de media) y ahora **29 s** (13.487 llamadas, 2,18 ms); con 5.000 estudiantes, de 125 s a 9,9 s. Con menos viajes a la base y menos tiempo con los bloqueos tomados, la cola de los grupos populares (el cuello de botella 2 de arriba) casi desaparece.
+- **La CPU de PostgreSQL bajó mucho** con la misma carga. En 8.000: media de 170 % a 60 % (p95 de 198 % a 102 %) en la configuración base; con `escala` a 8.000, de 231 % a 77 %. Y ya no toca el techo de sus hilos. La API también baja de 86 % a 73 % (media).
+- **Menos estudiantes descartados por k6** (1.922 a 312 en 8.000): como la inscripción ya no se encola, k6 no se queda sin VUs libres.
+- **Se inscribieron más estudiantes y se ocuparon más cupos**: 4.202 inscritos con 8.000 (antes 3.582) y 23.227 cupos ocupados (antes 19.803). Con `escala`, 23.114.
+- **Retraso del SDK** igual o algo menor (p50 1,36 a 1,61 s, p95 2,8 a 3,4 s; antes p50 1,5 s y p95 2,9 a 3,6 s). La lectura de la base del SDK bajó de ~0,07-0,10 s a ~0,05 s (p95).
+
+### Qué empeoró, con su causa probable
+
+- **El éxito con 8.000 bajó de 58,8 a 54,6 %** (y con `escala`, de 55,1 a 54,2 %). No es un deterioro del sistema: ahora entran muchos más estudiantes a competir de verdad (312 descartados frente a 1.922), terminan antes y llenan los grupos populares con más rapidez; subió de 576 a 1.855 los estudiantes que quedaron **sin opciones** (una de sus asignaturas se quedó sin un solo grupo con cupo). En términos absolutos hay más inscritos que antes. Los niveles pequeños suben 1 punto (98,7 y 92,6 %), dentro del ruido de una sola corrida.
+- **Más `sin_cupo` por "sugerencia vieja" en el nivel alto** (8.000: 47 % de 9.285, frente a 14 % de 10.107). Causa probable: la inscripción rápida llena los grupos antes de que el SDK (2 s) avise al motor, así que la ventana de desfase pesa más y las "carreras" de pensar pesan menos. Con SDK a 500 ms, la vieja cae a 218 de 1.167 (19 %; antes 16 %). No es una regresión del SDK ni del motor (el retraso del SDK es igual o menor).
+- **La memoria del motor aparece como ~225 a 235 MiB, no ~400 MiB**, y la de PostgreSQL como ~120 a 140 MiB frente a 56 a 70 MiB. Causa no investigada (probablemente cómo cuenta Docker la memoria con límites de recursos y el tamaño de la JVM bajo un límite de 1 GB; hipótesis). Ningún contenedor se acercó a su límite (el motor tiene 1 GB).
+- **Inicio de sesión real: igual de limitado.** `cs-login`: 300 estudiantes, 99,3 % de éxito (login p50 1,4 s, igual que antes, 1,6 s); 600 y 1.000, la API sigue al ~200 % de sus 2 hilos y el login se encola hasta los 30 s (208 y 544 tiempos agotados; antes 220 y 552). Es bcrypt (el cuello de botella 1) y no cambió. La inscripción de quienes sí entran es mucho más rápida (p50 19 ms, antes 76 a 79 ms).
+
+### Qué quedó igual
+
+- **Combinaciones y alternativas**: p50 de 2 a 3 ms y p99 de 4 a 6 ms. El motor sigue sin ser el límite (CPU media de 6 a 15 % por réplica en los núcleos 6-9; ~15 a 26 % en `escala`, con solo 2 núcleos para las dos réplicas).
+- **Consistencia, en todas las corridas y niveles** (incluidas las de login real): 0 grupos sobreinscritos, 0 cupos fuera de rango o que no cuadran, 0 inscripciones a medias, 0 choques de horario, 0 estudiantes sobre el tope de créditos, **0 discrepancias del catálogo del motor frente a la base** (los 2.183 grupos), 0 deadlocks.
+- **Errores**: 0 de 5xx, 0 de 401 y 0 de 429 (el límite de intentos fallidos por cuenta no se disparó con estudiantes que entran bien). 409 solo como `sin_cupo` normal (por ejemplo 9.285 de 13.487 inscripciones con 8.000). En los registros de la API, el motor y el SDK: 0 trazas, 0 `PoolTimeout`.
+- **El SDK**: 0 errores, 0 reconexiones, lectura de ~0,05 s.
+- **El inicio de sesión (bcrypt) como primer cuello de botella.**
+
+### Contenedores nuevos y límites
+
+- El nuevo **docker-socket-proxy** de Traefik usa ~1 % de un hilo y ~29 MiB: sin impacto visible.
+- Con los permisos de NATS separados (`ingest` / `query`), el motor y el SDK se conectaron, la ingesta funcionó y el catálogo coincidió siempre con la base: sin errores en los registros.
+- El contenedor de la universidad sin root arrancó y atendió todo el tráfico sin errores de escritura.
+- Memoria máxima por réplica del motor: ~236 MiB (límite 1 GB).
+
+### Cambios hechos al arnés de la prueba
+
+Ninguno: el script y los archivos de Compose de `bench/` funcionaron tal cual con la fusión.
+
+### Lo que no se verificó
+
+- Una sola corrida por configuración (sin repeticiones ni intervalos de confianza).
+- No se inspeccionó `docker inspect` / eventos de Docker en busca de `OOMKilled` ni el contador de reinicios durante la corrida (el script apaga y borra la pila al terminar). La evidencia indirecta: memoria máxima del motor de ~236 MiB frente a su límite de 1 GB, ningún error de conexión de los clientes, el muestreo de CPU sin cortes y sin errores en los registros.
+- La corrida `cs-sdk500` usó una población de 8.000 estudiantes (la corrida `sdk500` original no documenta cuál usó); el nivel simulado es el mismo (2.500 estudiantes).
+- No se midió un día de matrícula con inicio de sesión real y más núcleos (igual que antes), ni los 429 por intentos fallidos con clave incorrecta (las claves fueron siempre correctas, por diseño).
+- La causa de la subida de las sugerencias viejas con 8.000 estudiantes es una hipótesis (no se probó con un SDK más rápido en ese nivel).

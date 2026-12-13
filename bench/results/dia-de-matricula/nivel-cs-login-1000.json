@@ -1,0 +1,377 @@
+{
+ "nivel": "1000",
+ "estudiantes_pedidos": 1000,
+ "estudiantes_con_registro": 842,
+ "k6": {
+  "estudiantes_pedidos": 1000,
+  "tasa_pico_estudiantes_s": 22.675736961451243,
+  "iteraciones": 842,
+  "descartadas_sin_vus": 174,
+  "vus_max": 474,
+  "http_reqs": 1517,
+  "http_req_failed_rate": 0.36980883322346736,
+  "por_paso": {
+   "inscripcion": {
+    "avg": 21.30657269648565,
+    "med": 19.359375,
+    "p(95)": 29.336739199999993,
+    "p(99)": 48.178829599999915,
+    "max": 134.643021
+   },
+   "combinaciones": {
+    "avg": 1.8601714231884061,
+    "med": 1.902774,
+    "p(95)": 2.2718536,
+    "p(99)": 2.949612760000001,
+    "max": 4.846348
+   },
+   "alternativas": {
+    "max": 2.881337,
+    "avg": 2.1417620588235295,
+    "med": 2.078924,
+    "p(95)": 2.6046033999999993,
+    "p(99)": 2.8259902799999996
+   },
+   "login": {
+    "p(99)": 30001.17281588,
+    "max": 30001.343305,
+    "avg": 24272.17897395725,
+    "med": 30000.3065935,
+    "p(95)": 30001.0807076
+   }
+  }
+ },
+ "pico_estudiantes_s": 22.7,
+ "segundos_hasta_catalogo_consistente": 6.4,
+ "segundos_de_cola_en_la_api": 0.5,
+ "resultados": {
+  "inscrito": 296,
+  "login_fallido": 544,
+  "sin_opciones": 2
+ },
+ "tasa_exito_pct": 35.2,
+ "exito_entre_quienes_llegaron_a_inscribir_pct": 100.0,
+ "intentos_por_estudiante": {
+  "media": 1.06,
+  "p95": 1.0,
+  "max": 3,
+  "distribucion": {
+   "1": 283,
+   "2": 9,
+   "3": 4
+  }
+ },
+ "intentos_totales": 313,
+ "duracion_jornada_s": {
+  "p50": 30.0,
+  "p95": 30.0
+ },
+ "pasos": {
+  "login": {
+   "n": 842,
+   "p50": 30000.0,
+   "p95": 30001.0,
+   "p99": 30001.0,
+   "max": 30001,
+   "estados": {
+    "0": 544,
+    "200": 298
+   },
+   "rps_pico_5s": 23.0
+  },
+  "combinaciones": {
+   "n": 345,
+   "p50": 2.0,
+   "p95": 2.0,
+   "p99": 3.0,
+   "max": 5,
+   "estados": {
+    "200": 345
+   },
+   "rps_pico_5s": 8.6
+  },
+  "inscripcion": {
+   "n": 313,
+   "p50": 19.0,
+   "p95": 29.4,
+   "p99": 48.0,
+   "max": 135,
+   "estados": {
+    "201": 296,
+    "409": 17
+   },
+   "rps_pico_5s": 8.2
+  },
+  "alternativas": {
+   "n": 17,
+   "p50": 2.0,
+   "p95": 3.0,
+   "p99": 3.0,
+   "max": 3,
+   "estados": {
+    "200": 17
+   },
+   "rps_pico_5s": 1.0
+  }
+ },
+ "p95_login_por_10s": {
+  "0": [
+   144,
+   12118.5
+  ],
+  "10": [
+   230,
+   30001.0
+  ],
+  "20": [
+   166,
+   30001.0
+  ],
+  "30": [
+   143,
+   30001.0
+  ],
+  "40": [
+   109,
+   30001.0
+  ],
+  "50": [
+   50,
+   30001.0
+  ]
+ },
+ "p95_inscripcion_por_10s": {
+  "0": [
+   47,
+   30.7
+  ],
+  "10": [
+   66,
+   25.8
+  ],
+  "20": [
+   70,
+   29.5
+  ],
+  "30": [
+   70,
+   29.5
+  ],
+  "40": [
+   59,
+   31.1
+  ],
+  "50": [
+   1,
+   25.0
+  ]
+ },
+ "errores_http": {
+  "5xx": 0,
+  "red_o_timeout": 544,
+  "429": 0,
+  "401": 0
+ },
+ "recursos": {
+  "api": {
+   "cpu_media": 200.5,
+   "cpu_p95": 202.6,
+   "cpu_max": 202.8,
+   "mem_max_mib": 83.0
+  },
+  "db": {
+   "cpu_media": 5.8,
+   "cpu_p95": 12.4,
+   "cpu_max": 14.1,
+   "mem_max_mib": 55.0
+  },
+  "docker-socket-proxy": {
+   "cpu_media": 0.6,
+   "cpu_p95": 2.7,
+   "cpu_max": 3.1,
+   "mem_max_mib": 28.0
+  },
+  "engine-1": {
+   "cpu_media": 2.1,
+   "cpu_p95": 5.4,
+   "cpu_max": 8.9,
+   "mem_max_mib": 226.0
+  },
+  "engine-2": {
+   "cpu_media": 2.1,
+   "cpu_p95": 5.9,
+   "cpu_max": 9.0,
+   "mem_max_mib": 219.0
+  },
+  "ingest": {
+   "cpu_media": 3.6,
+   "cpu_p95": 11.2,
+   "cpu_max": 13.7,
+   "mem_max_mib": 222.0
+  },
+  "k6": {
+   "cpu_media": 4.2,
+   "cpu_p95": 6.2,
+   "cpu_max": 27.2,
+   "mem_max_mib": 140.0
+  },
+  "lb": {
+   "cpu_media": 4.0,
+   "cpu_p95": 10.8,
+   "cpu_max": 16.4,
+   "mem_max_mib": 72.0
+  },
+  "nats": {
+   "cpu_media": 1.7,
+   "cpu_p95": 4.9,
+   "cpu_max": 6.0,
+   "mem_max_mib": 11.0
+  },
+  "prometheus": {
+   "cpu_media": 0.4,
+   "cpu_p95": 1.0,
+   "cpu_max": 1.2,
+   "mem_max_mib": 34.0
+  },
+  "sdk": {
+   "cpu_media": 3.5,
+   "cpu_p95": 11.3,
+   "cpu_max": 21.7,
+   "mem_max_mib": 238.0
+  }
+ },
+ "prometheus": {
+  "sdk_retraso_p50_s": 0.9556650246305418,
+  "sdk_retraso_p95_s": 1.9873417721518987,
+  "sdk_retraso_p99_s": 2.7755102040816326,
+  "sdk_retraso_medio_s": 0.9753004778649904,
+  "sdk_cambios_publicados": 2356.4545454545455,
+  "sdk_filas_leidas": 36079.681818181816,
+  "sdk_ciclos": 54.36363636363637,
+  "sdk_errores": 0.0,
+  "sdk_cargas_completas": 0.0,
+  "sdk_reconexiones_jdbc": 0.0,
+  "sdk_lectura_p95_s": 0.041875,
+  "motor_combinations_servidor_p95_s": null,
+  "motor_combinations_servidor_medio_s": 0.0007488562485549132,
+  "motor_combinations_5xx": 0,
+  "motor_alternatives_servidor_p95_s": null,
+  "motor_alternatives_servidor_medio_s": 0.00035842968075238345,
+  "motor_alternatives_5xx": 0
+ },
+ "sin_cupo": {
+  "sin_cupo": 17,
+  "vieja": 7,
+  "en_vuelo": 0,
+  "carrera": 10,
+  "sin_dato": 0,
+  "edad_sugerencia_vieja_ms": {
+   "p50": 1023.0,
+   "p95": 1655.0,
+   "max": 1785
+  },
+  "motor_seguia_ofreciendolo_al_pedir_alternativas": 3,
+  "alternativas_evaluadas": 17,
+  "reintentos_con_los_mismos_grupos": 0,
+  "otros_conflictos": {}
+ },
+ "consistencia": {
+  "grupos_sobreinscritos": [],
+  "cupo_fuera_de_rango": [],
+  "cupo_libre_no_cuadra_con_inscritos": [],
+  "estudiantes_con_choque_de_horario": [],
+  "estudiantes_sobre_el_tope_de_creditos": [],
+  "asignatura_repetida_en_un_estudiante": [],
+  "inscripcion_de_asignatura_no_habilitada": [],
+  "inscripciones_a_medias_o_inesperadas": [],
+  "inscripciones_de_estudiantes_que_no_corrieron": [],
+  "lotes_dudosos_que_si_quedaron_completos": 0,
+  "resumen_base": {
+   "inscripciones": 1608,
+   "estudiantes_con_inscripcion": 296,
+   "grupos": 1829,
+   "grupos_llenos": 13,
+   "cupos_totales": 34445,
+   "cupos_ocupados": 1608
+  },
+  "catalogo_motor_vs_base": {
+   "grupos_comparados": 1829,
+   "pasadas": 3,
+   "discrepancias": 0,
+   "ejemplos": [],
+   "catalog_seq": 8389,
+   "stale": false
+  }
+ },
+ "consistencia_fallos": [],
+ "pg_consultas_top": [
+  {
+   "consulta": "UPDATE grupos SET cupo_libre = cupo_libre - $2, actualizado_en = now() WHERE codigo = ANY(",
+   "llamadas": 296,
+   "total_ms": 230.0,
+   "medio_ms": 0.78
+  },
+  {
+   "consulta": "SELECT a.codigo, a.nombre, a.creditos FROM estudiantes e JOIN plan_estudios pe ON pe.progr",
+   "llamadas": 710,
+   "total_ms": 209.0,
+   "medio_ms": 0.29
+  },
+  {
+   "consulta": "SELECT section_id, course_id, capacity, available_seats, shift, campus, day, start_minute,",
+   "llamadas": 51,
+   "total_ms": 194.0,
+   "medio_ms": 3.79
+  },
+  {
+   "consulta": "INSERT INTO inscripciones (estudiante, grupo) SELECT $1, unnest($2::text[])",
+   "llamadas": 190,
+   "total_ms": 187.0,
+   "medio_ms": 0.98
+  },
+  {
+   "consulta": "SELECT g.codigo, g.asignatura, g.periodo, g.cupo_libre, a.creditos FROM grupos g JOIN asig",
+   "llamadas": 313,
+   "total_ms": 178.0,
+   "medio_ms": 0.57
+  },
+  {
+   "consulta": "INSERT INTO inscripciones (estudiante, grupo) SELECT $1, unnest($2::text[])",
+   "llamadas": 106,
+   "total_ms": 103.0,
+   "medio_ms": 0.97
+  }
+ ],
+ "pg_contadores": {
+  "deadlocks": 0,
+  "xact_commit": 2043,
+  "xact_rollback": 17,
+  "temp_files": 0
+ },
+ "registros": {
+  "api": {
+   "lineas": 639,
+   "traceback": 0,
+   "pool_timeout": 0,
+   "deadlock": 0,
+   "error": 0,
+   "muestra": []
+  },
+  "motor": {
+   "lineas": 0,
+   "traceback": 0,
+   "pool_timeout": 0,
+   "deadlock": 0,
+   "error": 0,
+   "muestra": []
+  },
+  "sdk": {
+   "lineas": 25,
+   "traceback": 0,
+   "pool_timeout": 0,
+   "deadlock": 0,
+   "error": 0,
+   "muestra": []
+  }
+ }
+}
