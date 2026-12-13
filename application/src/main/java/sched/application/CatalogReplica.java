@@ -18,7 +18,13 @@ import sched.domain.SequenceGapException;
  */
 public final class CatalogReplica {
 
-    /** Lectura del catálogo junto con su marca de desactualización. */
+    /**
+     * Lectura del catálogo junto con su marca de desactualización.
+     *
+     * <p>Contrato: el {@link Catalog} (y lo que se obtenga de él que no sea inmutable) solo vale mientras dura la
+     * llamada, porque se lee bajo el cerrojo de lectura y una escritura posterior puede reemplazarlo. No retenga la
+     * referencia (en un campo, ni dentro del resultado): devuelva solo datos copiados o inmutables.
+     */
     @FunctionalInterface
     public interface Reader<T> {
         T read(Catalog catalog, boolean stale);
