@@ -92,6 +92,33 @@ export function parseCourses(text) {
   return { courses, invalid };
 }
 
+// Materias que se pueden quitar (ADR 0020)
+
+/**
+ * "FIS101, QUI101" (de la que quitarías primero a la que quitarías al final) -> { dropOrder, error }. Cada código debe
+ * estar entre las asignaturas pedidas (`courses`); `error` es un texto para el estudiante o null. Vacío = ninguna.
+ */
+export function dropOrderFrom(text, courses) {
+  const { courses: dropOrder, invalid } = parseCourses(text);
+  if (invalid.length > 0) {
+    return { dropOrder: [], error: `Códigos no válidos en las materias que puedes quitar: ${invalid.join(', ')}.` };
+  }
+  const unknown = dropOrder.filter((course) => !courses.includes(course));
+  if (unknown.length > 0) {
+    return {
+      dropOrder: [],
+      error: `Solo puedes marcar como quitables materias que pediste; no están en tu lista: ${unknown.join(', ')}.`,
+    };
+  }
+  return { dropOrder, error: null };
+}
+
+/** Aviso cuando el motor quitó materias (`dropped_courses`) para armar el horario; null si no quitó ninguna. */
+export function droppedText(dropped) {
+  if (!Array.isArray(dropped) || dropped.length === 0) return null;
+  return `Se quitó: ${dropped.join(', ')}. No cabían todas sin cruces; se conservó lo más importante para ti.`;
+}
+
 // Filtros estrictos (jornada, sede, franjas permitidas)
 
 export const FILTER_MODES = { NONE: 'none', SHIFT: 'shift', ALLOWED: 'allowed' };
@@ -246,10 +273,12 @@ export function scoresText(scores) {
 /**
  * Cuerpo de /combinations. Con token, el estudiante y los cursos salen del token firmado: no se
  * envían. Sin token (SCHED_AUTH=none) van en el cuerpo. `criteria` solo se envía si el estudiante
- * eligió alguno: sin él el motor ordena únicamente por las franjas a evitar.
+ * eligió alguno: sin él el motor ordena únicamente por las franjas a evitar. `drop_order` (materias que se pueden
+ * quitar, de la menos a la más importante) solo si marcó alguna; /alternatives no lo usa.
  */
 export function buildCombinationsRequest({
   studentId, courses, avoid, withToken, shifts, campuses, allowed, criteria, freeDays, maxDailyMinutes, minCredits,
+  dropOrder,
 }) {
   const body = {};
   if (!withToken) {
@@ -264,6 +293,7 @@ export function buildCombinationsRequest({
   if (maxDailyMinutes > 0) body.max_daily_minutes = maxDailyMinutes;
   if (minCredits > 0) body.min_credits = minCredits;
   if (criteria && criteria.length > 0) body.criteria = criteria;
+  if (dropOrder && dropOrder.length > 0) body.drop_order = dropOrder;
   return body;
 }
 

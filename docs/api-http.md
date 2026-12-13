@@ -100,6 +100,7 @@ Content-Type: application/json
 | `max_daily_minutes` | entero | no | **Filtro estricto.** Máximo de **minutos de clase en un mismo día**, sumando todas las asignaturas de la combinación (por ejemplo `360` = 6 horas). De 1 a 1440; un decimal, `0`, un negativo o algo mayor es un `400`. Ausente = sin tope. Se usan minutos, como en `start_minute`: un cliente que pregunta en horas multiplica por 60 |
 | `min_credits` | entero | no | **Filtro estricto.** Créditos mínimos que deben sumar las asignaturas pedidas (de 1 a 500; fuera de rango o decimal es un `400`). Ausente = sin mínimo. Si `total_credits` no lo alcanza, no hay combinaciones y la respuesta trae `empty_reason` |
 | `criteria` | string[] | no | **Cómo ordenar.** Criterios que el estudiante prioriza, **del más al menos importante**, sin repetir: `days`, `gaps`, `avoid`, `seats`, `campus_changes` (ver [Criterios de orden](#criterios-de-orden)). **Ausente (o `null`) = el orden por defecto del motor**: "más cupo primero" (ver [Orden por defecto](#orden-por-defecto-más-cupo-primero)); `[]` = ninguno (solo la penalización de `avoid`, como antes del 2026-12-13). Un nombre desconocido, repetido o más de 5 es un `400` |
+| `drop_order` | string[] | no | **Prioridad por materia** ([ADR 0020](adr/0020-prioridad-por-materia-en-combinaciones.md)). Ids de `eligible_courses` que se pueden **quitar** si no existe horario con todas, **de la que se sacrifica primero (la menos importante) a la que se sacrifica al final**. Las que no estén en la lista son obligatorias. Ver [Prioridad por materia](#prioridad-por-materia). Ausente, `null` o `[]` = todas obligatorias, como siempre. Un id inválido, repetido o que no está en las materias de la solicitud es un `400` |
 
 `avoid` es una **restricción suave**: nunca descarta combinaciones, solo las ordena (ver
 [Orden y penalización](#orden-y-penalización)). En cambio `shifts`, `campuses`, `allowed`, `free_days`,
@@ -156,6 +157,7 @@ Content-Type: application/json
 | `complete` | `true` si la búsqueda terminó y el resultado es exacto. `false` si venció el [tiempo máximo de búsqueda](#tiempo-máximo-de-búsqueda). Ver abajo |
 | `courses_without_options` | Cursos pedidos que se quedaron **sin ningún grupo candidato**, ya sea por falta de cupo, porque no existen en el catálogo o porque los filtros los descartaron todos. Lista vacía si todos tienen al menos uno. Mientras no esté vacía, `schedules` llega vacío: sirve para decirle al estudiante cuál filtro lo dejó sin opciones |
 | `empty_reason` | **Solo aparece cuando la respuesta está vacía por algo que no son los grupos.** Hoy un valor: `"min_credits_not_met"` (los cursos pedidos suman menos que `min_credits`; `schedules` llega vacío y `courses_without_options` también). Sin él, el campo no existe y la respuesta es idéntica a la de antes |
+| `dropped_courses` | **Solo aparece cuando no está vacío:** ids de las materias que el motor **quitó** (de las de `drop_order`) para encontrar horario, en el orden de `drop_order`. Con ella, `total_credits` cuenta solo las materias que quedaron y `schedules` solo trae grupos de ellas. `courses_without_options` sigue siendo sobre la solicitud completa. Sin `drop_order`, o si todas cupieron, el campo no existe y la respuesta es idéntica a la de antes |
 | `schedules` | Combinaciones compatibles; como máximo `SCHED_MAX_COMBINATIONS` (por defecto 5) |
 | `schedules[].penalty` | Penalización de la combinación según `avoid`: número de franjas elegidas que caen en las ventanas a evitar. `0` si no hay `avoid` o no se incumple. Se informa siempre, aunque `avoid` no esté en `criteria` |
 | `schedules[].scores` | Solo si la solicitud trae `criteria`: un valor por cada criterio pedido, por nombre y en el mismo orden (ver [Criterios de orden](#criterios-de-orden)). **Sin `criteria`, el campo no aparece**, aunque el orden venga del [valor por defecto](#orden-por-defecto-más-cupo-primero) |
@@ -184,6 +186,34 @@ Reglas del cálculo:
   [orden por defecto](#orden-por-defecto-más-cupo-primero) ("más cupo primero"; con `[]`, **de menor a mayor `penalty`**,
   con empate por ids de grupo). Ver [Orden y penalización](#orden-y-penalización) y
   [Criterios de orden](#criterios-de-orden).
+
+### Prioridad por materia
+
+Por defecto todas las materias de la solicitud son obligatorias: si no hay combinación con todas, `schedules` llega vacío. Con `drop_order` el estudiante dice **cuáles puede sacrificar y en qué orden**, y el motor devuelve el mejor horario con el conjunto de materias **más valioso** que sí quepa.
+
+Ejemplo: `MAT101` y `FIS101` se ofrecen solo a la misma hora, y `QUI101` no se cruza con nada. El estudiante prefiere conservar `MAT101` antes que `FIS101`:
+
+```json
+{ "eligible_courses": ["MAT101", "FIS101", "QUI101"], "drop_order": ["FIS101", "MAT101"] }
+```
+
+```json
+{
+  "catalog_seq": 1, "stale": false, "total_credits": 7, "max_credits": 18, "complete": true,
+  "courses_without_options": [],
+  "dropped_courses": ["FIS101"],
+  "schedules": [{ "penalty": 0, "sections": [ "...solo grupos de MAT101 y QUI101..." ] }]
+}
+```
+
+Reglas:
+
+- **Qué se conserva.** El motor conserva el conjunto lexicográficamente mejor: primero la materia más importante (la **última** de `drop_order`) si cabe, luego la siguiente, y así. No quita "hasta que quepa" desde la menos importante: una materia menos importante que no estorba se conserva (ver el contraejemplo en el [ADR 0020](adr/0020-prioridad-por-materia-en-combinaciones.md)).
+- **Si todas caben**, no se quita nada y la respuesta es la de siempre (sin `dropped_courses`).
+- **Si ni las obligatorias caben** (las que no están en `drop_order`), la respuesta es vacía y no se quita nada.
+- **Créditos.** `max_credits` (el `422`) se verifica sobre la solicitud completa, antes de buscar. `min_credits` se evalúa sobre las materias que **quedan**: si no llega, `schedules` va vacío con `"empty_reason": "min_credits_not_met"` y `dropped_courses` informado.
+- **Tiempo.** Todo el proceso comparte el mismo [tiempo máximo de búsqueda](#tiempo-máximo-de-búsqueda). Si se agota antes de probar una materia, esa materia no se agrega (se informa como quitada) y `complete` es `false`: podría haber cabido. Si la primera búsqueda se corta sin hallar nada, no se quita ninguna materia.
+- **`/alternatives` no usa `drop_order`** (sigue pendiente).
 
 ### Filtros del estudiante
 
@@ -354,6 +384,7 @@ problema.
 | `400` | Falta `student_id` o `eligible_courses`, o son nulos o vacíos (`se requiere al menos una asignatura`); un id con caracteres no permitidos o demasiado largo; se excede un [límite](#límites-de-la-solicitud) | `{ "error": "invalid_request", "message": "falta student_id" }` |
 | `400` | Una ventana de `avoid` es inválida (día desconocido o ausente, `end_minute` no mayor que `start_minute`, fuera de `0..1440`) | `{ "error": "invalid_request", "message": "avoid[0]: ..." }` |
 | `400` | Un filtro es inválido: ventana de `allowed` mal formada (`allowed[0]: ...`), jornada o sede vacía, demasiado larga o con caracteres de control, demasiados elementos, o `shifts` y `allowed` enviados a la vez | `{ "error": "invalid_request", "message": "shifts y allowed no se pueden usar a la vez: filtre por jornada o por franjas permitidas, no por las dos" }` |
+| `400` | `drop_order` inválido: un id con caracteres no permitidos (`drop_order[0]: solo se permiten letras...`), repetido (`drop_order: 'FIS101' está repetido`), que no está en las materias de la solicitud (`drop_order: 'XXX' no está en eligible_courses`) o con más elementos que materias | `{ "error": "invalid_request", "message": "drop_order: 'FIS101' está repetido" }` |
 | `400` | `free_days`, `max_daily_minutes` o `min_credits` inválidos: día desconocido (`free_days[0]: día inválido 'lunes' (monday ... sunday)`), repetido (`free_days: 'monday' está repetido`), más de 7; o un número que no es entero o está fuera de rango (`max_daily_minutes: debe ser un entero entre 1 y 1440`, `min_credits: debe ser un entero entre 1 y 500`) | `{ "error": "invalid_request", "message": "max_daily_minutes: debe ser un entero entre 1 y 1440" }` |
 | `400` | `criteria` inválido: un nombre desconocido (se distinguen mayúsculas; los válidos son `days`, `gaps`, `avoid`, `seats`, `campus_changes`), repetido, nulo, o más de 5 elementos | `{ "error": "invalid_request", "message": "criteria: criterio desconocido 'fama' (use days, gaps, avoid, seats, campus_changes)" }` |
 | `413` | El cuerpo supera `SCHED_MAX_BODY_BYTES`. Se corta sin procesarlo | `{ "error": "payload_too_large", "message": "..." }` |

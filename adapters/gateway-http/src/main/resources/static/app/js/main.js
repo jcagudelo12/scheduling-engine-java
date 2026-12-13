@@ -3,7 +3,7 @@
 import {
   DAYS, START_HOUR, END_HOUR, TIMEOUT_MESSAGE, CRITERIA, MAX_CRITERIA, criteriaFrom, scoresText, seatsText,
   FILTER_MODES, buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToWindows,
-  conflictsText, courseColors, creditsText, decodeTokenPayload, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters,
+  conflictsText, courseColors, creditsText, decodeTokenPayload, dropOrderFrom, droppedText, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters,
   minutesToHHMM, newRequestId, noOptionsText, parseCourses, reasonText, sectionExtraText, selectionFrom,
   slotsText, timeoutFromQuery, tooManyWindows,
   UNIVERSITY_BASE, UNIVERSITY_TIMEOUT_MS, buildEnrollRequest, buildLoginRequest, enrollmentErrorMessage,
@@ -363,6 +363,13 @@ function setupCriteria() {
   });
 }
 
+/** Materias quitables en el orden escrito, o null (y un aviso) si alguna no es válida o no está entre las pedidas. */
+function readDropOrder(courses) {
+  const result = dropOrderFrom($('quitables').value, courses);
+  if (result.error) return fail(result.error);
+  return result.dropOrder;
+}
+
 /** Criterios listos para la solicitud, o null (y un aviso) si hay uno repetido. */
 function readCriteria() {
   const values = [...$('criterios').querySelectorAll('select')].map((select) => select.value);
@@ -455,6 +462,8 @@ function setBusy(button, busy, idleText) {
 function summary(data) {
   const box = el('div', {});
   box.append(el('p', { text: creditsText(data.total_credits, data.max_credits) }));
+  const dropped = droppedText(data.dropped_courses);
+  if (dropped) box.append(el('p', { cls: 'notice notice-warn', text: dropped }));
   if (data.complete === false) {
     box.append(el('p', { cls: 'notice notice-warn', text: 'La búsqueda se cortó por el tiempo máximo: estas opciones son válidas, pero podría haber mejores.' }));
   }
@@ -473,12 +482,14 @@ async function seeCombinations() {
   if (!filters) return;
   const criteria = readCriteria();
   if (!criteria) return;
+  const dropOrder = readDropOrder(who.courses);
+  if (!dropOrder) return;
   clearNotice();
   const generation = ++state.generation.combinations;
   const button = $('ver-combinaciones');
   const container = $('resultado-combinaciones');
   setBusy(button, true);
-  const result = await ask('/combinations', buildCombinationsRequest({ ...who, avoid: windows, ...filters, criteria }));
+  const result = await ask('/combinations', buildCombinationsRequest({ ...who, avoid: windows, ...filters, criteria, dropOrder }));
   if (generation !== state.generation.combinations) return;
   setBusy(button, false, 'Ver combinaciones');
   if (result.kind !== 'ok') return showFailure(container, result);
