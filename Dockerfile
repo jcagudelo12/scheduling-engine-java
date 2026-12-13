@@ -10,7 +10,10 @@
 # Dependencias de Maven: se resuelven primero, con SOLO los pom (sin el código), para que queden en una capa que solo se
 # invalida cuando cambia un pom. Los tres compiladores de abajo parten de esta capa: cambiar una clase no vuelve a bajar
 # nada. Si agrega un módulo a pom.xml, agregue aquí su "COPY <módulo>/pom.xml" (si falta, el build falla al leer el reactor).
-# Nota: dependency:go-offline no baja el ejecutable protoc (lo resuelve el plugin al generar): lo baja cada compilador.
+# Nota: dependency:go-offline no baja los ejecutables que usa el plugin de protobuf al generar el código (protoc y
+# protoc-gen-grpc-java, programas nativos según la arquitectura). Por eso el último RUN de esta etapa los baja a mano, con
+# reintentos (Maven Central a veces responde "absent" por un fallo pasajero) y dejándolos en la capa cacheada: así los
+# compiladores de abajo no los descargan. Las versiones se leen del pom.xml (protobuf.version y grpc.version), sin repetirlas.
 FROM maven:3.9.16-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS deps
 WORKDIR /app
 COPY pom.xml ./
@@ -30,6 +33,23 @@ COPY sdk/pom.xml sdk/
 COPY benchmarks/pom.xml benchmarks/
 COPY quality/pom.xml quality/
 RUN mvn -q -B dependency:go-offline
+RUN set -eu; \
+    case "$(uname -m)" in \
+        x86_64) classifier=linux-x86_64 ;; \
+        aarch64) classifier=linux-aarch_64 ;; \
+        *) echo "Arquitectura no soportada para protoc: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    protobuf_version="$(mvn -q -B help:evaluate -Dexpression=protobuf.version -DforceStdout)"; \
+    grpc_version="$(mvn -q -B help:evaluate -Dexpression=grpc.version -DforceStdout)"; \
+    for artifact in "com.google.protobuf:protoc:${protobuf_version}" "io.grpc:protoc-gen-grpc-java:${grpc_version}"; do \
+        attempt=1; \
+        until mvn -q -B -U dependency:get -Dartifact="${artifact}:exe:${classifier}"; do \
+            if [ "$attempt" -ge 5 ]; then echo "No se pudo descargar ${artifact}" >&2; exit 1; fi; \
+            echo "Reintento ${attempt} de ${artifact} en $((attempt * 10)) s" >&2; \
+            sleep $((attempt * 10)); \
+            attempt=$((attempt + 1)); \
+        done; \
+    done
 
 FROM deps AS builder
 COPY . .
