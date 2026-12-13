@@ -11,7 +11,6 @@ estándar. Termina con código 1 en la primera comprobación que falle.
 import argparse
 import json
 import os
-import shlex
 import subprocess
 import sys
 import time
@@ -155,7 +154,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--motor", required=True, help="URL del Traefik del motor, por ejemplo http://127.0.0.1:18080")
     ap.add_argument("--universidad", required=True, help="URL directa de la API de la universidad (para /admin)")
-    ap.add_argument("--metricas", help="comando que imprime lo que sirve /metrics del SDK (se comprueba al final)")
+    ap.add_argument("--metricas", nargs=argparse.REMAINDER, metavar="COMANDO",
+                    help="comando y argumentos, separados, que imprimen lo que sirve /metrics del SDK (se comprueba al final); "
+                         "va el último: recoge todo lo que sigue")
     a = ap.parse_args()
     clave_demo, clave_admin = os.environ.get("E2E_CLAVE_DEMO", ""), os.environ.get("E2E_CLAVE_ADMIN", "")
     exigir(clave_demo and clave_admin, "faltan E2E_CLAVE_DEMO y E2E_CLAVE_ADMIN en el entorno")
@@ -252,7 +253,7 @@ def main():
 
     if a.metricas:
         print("6. El SDK publica sus métricas", flush=True)
-        salida = subprocess.run(shlex.split(a.metricas), capture_output=True, text=True, timeout=60)
+        salida = subprocess.run(a.metricas, capture_output=True, text=True, timeout=60)
         exigir(salida.returncode == 0, f"no pude leer /metrics del SDK: {salida.stderr.strip()[:300]}")
         lineas = salida.stdout.splitlines()
 
