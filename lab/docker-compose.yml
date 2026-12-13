@@ -4,8 +4,16 @@
 #   REPO_DIR="$PWD" HOST_UID=$(id -u) HOST_GID=$(id -g) DOCKER_GID=$(stat -c %g /var/run/docker.sock) \
 #     docker compose -f lab/docker-compose.yml up -d --build
 #
-# SEGURIDAD (solo desarrollo): monta el socket de Docker, que da control total del equipo a quien lo use. La
-# página solo escucha en 127.0.0.1. No lo despliegue nunca en un servidor. Ver docs/adr/0012-laboratorio-de-pruebas.md.
+# SEGURIDAD (solo desarrollo). RIESGO ACEPTADO, léalo:
+#   - monta el socket de Docker en lectura y escritura. Quien controle este contenedor controla Docker y, con él, TODA la
+#     máquina (puede lanzar un contenedor privilegiado que monte "/" del equipo). No se usa un proxy de solo lectura porque
+#     el laboratorio necesita crear y borrar contenedores (lo que hace bench/run-pico.sh).
+#   - usa la red del equipo ("network_mode: host"): ve todos los puertos de 127.0.0.1 y no tiene aislamiento de red.
+#   - la página (Streamlit) NO tiene autenticación: escucha solo en 127.0.0.1:8090 (STREAMLIT_SERVER_ADDRESS abajo). Si cambia
+#     esa dirección a 0.0.0.0, cualquiera de su red controla su máquina.
+#   - monta el repositorio completo en lectura y escritura.
+# Mitigación que sí se aplica: sin capacidades de Linux y sin escalar privilegios (cap_drop y no-new-privileges, abajo).
+# No lo despliegue nunca en un servidor. Ver lab/README.md y docs/adr/0012-laboratorio-de-pruebas.md.
 
 name: sched-lab
 
@@ -23,6 +31,10 @@ services:
     group_add:
       - "${DOCKER_GID:?use lab/start.sh (define DOCKER_GID)}"
     init: true   # recoge los procesos huérfanos que dejan los scripts de la prueba
+    # Corre como un usuario normal: no necesita ninguna capacidad de Linux ni poder escalar privilegios.
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     # Red del equipo: run-pico.sh espera a los contenedores de la prueba en 127.0.0.1 (balanceador 18080, ingesta
     # 15051) y Grafana y k6 se publican allí. Con esta red, "127.0.0.1" del contenedor ES el del equipo. Por eso no
     # hay "ports:": la página escucha solo en 127.0.0.1:8090 (ver --server.address abajo). Solo Linux (ver README).
