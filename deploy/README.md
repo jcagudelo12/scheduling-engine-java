@@ -8,11 +8,11 @@ un despliegue real: NATS, una instancia de ingesta, tres de consulta y Traefik c
 
 | Archivo o carpeta | Qué es |
 |---|---|
-| `docker-compose.yml` | Define los servicios: `nats`, `ingest`, `engine` (3 réplicas), `lb` (Traefik), `prometheus`, `grafana` y `cadvisor` (perfil `observability`) y `simulator` (solo con `run`). Los comentarios iniciales explican cada uno |
-| `setup-dev.sh` | **Se corre una vez**: genera los certificados, el par de llaves del token y `deploy/.env` con las contraseñas de NATS y de Grafana. Si `.env` ya existe, solo añade la de Grafana si falta. `--force` lo regenera todo |
+| `docker-compose.yml` | Define los servicios: `nats`, `ingest`, `engine` (3 réplicas), `lb` (Traefik), `docker-socket-proxy` (le da a Traefik una vista de solo lectura de Docker), `prometheus`, `grafana` y `cadvisor` (perfil `observability`) y `simulator` (solo con `run`). Los comentarios iniciales explican cada uno |
+| `setup-dev.sh` | **Se corre una vez**: genera los certificados, el par de llaves del token y `deploy/.env` con las contraseñas de NATS (una para `ingest` y otra para `query`) y la de Grafana. Si `.env` ya existe, solo añade las que falten. `--force` lo regenera todo |
 | `.env.example` | Plantilla de `deploy/.env`: emisor y audiencia de los tokens y los límites de Traefik (`RATE_LIMIT_*`, `INFLIGHT_MAX`, `MAX_BODY_BYTES`) |
 | `certs/generate.sh` | Crea la CA de desarrollo y los certificados de la ingesta, de NATS y del cliente. Lo llama `setup-dev.sh` |
-| `nats/nats.conf` | Configuración de NATS: usuarios, TLS y permisos mínimos |
+| `nats/nats.conf` | Configuración de NATS: dos usuarios (`ingest` y `query`), TLS y permisos mínimos |
 | `prometheus/` | `prometheus.yml` (a quién raspa: motores, ingesta, el SDK de integración y cAdvisor), `rules.yml` (reglas y alertas de ejemplo) y `prometheus-bench.yml` (lo mismo para la prueba de carga, ver [`bench/`](../bench/README.md#seguir-una-prueba-en-vivo)) |
 | `grafana/` | Grafana como código: `provisioning/` (origen de datos Prometheus y carga de tableros) `dashboards/motor-de-horarios.json`, el tablero "Motor de horarios", y `dashboards/sdk-de-integracion.json`, el tablero "SDK de integración" (lecturas de la base, cambios publicados, retraso, errores y reconexiones). Los usan este despliegue y `bench/docker-compose.observe.yml` |
 | `certs/`, `keys/`, `.env` | **Generados y fuera de git.** Nunca los subas |
@@ -20,7 +20,7 @@ un despliegue real: NATS, una instancia de ingesta, tres de consulta y Traefik c
 ## De qué depende y quién lo usa
 
 - **Depende de:** la imagen del motor, que se construye con el [`Dockerfile`](../Dockerfile) de la raíz (`sched-engine-java:dev`),
-  y de las imágenes públicas `nats:2`, `traefik:v3`, `prom/prometheus:v3.16.0`, `grafana/grafana:13.3.1` y
+  y de las imágenes públicas `nats:2.15.0-alpine`, `traefik:v3.7.19`, `tecnativa/docker-socket-proxy:v0.5.0`, `prom/prometheus:v3.16.0`, `grafana/grafana:13.3.1` y
   `ghcr.io/google/cadvisor:v0.61.1` (las tres últimas solo con el perfil `observability`).
 - **Lo usa:** la persona que desarrolla (camino B del [inicio rápido](../docs/inicio-rapido.md#b-sistema-completo-con-docker)).
 
@@ -40,8 +40,88 @@ docker compose -f deploy/docker-compose.yml down                      # apaga (e
 docker compose -f deploy/docker-compose.yml config                    # solo valida el archivo (no arranca nada)
 ```
 
-Puertos publicados en tu equipo: `8080` (HTTP, a través de Traefik) y `50051` (gRPC, solo con certificado de cliente).
-El puerto de administración `8081` y NATS **no** se publican.
+Puertos publicados en tu equipo: `8080` (HTTP, a través de Traefik) y `50051` (gRPC, solo con certificado de cliente),
+**ambos solo en `127.0.0.1`** (ver la sección siguiente). El puerto de administración `8081` y NATS **no** se publican.
+
+> **Si ves `falta NATS_INGEST_PASSWORD` (o `NATS_QUERY_PASSWORD`)**: tu `deploy/.env` es de una versión anterior, que tenía una sola
+> contraseña de NATS. Ejecuta `deploy/setup-dev.sh` otra vez (no borra nada: solo añade las contraseñas que faltan y quita la vieja),
+> y recrea NATS: `docker compose -f deploy/docker-compose.yml up -d --force-recreate`.
+
+## Quién puede conectarse: puertos y red local
+
+Por defecto, los puertos publicados **solo escuchan en `127.0.0.1`**, es decir, solo se alcanzan desde tu propio equipo. Es lo
+más seguro para desarrollo: este despliegue no tiene TLS en el HTTP de los estudiantes y la ingesta, aunque exige certificado de
+cliente, no debe quedar a la vista de cualquiera en tu red (la cafetería, la universidad...).
+
+Si **quieres a propósito** que otro equipo de tu red local lo use (por ejemplo, para probar desde un celular o desde otro
+portátil), define `SCHED_BIND` en `deploy/.env` con la dirección de tu equipo en esa red, o con `0.0.0.0` (todas las interfaces):
+
+```sh
+echo 'SCHED_BIND=0.0.0.0' >> deploy/.env
+docker compose -f deploy/docker-compose.yml up -d     # recrea lb e ingest con el nuevo valor
+```
+
+Antes de hacerlo, piensa: cualquiera de esa red podrá llamar al puerto `8080` (los límites por IP de Traefik siguen
+aplicando) y al `50051`. Para volver a lo seguro, borra la línea y ejecuta `up -d` otra vez. `SCHED_BIND` también lo
+entienden `bench/docker-compose.yml` y `bench/docker-compose.pico.yml`, que corren **sin seguridad**: no los abras a la red.
+Los puertos de Grafana y Prometheus (`observability`) ya estaban fijos en `127.0.0.1` y no usan esta variable.
+
+## Usuarios de NATS (ingest y query)
+
+NATS tiene dos usuarios con permisos distintos ([`nats/nats.conf`](nats/nats.conf)), para que una réplica de consulta
+comprometida no pueda alterar el historial del catálogo que leen las demás:
+
+| Usuario | Quién lo usa | Puede | No puede |
+|---|---|---|---|
+| `ingest` | la instancia de ingesta | publicar el historial (`sched.catalog.>`), crear y depurar el stream, y leerlo | borrar el stream |
+| `query` | las réplicas `engine` | leer el historial (consumidores, confirmaciones, control de flujo, información del stream) | publicar en `sched.catalog.>`, crear, depurar o borrar el stream |
+
+Como `query` no puede crear el stream, las réplicas esperan a que la ingesta esté sana (`depends_on` con `service_healthy`): es la
+ingesta quien lo crea al arrancar. Si borras el volumen de NATS (`down -v`) y levantas todo otra vez, el orden se repite solo.
+
+## Límites de memoria y CPU
+
+Cada servicio principal tiene un tope (`deploy.resources.limits`), para que uno desbocado no deje sin recursos a los demás ni al equipo.
+Se cambian con variables en `deploy/.env` (los valores de abajo son los de por defecto):
+
+| Servicio | Memoria | CPU | Variables |
+|---|---|---|---|
+| `engine` (por réplica) | `1g` | `2` | `ENGINE_MEM_LIMIT`, `ENGINE_CPU_LIMIT` |
+| `ingest` | `1g` | `2` | `INGEST_MEM_LIMIT`, `INGEST_CPU_LIMIT` |
+| `nats` | `512m` | `1` | `NATS_MEM_LIMIT`, `NATS_CPU_LIMIT` |
+| `lb` (Traefik) | `256m` | `1` | `LB_MEM_LIMIT`, `LB_CPU_LIMIT` |
+
+**La memoria del motor fija su heap:** la JVM usa el 75 % de la memoria del contenedor (`-XX:MaxRAMPercentage=75` en el
+[`Dockerfile`](../Dockerfile)), así que `1g` da un heap de 768 MB, que es justo lo que usó la prueba de carga
+([`bench/`](../bench/README.md): `mem_limit: 1g`, 2 núcleos). Medido en esta pila: ~190 MB por réplica en reposo. No lo subas
+"por si acaso": con el recolector Serial un heap grande no mejora la latencia (ver `bench/results/profile-server.md`).
+Bajar `ENGINE_MEM_LIMIT` por debajo de ~512m encoge el heap y el motor puede quedarse sin memoria con catálogos grandes.
+
+## Traefik y el socket de Docker
+
+Para saber qué réplicas hay, Traefik necesita leer la API de Docker. En vez de darle el socket entero (`/var/run/docker.sock`,
+que equivale a ser administrador del equipo), el servicio `docker-socket-proxy` es el único que lo monta, en solo lectura, y solo
+reenvía a Traefik la lectura de contenedores (`CONTAINERS=1`). Traefik habla con él por una red interna de Compose
+(`socket`, sin salida a Internet). Si Traefik fuera atacado, no podría crear ni borrar contenedores.
+
+## Comprobar la IP del cliente
+
+Los límites de Traefik (`inflightreq` y `ratelimit`) cuentan por IP de origen. Con `ipstrategy.depth: "0"` esa IP es la de quien
+abre la conexión TCP con Traefik. Si pones otro proxy delante (el ingress de la institución), Traefik vería siempre la IP del proxy y
+todos los estudiantes compartirían un solo límite: ahí sube `depth` a 1 (cuenta desde la derecha en `X-Forwarded-For`). Para ver
+qué IP ve de verdad, enciende el registro de accesos un momento: en `docker-compose.yml`, servicio `lb`, añade
+`- --accesslog=true` a `command`, ejecuta `docker compose -f deploy/docker-compose.yml up -d lb`, haz una consulta
+(`curl http://127.0.0.1:8080/ready`) y mira `docker compose -f deploy/docker-compose.yml logs lb`: la primera columna es la IP
+del cliente. Desde tu propio equipo verás la IP de la puerta de enlace de la red de Docker (algo como `172.x.0.1`), no `127.0.0.1`;
+desde otra máquina de la red local (con `SCHED_BIND` abierto) debe verse la IP real de esa máquina. Quita el `--accesslog` al terminar:
+escribe una línea por solicitud.
+
+## Comprobaciones de salud
+
+`nats` (puerto de monitoreo `8222`, solo dentro del contenedor), `ingest` (puerto de administración `8081`), `lb` (`/ping` de
+Traefik en un puerto interno) y `docker-socket-proxy` tienen `healthcheck`; los servicios que dependen de otros esperan
+con `condition: service_healthy`. Míralos con `docker compose -f deploy/docker-compose.yml ps`. La ingesta no usa el `/ready` de la
+imagen porque ese responde `503` hasta que se carga un catálogo, y cargarlo exige que la ingesta esté arriba.
 
 **Ver el motor en el navegador (opcional, solo desarrollo).**
 

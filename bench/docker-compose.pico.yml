@@ -42,7 +42,7 @@ x-engine: &engine
 
 services:
   nats:
-    image: nats:2
+    image: nats:2.15.0
     command: ["-js"]
     cpuset: ${NATS_CPUS:-5,7}
 
@@ -60,7 +60,8 @@ services:
       LOGGING_LEVEL_ROOT: warn
       LOGGING_LEVEL_SCHED_SERVER: info
     ports:
-      - "15051:50051"
+      # Solo en la interfaz local por defecto (esta pila corre SIN seguridad): SCHED_BIND=0.0.0.0 la abre a la red.
+      - "${SCHED_BIND:-127.0.0.1}:15051:50051"
 
   engine1:
     <<: *engine
@@ -77,8 +78,7 @@ services:
     cpuset: ${ENGINE3_CPUS:-12,14}
 
   lb:
-    image: traefik:v3
-    pull_policy: never
+    image: traefik:v3.7.19
     cpuset: ${LB_CPUS:-0,1}
     command:
       - --providers.docker=true
@@ -92,6 +92,7 @@ services:
       - --log.level=WARN
     ports:
       # Solo para que el script espere la disponibilidad desde el host; k6 entra por la red interna.
-      - "18080:80"
+      # Solo en la interfaz local por defecto: SCHED_BIND=0.0.0.0 la abre a la red.
+      - "${SCHED_BIND:-127.0.0.1}:18080:80"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro

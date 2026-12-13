@@ -69,14 +69,14 @@ registros() {
 if [ "${1:-}" = "limpiar" ]; then
   # Para después de E2E_CONSERVAR=1: no hay temporal que leer, pero Compose no necesita las variables para apagar.
   TMP=$(mktemp -d); ENV_UNI="$TMP/universidad.env"
-  printf 'UNIVERSIDAD_DB_CLAVE=x\nUNIVERSIDAD_SDK_CLAVE=x\nUNIVERSIDAD_CLAVE_DEMO=x\nUNIVERSIDAD_CLAVE_ADMIN=x\nNATS_ENGINE_PASSWORD=x\n' > "$ENV_UNI"
-  export NATS_ENGINE_PASSWORD=x
+  printf 'UNIVERSIDAD_DB_CLAVE=x\nUNIVERSIDAD_SDK_CLAVE=x\nUNIVERSIDAD_CLAVE_DEMO=x\nUNIVERSIDAD_CLAVE_ADMIN=x\nNATS_INGEST_PASSWORD=x\nNATS_QUERY_PASSWORD=x\n' > "$ENV_UNI"
+  export NATS_INGEST_PASSWORD=x NATS_QUERY_PASSWORD=x
   apagar
   say "Pruebas de punta a punta apagadas (contenedores, redes y volúmenes de e2e-*)"
   exit 0
 fi
 
-for cmd in docker openssl python3; do command -v "$cmd" >/dev/null || fail "se requiere $cmd"; done
+for cmd in docker openssl python3 curl; do command -v "$cmd" >/dev/null || fail "se requiere $cmd"; done
 docker info >/dev/null 2>&1 || fail "no se puede hablar con Docker. ¿Está en marcha y su usuario en el grupo docker?"
 docker compose version >/dev/null 2>&1 || fail "se requiere Docker Compose v2"
 
@@ -158,8 +158,11 @@ E2E_CLAVE_DEMO=$(grep '^UNIVERSIDAD_CLAVE_DEMO=' "$ENV_UNI" | cut -d= -f2-)
 E2E_CLAVE_ADMIN=$(grep '^UNIVERSIDAD_CLAVE_ADMIN=' "$ENV_UNI" | cut -d= -f2-)
 export E2E_CLAVE_DEMO E2E_CLAVE_ADMIN
 # /metrics del SDK no se publica al equipo: se lee desde un contenedor de la misma red (la imagen de la universidad trae Python).
-METRICAS="docker run --rm --network ${PROY_MOTOR}_default --entrypoint python universidad-api:dev -c \"import urllib.request; print(urllib.request.urlopen('http://sdk:9464/metrics', timeout=5).read().decode())\""
+# El comando va como argumentos separados (un arreglo), sin pasar por una cadena que otro programa vuelva a partir.
+METRICAS=(docker run --rm --network "${PROY_MOTOR}_default" --entrypoint python universidad-api:dev
+  -c "import urllib.request; print(urllib.request.urlopen('http://sdk:9464/metrics', timeout=5).read().decode())")
 say "Comprobando"
+# --metricas va al final: recoge todo lo que sigue como el comando.
 python3 -I "$REPO/scripts/e2e_universidad.py" \
-  --motor "http://127.0.0.1:$PUERTO_MOTOR" --universidad "http://127.0.0.1:$PUERTO_UNI" --metricas "$METRICAS"
+  --motor "http://127.0.0.1:$PUERTO_MOTOR" --universidad "http://127.0.0.1:$PUERTO_UNI" --metricas "${METRICAS[@]}"
 say "Prueba de punta a punta superada"
