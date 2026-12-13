@@ -1,0 +1,23 @@
+# Dependabot: abre pull requests con las actualizaciones de dependencias, una vez por semana.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /university
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /university
+    schedule:
+      interval: weekly
