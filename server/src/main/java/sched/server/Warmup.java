@@ -90,6 +90,10 @@ final class Warmup implements SmartLifecycle {
     /** Fallos de conexión a localhost tras los cuales un hilo deja de intentar el calentamiento HTTP. */
     private static final int MAX_HTTP_FAILURES = 20;
     private static final Duration CATALOG_POLL = Duration.ofMillis(50);
+    /** Cuánto se espera a que un hilo (el coordinador o un trabajador) termine tras interrumpirlo. */
+    private static final Duration JOIN_TIMEOUT = Duration.ofSeconds(5);
+    /** Tiempo máximo de cada {@code GET /health} del calentamiento HTTP. */
+    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(5);
 
     /** Resultado del calentamiento, para el log y las métricas. */
     record Report(Duration elapsed, long searches, String reason, long jitMillis) {
@@ -202,7 +206,7 @@ final class Warmup implements SmartLifecycle {
         if (running != null) {
             running.interrupt();
             try {
-                running.join(Duration.ofSeconds(5));
+                running.join(JOIN_TIMEOUT);
             } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
@@ -297,7 +301,7 @@ final class Warmup implements SmartLifecycle {
                 worker.interrupt();
             }
             for (Thread worker : workers) {
-                worker.join(Duration.ofSeconds(5));
+                worker.join(JOIN_TIMEOUT);
             }
         }
         Throwable error = failure.get();
@@ -338,11 +342,11 @@ final class Warmup implements SmartLifecycle {
 
     private void work(int index, int threads, List<WarmupCases.Case> cases, WarmupTokens tokens) throws Exception {
         HttpClient client = settings.http() && httpPort != null
-                ? HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build()
+                ? LocalHttp.newClient()
                 : null;
         HttpRequest probe = client == null ? null
                 : HttpRequest.newBuilder(URI.create("http://localhost:" + httpPort.getAsInt() + "/health"))
-                        .timeout(Duration.ofSeconds(5)).GET().build();
+                        .timeout(PROBE_TIMEOUT).GET().build();
         int httpFailures = 0;
         for (long i = 0; !stopRequested && !Thread.currentThread().isInterrupted(); i++) {
             if (client != null && httpFailures < MAX_HTTP_FAILURES) {

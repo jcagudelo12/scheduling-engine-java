@@ -178,8 +178,7 @@ class EngineConfig {
         return new Warmup(settings, solver, replica, readiness, json, limits, maxCombinations, maxAlternatives,
                 searchTimeout(timeoutMs), authMode == AuthMode.JWT,
                 // El puerto real (con server.port=0 es el que eligió el sistema) existe cuando arranca el servidor web.
-                () -> environment.getProperty("local.server.port", Integer.class,
-                        environment.getProperty("server.port", Integer.class, 8080)));
+                () -> webPort(environment));
     }
 
     @Bean
@@ -221,12 +220,27 @@ class EngineConfig {
             @Value("${sched.jwt.issuer}") String issuer,
             @Value("${sched.jwt.audience}") String audience) {
         return new AotTraining(role, replica, readiness, json, authMode == AuthMode.JWT,
-                () -> environment.getProperty("local.server.port", Integer.class,
-                        environment.getProperty("server.port", Integer.class, 8080)),
-                () -> environment.getProperty("local.management.port", Integer.class,
-                        environment.getProperty("management.server.port", Integer.class, 8081)),
+                () -> webPort(environment),
+                () -> managementPort(environment),
                 keyFile, issuer, audience, warmup.max().plusSeconds(60),
                 exit.getIfAvailable(() -> code -> System.exit(SpringApplication.exit(context, () -> code))));
+    }
+
+    /** Puerto por defecto de la API (consultas y sondas). */
+    static final int DEFAULT_WEB_PORT = 8080;
+    /** Puerto por defecto de administración (métricas). */
+    static final int DEFAULT_MANAGEMENT_PORT = 8081;
+
+    /** El puerto real de la API: con {@code server.port=0} es el que eligió el sistema (existe cuando arranca el servidor web). */
+    private static int webPort(Environment environment) {
+        return environment.getProperty("local.server.port", Integer.class,
+                environment.getProperty("server.port", Integer.class, DEFAULT_WEB_PORT));
+    }
+
+    /** El puerto real de administración, con la misma lógica que {@link #webPort}. */
+    private static int managementPort(Environment environment) {
+        return environment.getProperty("local.management.port", Integer.class,
+                environment.getProperty("management.server.port", Integer.class, DEFAULT_MANAGEMENT_PORT));
     }
 
     // HTTP: sondas siempre; consultas de estudiantes según el rol.
