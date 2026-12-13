@@ -148,6 +148,8 @@ fieldset.filters label.check { display: inline-flex; gap: .4rem; align-items: ce
 .cards { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); }
 .card { background: var(--bg); border: 1px solid var(--border); border-radius: .5rem; padding: .75rem; min-width: 0; }
 .card .meta { color: var(--muted); font-size: .9rem; margin: 0 0 .5rem; }
+.card .seats { color: var(--muted); }
+.card .seats.almost-full { color: var(--warn-fg, #8a4b00); font-weight: 600; }
 .card ul.sections, .card ul.changes { padding-left: 1.1rem; margin: .5rem 0; font-size: .92rem; }
 
 /* Calendario semanal */
