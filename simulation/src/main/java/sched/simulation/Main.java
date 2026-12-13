@@ -181,6 +181,9 @@ public final class Main {
         }
     }
 
+    // "try": stream.close() se llama a propósito antes de leer las latencias (espera los acks pendientes);
+    // el cierre es idempotente, así que el close() implícito del try-with-resources no hace nada más.
+    @SuppressWarnings("try")
     private static void seatStorm(Cli cli) throws Exception {
         double rate = Double.parseDouble(cli.required("--rate"));
         long durationMs = Math.round(Double.parseDouble(cli.required("--duration")) * 1000);

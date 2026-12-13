@@ -285,9 +285,14 @@ class EngineEndToEndTest {
         }
 
         @Override
-        public void close() throws Exception {
+        public void close() {
             requests.onCompleted();
-            channel.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
+            channel.shutdownNow();
+            try {
+                channel.awaitTermination(5, TimeUnit.SECONDS);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

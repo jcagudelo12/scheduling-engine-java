@@ -6,6 +6,7 @@ package sched.adapters.http.auth;
  * es el de la cabecera, si se alcanzó a leer (lo controla quien envía el token: sanitícelo al registrarlo).
  */
 public final class InvalidTokenException extends Exception {
+    private static final long serialVersionUID = 1L;
 
     /** Motivos del rechazo. El cliente nunca los ve: siempre recibe el mismo 401. */
     public enum Reason {

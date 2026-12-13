@@ -4,6 +4,7 @@ import sched.domain.SequenceGapException;
 
 /** Errores de los casos de uso. */
 public abstract sealed class AppException extends Exception {
+    private static final long serialVersionUID = 1L;
 
     private AppException(String message, Throwable cause) {
         super(message, cause);
@@ -11,6 +12,8 @@ public abstract sealed class AppException extends Exception {
 
     /** El catálogo aún no se ha cargado. */
     public static final class CatalogUnavailable extends AppException {
+        private static final long serialVersionUID = 1L;
+
         public CatalogUnavailable() {
             super("el catálogo aún no se ha cargado", null);
         }
@@ -18,6 +21,8 @@ public abstract sealed class AppException extends Exception {
 
     /** Réplica desincronizada; hace falta una carga completa. */
     public static final class SequenceGap extends AppException {
+        private static final long serialVersionUID = 1L;
+
         private final SequenceGapException gap;
 
         public SequenceGap(SequenceGapException gap) {
@@ -36,6 +41,8 @@ public abstract sealed class AppException extends Exception {
 
     /** Los créditos de los cursos pedidos superan el tope del periodo; no se hizo la búsqueda. */
     public static final class CreditLimitExceeded extends AppException {
+        private static final long serialVersionUID = 1L;
+
         private final int totalCredits;
         private final int maxCredits;
 
@@ -56,6 +63,8 @@ public abstract sealed class AppException extends Exception {
 
     /** La selección actual del estudiante no es coherente con sus cursos o con el catálogo. */
     public static final class InvalidSelection extends AppException {
+        private static final long serialVersionUID = 1L;
+
         public InvalidSelection(String message) {
             super(message, null);
         }
@@ -63,6 +72,8 @@ public abstract sealed class AppException extends Exception {
 
     /** Falló un adaptador. */
     public static final class PortFailure extends AppException {
+        private static final long serialVersionUID = 1L;
+
         private final PortException.Kind kind;
 
         public PortFailure(PortException cause) {

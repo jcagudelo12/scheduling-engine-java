@@ -219,6 +219,8 @@ public class CombinationsController {
 
     /** Solicitud con datos inválidos; se responde 400. */
     static final class InvalidRequestException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         InvalidRequestException(String message) {
             super(message);
         }

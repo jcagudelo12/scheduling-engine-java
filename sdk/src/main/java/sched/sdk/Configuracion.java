@@ -58,6 +58,8 @@ public record Configuracion(
 
     /** Un valor obligatorio falta o es inválido. */
     public static final class ConfiguracionInvalida extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         public ConfiguracionInvalida(String mensaje) {
             super(mensaje);
         }

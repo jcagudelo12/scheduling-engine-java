@@ -40,6 +40,8 @@ public interface FuenteAcademica {
 
     /** La base de la universidad no responde o la consulta falló. */
     class FuenteNoDisponible extends Exception {
+        private static final long serialVersionUID = 1L;
+
         public FuenteNoDisponible(String mensaje, Throwable causa) {
             super(mensaje, causa);
         }

@@ -2,6 +2,7 @@ package sched.domain;
 
 /** Se perdió al menos un evento: hace falta una carga completa. */
 public final class SequenceGapException extends Exception {
+    private static final long serialVersionUID = 1L;
 
     private final long expected;
     private final long received;

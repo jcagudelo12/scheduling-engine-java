@@ -31,7 +31,7 @@ final class HttpErrors {
     }
 
     static ResponseEntity<CreditLimitErrorDto> creditLimit(AppException.CreditLimitExceeded error) {
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
                 .body(new CreditLimitErrorDto("credit_limit_exceeded", error.totalCredits(), error.maxCredits()));
     }
 
@@ -46,7 +46,7 @@ final class HttpErrors {
             case AppException.PortFailure e -> internalError();
             case AppException.SequenceGap e -> internalError();
             case AppException.CreditLimitExceeded e ->
-                    ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                    ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
                             .body(new InvalidRequestDto("credit_limit_exceeded", e.getMessage()));
             case AppException.InvalidSelection e -> invalidRequest(e.getMessage());
         };

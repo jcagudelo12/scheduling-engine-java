@@ -177,8 +177,9 @@
         </pluginManagement>
         <plugins>
             <!--
-              Avisos del compilador (-Xlint): solo avisos, NO errores (no se usa -Werror). Para silenciarlos:
-              -Dlint.args=-Xlint:none. Se excluye "processing" (ruido de los procesadores de anotaciones, p. ej. JMH).
+              Avisos del compilador (-Xlint) tratados como error (-Werror): no queda ninguno y no deben volver.
+              Para silenciarlos al depurar: -Dlint.args=-Xlint:none. El módulo proto, que compila código generado
+              por protobuf/gRPC, no usa -Werror (ver su pom). Se excluye "processing" (ruido de los procesadores de anotaciones, p. ej. JMH).
             -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -186,6 +187,7 @@
                 <configuration>
                     <compilerArgs>
                         <arg>${lint.args}</arg>
+                        <arg>-Werror</arg>
                     </compilerArgs>
                 </configuration>
             </plugin>

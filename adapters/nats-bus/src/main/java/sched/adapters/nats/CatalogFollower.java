@@ -94,6 +94,9 @@ public final class CatalogFollower implements AutoCloseable {
         }
     }
 
+    // "try": IterableConsumer.close() puede lanzar InterruptedException. Aquí se propaga a quien llama
+    // (follow() declara throws Exception y el bucle de arriba ya trata InterruptedException), así que el aviso no aplica.
+    @SuppressWarnings("try")
     private void follow() throws Exception {
         readiness.markBehind();
         var jsm = connection.jetStreamManagement();
