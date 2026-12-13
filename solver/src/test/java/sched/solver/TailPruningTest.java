@@ -175,6 +175,16 @@ class TailPruningTest {
 
     @Provide
     Arbitrary<Case> weekCases() {
+        return weekCases(Arbitraries.of(true, false, false));
+    }
+
+    /** Siempre con los días como primer criterio, que es donde entra la búsqueda por conjuntos de días. */
+    @Provide
+    Arbitrary<Case> daysFirstCases() {
+        return weekCases(Arbitraries.just(true));
+    }
+
+    private static Arbitrary<Case> weekCases(Arbitrary<Boolean> daysFirstChoice) {
         return Arbitraries.integers().between(3, 6).flatMap(count -> {
             List<Arbitrary<List<Section>>> perCourse = new ArrayList<>();
             for (int c = 0; c < count; c++) {
@@ -187,7 +197,7 @@ class TailPruningTest {
                             Arbitraries.integers().between(1, 5),
                             Arbitraries.of(0, 2, 3, 4, 6),
                             Arbitraries.of(Criterion.values()).list().uniqueElements().ofMinSize(1).ofMaxSize(4),
-                            Arbitraries.of(true, false, false))
+                            daysFirstChoice)
                     .as((sections, seed, k, hours, order, daysFirst) -> {
                         List<CourseId> courses = sections.stream().map(Section::course).distinct().toList();
                         List<Criterion> criteria = new ArrayList<>(order);
@@ -213,6 +223,63 @@ class TailPruningTest {
     void withDaysAndDailyLimitThePrunedSearchEqualsTheUnprunedOne(@ForAll("weekCases") Case c) {
         Problem p = c.problem();
         assertEquals(view(run(p, false)), view(run(p, true)));
+    }
+
+    // --- Búsqueda por conjuntos de días: prueba el piso de días y recorre cada conjunto de esos días por separado ---
+
+    private static SearchResult runCounting(Problem p, ForwardCheckingSolver.Stats stats) {
+        stats.equivalenceAfter = 0;
+        stats.minSections = 0;
+        SearchResult result = new ForwardCheckingSolver().search(p, stats);
+        assertTrue(result.complete());
+        return result;
+    }
+
+    @Property(tries = 4000)
+    void searchingByDaySetsEqualsExhaustiveSearch(@ForAll("daysFirstCases") Case c) {
+        Problem p = c.problem();
+        assertEquals(view(new BacktrackingSolver().search(p)), view(runCounting(p, new ForwardCheckingSolver.Stats())));
+    }
+
+    @Property(tries = 3000)
+    void searchingByDaySetsEqualsTheUnprunedSearch(@ForAll("daysFirstCases") Case c) {
+        Problem p = c.problem();
+        assertEquals(view(run(p, false)), view(run(p, true)));
+    }
+
+    @Test
+    void theDaySetSearchIsExercisedByTheRandomCases() {
+        // Si la prueba nunca se activara, las dos propiedades de arriba no comprobarían nada de esta búsqueda.
+        int proofs = 0;
+        int cases = 0;
+        for (Case c : daysFirstCases().sampleStream().limit(1500).toList()) {
+            ForwardCheckingSolver.Stats stats = new ForwardCheckingSolver.Stats();
+            runCounting(c.problem(), stats);
+            proofs += stats.daysFloorProofs > 0 ? 1 : 0;
+            cases++;
+        }
+        assertTrue(proofs >= cases / 20, "la búsqueda por conjuntos de días solo se usó en " + proofs + " de " + cases + " casos");
+    }
+
+    @Test
+    void whenNoCombinationUsesFewerDaysTheSearchGoesBySetsOfDays() {
+        // Todos los grupos caen el lunes y el martes o el lunes y el miércoles: el mínimo son dos días y hay varios conjuntos.
+        List<Section> sections = new ArrayList<>();
+        for (int c = 0; c < 3; c++) {
+            for (int g = 0; g < 4; g++) {
+                Weekday second = g % 2 == 0 ? Weekday.TUESDAY : Weekday.WEDNESDAY;
+                int hour = 8 + c * 2;
+                sections.add(new Section(new SectionId("C" + c + "-G" + g), new CourseId("C" + c),
+                        List.of(slot(Weekday.MONDAY, hour, hour + 1), slot(second, hour, hour + 1)), 10 + g));
+            }
+        }
+        List<CourseId> courses = List.of(new CourseId("C0"), new CourseId("C1"), new CourseId("C2"));
+        Ranking ranking = new Ranking(null, List.of(Criterion.DAYS, Criterion.SEATS), SectionCost.ZERO, Section::capacity);
+        Problem p = new Problem(courses, sections, 2, SectionCost.ZERO, null, false, ranking, 0);
+        ForwardCheckingSolver.Stats stats = new ForwardCheckingSolver.Stats();
+        SearchResult found = runCounting(p, stats);
+        assertTrue(stats.daysFloorProofs > 0);
+        assertEquals(view(new BacktrackingSolver().search(p)), view(found));
     }
 
     @Test
