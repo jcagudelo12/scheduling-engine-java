@@ -421,6 +421,8 @@ El motor se configura con variables de entorno (ver
 | `SCHED_MAX_ID_LENGTH` | `64` | Longitud máxima de un id (estudiante, curso, grupo) |
 | `SCHED_MAX_BODY_BYTES` | `65536` | Tamaño máximo del cuerpo HTTP; más es `413` |
 | `SCHED_SEARCH_TIMEOUT_MS` | `150` | Tiempo máximo de cada búsqueda en milisegundos; `0` lo desactiva. Al vencer, la respuesta trae `"complete": false` ([ADR 0009](adr/0009-tiempo-maximo-de-la-busqueda.md)) |
+| `SCHED_DEFAULT_CRITERIA` | `seats` | Cómo se ordenan las combinaciones cuando la solicitud **no trae `criteria`**: nombres de criterio separados por coma (`seats` = "más cupo primero"). **Vacío** = sin criterio por defecto (solo `avoid`, el orden anterior al [ADR 0019](adr/0019-orden-por-defecto-mas-cupo-primero.md)). Un nombre desconocido impide arrancar |
+| `SCHED_ALMOST_FULL_SEATS` | `2` | Un grupo con este cupo o menos se marca `almost_full` en la respuesta (`0` = nunca) |
 | `SCHED_SOLVER` | `forward-checking` | Algoritmo de búsqueda: `forward-checking` o `backtracking` (línea base) |
 | `SCHED_WARMUP` | `on` | `on`: antes de responder `200` en `/ready`, la instancia calienta la JVM con consultas sintéticas en proceso (solo roles `query` y `all`; en `ingest` no hace nada). `off`: sin calentamiento. Otro valor impide arrancar. Ver [Calentamiento de la JVM](#calentamiento-de-la-jvm) |
 | `SCHED_WARMUP_MIN_S` | `10` | Segundos mínimos de calentamiento: antes de esto no se evalúa si el compilador JIT ya se calmó. `0` o más y no mayor que el máximo |

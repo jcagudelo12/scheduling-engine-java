@@ -207,3 +207,9 @@ Medidas, evidencia byte a byte y lo descartado: [`bench/results/cola-de-busqueda
 Con criterios de orden y tope diario estrecho quedaba una cola de búsquedas que llegaban al tiempo máximo. La causa no eran los empates por ids sino que la
 comparación lexicográfica se detenía en el primer criterio con cota floja (días); se corrigió con una prueba de "ninguna combinación usa menos días"
 ([ADR 0017](0017-probar-que-no-hay-menos-dias-para-podar-los-criterios.md), medidas en [`bench/results/busquedas-completas.md`](../../bench/results/busquedas-completas.md)).
+
+## Nota (2026-12-13): orden por defecto "más cupo primero"
+
+Una solicitud **sin `criteria`** ya no se ordena solo por la penalización de `avoid`: usa `seats` ("más cupo primero"), con `avoid` antes si el estudiante lo pidió.
+Es configurable (`SCHED_DEFAULT_CRITERIA`; vacío = el orden anterior) y `"criteria": []` pide "ninguno". Esto manda esas solicitudes por la búsqueda con criterios
+descrita arriba (el solver no cambia), que cuesta más que la de un solo costo. Decisión, medidas y consecuencias: [ADR 0019](0019-orden-por-defecto-mas-cupo-primero.md).

@@ -7,7 +7,9 @@ en `SCHED_HTTP_PORT` (por defecto `8080`) en las instancias con rol `query` o `a
 despliegue con Docker se llega a ella a través de Traefik, en `localhost:8080`.
 
 > **Nota.** El motor devuelve las `SCHED_MAX_COMBINATIONS` mejores combinaciones (**5 por
-> defecto**) ordenadas por la penalización de `avoid`. El estudiante puede, además, pedir
+> defecto**). Si el estudiante no elige criterios, las ordena con **"más cupo primero"** (`seats`; desde el 2026-12-13,
+> [ADR 0019](adr/0019-orden-por-defecto-mas-cupo-primero.md); es configurable, ver
+> [Orden por defecto](#orden-por-defecto-más-cupo-primero)) y, si pidió evitar franjas, primero cuentan esas (`avoid`). El estudiante puede, además, pedir
 > **filtros estrictos** (jornada, sede, franjas en que puede asistir, días libres, máximo de minutos de clase
 > por día y mínimo de créditos), que descartan grupos o combinaciones
 > ([ADR 0013](adr/0013-filtros-estrictos-del-estudiante.md)), y **elegir y ordenar los criterios**
@@ -97,7 +99,7 @@ Content-Type: application/json
 | `free_days` | string[] | no | **Filtro estricto.** Días en que el estudiante **no quiere ninguna clase**, con los mismos nombres de día que `avoid` (`monday` … `sunday`, sin distinguir mayúsculas), por ejemplo `["saturday", "friday"]`. Un grupo con alguna clase en esos días queda fuera. Ausente o vacío = sin filtro. Un día desconocido o repetido, o más de 7, es un `400` |
 | `max_daily_minutes` | entero | no | **Filtro estricto.** Máximo de **minutos de clase en un mismo día**, sumando todas las asignaturas de la combinación (por ejemplo `360` = 6 horas). De 1 a 1440; un decimal, `0`, un negativo o algo mayor es un `400`. Ausente = sin tope. Se usan minutos, como en `start_minute`: un cliente que pregunta en horas multiplica por 60 |
 | `min_credits` | entero | no | **Filtro estricto.** Créditos mínimos que deben sumar las asignaturas pedidas (de 1 a 500; fuera de rango o decimal es un `400`). Ausente = sin mínimo. Si `total_credits` no lo alcanza, no hay combinaciones y la respuesta trae `empty_reason` |
-| `criteria` | string[] | no | **Cómo ordenar.** Criterios que el estudiante prioriza, **del más al menos importante**, sin repetir: `days`, `gaps`, `avoid`, `seats`, `campus_changes` (ver [Criterios de orden](#criterios-de-orden)). Ausente o vacío = solo la penalización de `avoid`, como siempre. Un nombre desconocido, repetido o más de 5 es un `400` |
+| `criteria` | string[] | no | **Cómo ordenar.** Criterios que el estudiante prioriza, **del más al menos importante**, sin repetir: `days`, `gaps`, `avoid`, `seats`, `campus_changes` (ver [Criterios de orden](#criterios-de-orden)). **Ausente (o `null`) = el orden por defecto del motor**: "más cupo primero" (ver [Orden por defecto](#orden-por-defecto-más-cupo-primero)); `[]` = ninguno (solo la penalización de `avoid`, como antes del 2026-12-13). Un nombre desconocido, repetido o más de 5 es un `400` |
 
 `avoid` es una **restricción suave**: nunca descarta combinaciones, solo las ordena (ver
 [Orden y penalización](#orden-y-penalización)). En cambio `shifts`, `campuses`, `allowed`, `free_days`,
@@ -126,14 +128,18 @@ Content-Type: application/json
             { "day": "wednesday", "start_minute": 360, "end_minute": 480 }
           ],
           "shift": "diurna",
-          "campus": "Sede Norte"
+          "campus": "Sede Norte",
+          "seats_left": 12,
+          "almost_full": false
         },
         {
           "section_id": "FIS101-02",
           "course_id": "FIS101",
           "slots": [{ "day": "friday", "start_minute": 480, "end_minute": 600 }],
           "shift": "diurna",
-          "campus": "Sede Norte"
+          "campus": "Sede Norte",
+          "seats_left": 2,
+          "almost_full": true
         }
       ]
     }
@@ -152,10 +158,12 @@ Content-Type: application/json
 | `empty_reason` | **Solo aparece cuando la respuesta está vacía por algo que no son los grupos.** Hoy un valor: `"min_credits_not_met"` (los cursos pedidos suman menos que `min_credits`; `schedules` llega vacío y `courses_without_options` también). Sin él, el campo no existe y la respuesta es idéntica a la de antes |
 | `schedules` | Combinaciones compatibles; como máximo `SCHED_MAX_COMBINATIONS` (por defecto 5) |
 | `schedules[].penalty` | Penalización de la combinación según `avoid`: número de franjas elegidas que caen en las ventanas a evitar. `0` si no hay `avoid` o no se incumple. Se informa siempre, aunque `avoid` no esté en `criteria` |
-| `schedules[].scores` | Solo si la solicitud trae `criteria`: un valor por cada criterio pedido, por nombre y en el mismo orden (ver [Criterios de orden](#criterios-de-orden)). **Sin `criteria`, el campo no aparece** y la respuesta es idéntica a la de antes |
+| `schedules[].scores` | Solo si la solicitud trae `criteria`: un valor por cada criterio pedido, por nombre y en el mismo orden (ver [Criterios de orden](#criterios-de-orden)). **Sin `criteria`, el campo no aparece**, aunque el orden venga del [valor por defecto](#orden-por-defecto-más-cupo-primero) |
 | `schedules[].sections` | Un grupo por cada curso pedido |
 | `section_id`, `course_id` | Identificadores del grupo y del curso, tal como los envía la institución |
 | `shift`, `campus` | Jornada y sede del grupo, tal como las envió la institución. `null` si no las informó |
+| `seats_left` | **Cupo que le quedaba al grupo** en el catálogo con que se calculó la respuesta (el mismo de `catalog_seq`). Se informa solo de los grupos que aparecen en la respuesta y se calcula después de la búsqueda; no influye en ella. Se omite si no se conoce (por ejemplo, un grupo que el estudiante ya tiene inscrito en `/alternatives`). Es el cupo que el motor *sabía*: la universidad puede haberlo llenado ya (ver `stale` y [Sugerencias viejas](../bench/results/dia-de-matricula.md#sugerencias-viejas-de-dónde-viene-el-retraso-y-qué-lo-reduce-2026-12-13)) |
+| `almost_full` | `true` si `seats_left` es `SCHED_ALMOST_FULL_SEATS` o menos (**2 por defecto**; `0` = nunca). Es una señal para el cliente (por ejemplo, avisar "casi lleno" antes de inscribirse), no cambia el orden ni descarta nada. Se omite junto con `seats_left` |
 | `slots[].day` | `monday` … `sunday` |
 | `slots[].start_minute`, `end_minute` | Minutos desde la medianoche. La franja es `[inicio, fin)`: 360–480 es de 06:00 a 08:00, y una clase que termina a las 08:00 no se cruza con otra que empieza a las 08:00 |
 
@@ -172,8 +180,9 @@ Reglas del cálculo:
 - Si algún curso pedido **no tiene grupos con cupo** o no existe en el catálogo, o los filtros
   descartaron todos sus grupos, no hay combinación completa posible y `schedules` llega vacío, con
   código `200`. Esos cursos vienen en `courses_without_options`.
-- Las combinaciones salen **de menor a mayor `penalty`**, con empate por ids de grupo; si la solicitud trae
-  `criteria`, salen según esos criterios. Ver [Orden y penalización](#orden-y-penalización) y
+- Las combinaciones salen según los criterios de la solicitud (`criteria`) o, si no los trae, según el
+  [orden por defecto](#orden-por-defecto-más-cupo-primero) ("más cupo primero"; con `[]`, **de menor a mayor `penalty`**,
+  con empate por ids de grupo). Ver [Orden y penalización](#orden-y-penalización) y
   [Criterios de orden](#criterios-de-orden).
 
 ### Filtros del estudiante
@@ -288,6 +297,26 @@ Notas:
   empatan en la penalización y no caben en el top, cuáles salen depende del orden interno de búsqueda.
 - `seats` usa el cupo disponible que el motor tiene en su réplica del catálogo.
 - `criteria` solo ordena: no descarta combinaciones ni grupos (eso lo hacen los [filtros](#filtros-del-estudiante)).
+
+#### Orden por defecto: "más cupo primero"
+
+Desde el 2026-12-13 ([ADR 0019](adr/0019-orden-por-defecto-mas-cupo-primero.md)), una solicitud **sin `criteria`** (campo ausente o
+`null`) se ordena por `seats`: gana la combinación cuyo grupo más escaso tiene más cupo. Es lo que más reduce las sugerencias
+"viejas" (grupos que la universidad ya había llenado): en la prueba de matrícula con 8.000 estudiantes, −75 % de sugerencias
+viejas y −33 % de intentos por estudiante, con el mismo éxito ([medición](../bench/results/dia-de-matricula.md#sugerencias-viejas-de-dónde-viene-el-retraso-y-qué-lo-reduce-2026-12-13)).
+
+- **Un `criteria` explícito siempre manda**, incluida la lista vacía: `"criteria": []` pide "ningún criterio" (solo la
+  penalización de `avoid` y los ids), que es el orden de antes del ADR 0019.
+- **Lo que el estudiante dijo expresamente pesa más que el valor por defecto:** si la solicitud trae `avoid` y no trae
+  `criteria`, el orden es `avoid`, luego `seats`. Así "más cupo primero" no ignora las franjas que quiere evitar.
+- **No agrega `scores`:** el orden viene del valor por defecto y no de lo que pidió el cliente, así que la respuesta tiene la
+  misma forma de siempre (más `seats_left` y `almost_full` en cada grupo).
+- **Se configura con `SCHED_DEFAULT_CRITERIA`** (por defecto `seats`; nombres de criterio separados por coma, por ejemplo
+  `days,seats`). **Vacío** (`SCHED_DEFAULT_CRITERIA=`) restaura el orden anterior: sin `criteria`, solo `avoid`. Un nombre
+  desconocido impide arrancar el servidor.
+- Aplica igual a [`/alternatives`](#orden): después de la distancia a la selección, que siempre manda.
+- Costo: `seats` usa la búsqueda con criterios (más nodos que la de un solo costo): ~18 µs a ~130 µs de media en el solver (p99 de 0,07 a 1 ms)
+  con el catálogo real, sigue muy por debajo del milisegundo (ver [ADR 0019](adr/0019-orden-por-defecto-mas-cupo-primero.md)).
 
 ### Límites de la solicitud
 
@@ -441,14 +470,18 @@ existe en el catálogo cuenta como sin cupo.
           "course_id": "MAT101",
           "slots": [{ "day": "tuesday", "start_minute": 480, "end_minute": 600 }],
           "shift": "diurna",
-          "campus": "Sede Norte"
+          "campus": "Sede Norte",
+          "seats_left": 12,
+          "almost_full": false
         },
         {
           "section_id": "FIS101-02",
           "course_id": "FIS101",
           "slots": [{ "day": "friday", "start_minute": 480, "end_minute": 600 }],
           "shift": "diurna",
-          "campus": "Sede Norte"
+          "campus": "Sede Norte",
+          "seats_left": 2,
+          "almost_full": true
         }
       ]
     }
@@ -492,7 +525,7 @@ penalización 0. La búsqueda es exacta: son las mejores de todas las posibles.
 
 Con `criteria`, el orden es: primero menor `distance` (sigue mandando, para conservar la selección), luego los
 criterios del estudiante en el orden que dio (en lugar de solo `penalty`; `avoid` cuenta solo si lo incluyó) y, por
-último, los ids de grupo. Sin `criteria`, todo igual que antes. La *prioridad por materia* (qué curso sacrificar
+último, los ids de grupo. Sin `criteria` se usa el [orden por defecto](#orden-por-defecto-más-cupo-primero) (con `"criteria": []`, todo igual que antes del 2026-12-13). La *prioridad por materia* (qué curso sacrificar
 primero) sigue pendiente ([ADR 0006](adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md)).
 
 ### Errores

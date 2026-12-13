@@ -361,7 +361,7 @@ Qué debe hacer la institución: [contrato](docs/contrato-institucion.md#segurid
 
 - Carga completa y cambios incrementales del catálogo por gRPC con mTLS; historial en NATS JetStream y varias instancias de consulta.
 - `POST /combinations` y `POST /alternatives` con token JWT EdDSA, preferencias `avoid`, **filtros estrictos** (jornada, sede, franjas en que puede asistir, días libres, máximo de minutos de clase por día y mínimo de créditos), tope de créditos y tiempo máximo de búsqueda.
-- Las *k* mejores combinaciones **exactas** con ramificación y poda, con *k* = `SCHED_MAX_COMBINATIONS` (**5 por defecto**). El único criterio de "mejor" es hoy la penalización de las ventanas `avoid`; los filtros estrictos descartan grupos antes de buscar ([ADR 0013](docs/adr/0013-filtros-estrictos-del-estudiante.md)).
+- Las *k* mejores combinaciones **exactas** con ramificación y poda, con *k* = `SCHED_MAX_COMBINATIONS` (**5 por defecto**). Sin criterios del estudiante, el orden por defecto es **"más cupo primero"** (`SCHED_DEFAULT_CRITERIA=seats`, [ADR 0019](docs/adr/0019-orden-por-defecto-mas-cupo-primero.md); con la penalización de `avoid` antes si la pidió) y cada grupo trae su cupo (`seats_left`, `almost_full`); los filtros estrictos descartan grupos antes de buscar ([ADR 0013](docs/adr/0013-filtros-estrictos-del-estudiante.md)).
 - Calentamiento de la JVM antes de `/ready`, métricas Prometheus en un puerto aparte, logs en JSON con id de correlación.
 - Cliente web de demostración en `/app/`, simulador (institución simulada, ráfaga de cupos, experimento estadístico), microbenchmarks y prueba de carga.
 

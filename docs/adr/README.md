@@ -26,6 +26,7 @@ notas fechadas o lo reemplaza otro. Términos técnicos: [conceptos-base.md](../
 | [0016](0016-sdk-para-cualquier-base-sql.md) | Hacer que el SDK lea cualquier base SQL (PostgreSQL, MySQL/MariaDB, SQL Server y Oracle) | Aceptado |
 | [0017](0017-probar-que-no-hay-menos-dias-para-podar-los-criterios.md) | Podar la cola de los criterios probando que ninguna combinación usa menos días | Aceptado |
 | [0018](0018-controladores-jdbc-aparte.md) | Distribuir aparte los controladores JDBC de licencia no permisiva (MySQL, MariaDB y Oracle) | Aceptado |
+| [0019](0019-orden-por-defecto-mas-cupo-primero.md) | Ordenar por "más cupo primero" cuando el estudiante no elige criterios, y marcar los grupos casi llenos | Aceptado |
 
 Los ADR 0008 a 0011 salen del [análisis de calidad](../calidad/README.md) (escenarios E1 a E5).
 
