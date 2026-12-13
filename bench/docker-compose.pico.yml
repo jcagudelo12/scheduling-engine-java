@@ -82,6 +82,8 @@ services:
     cpuset: ${LB_CPUS:-0,1}
     command:
       - --providers.docker=true
+      # La API de Docker se lee por el proxy de solo lectura (abajo), no por el socket (mismo patron que deploy/).
+      - --providers.docker.endpoint=tcp://docker-socket-proxy:2375
       - --providers.docker.exposedbydefault=false
       # Solo los motores de ESTA pila. Traefik ve todos los contenedores del equipo; sin este filtro, si la demo
       # (deploy/) está encendida, las dos pilas declaran el router "engine", Traefik lo descarta por duplicado y responde 404.
@@ -94,5 +96,34 @@ services:
       # Solo para que el script espere la disponibilidad desde el host; k6 entra por la red interna.
       # Solo en la interfaz local por defecto: SCHED_BIND=0.0.0.0 la abre a la red.
       - "${SCHED_BIND:-127.0.0.1}:18080:80"
+    networks: [default, socket]
+    depends_on:
+      docker-socket-proxy:
+        condition: service_healthy
+
+  # Traefik NO monta el socket de Docker: habla con este proxy, que solo deja leer contenedores (ver deploy/docker-compose.yml).
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    environment:
+      CONTAINERS: "1"
+      POST: "0"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [socket]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 3s
+    read_only: true
+    tmpfs:
+      - /run
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  # Solo para que Traefik hable con el proxy del socket: "internal" = sin salida a Internet ni al equipo.
+  socket:
+    internal: true
