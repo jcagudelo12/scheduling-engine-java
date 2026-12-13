@@ -63,3 +63,8 @@ university/.venv/
 
 # Registros crudos de bench/dia-de-matricula.sh (un archivo por estudiante y por nivel; se regeneran al correrlo)
 bench/results/dia-de-matricula/crudos/
+
+# Registros de ejecución locales. Excepción: sdk/medidas/**/sdk.log son datos de las mediciones que citan
+# sdk/medidas/README.md y bench/results/*.md (medir.py los escribe en cada corrida).
+*.log
+!sdk/medidas/**/sdk.log
