@@ -174,6 +174,46 @@ uv venv -p 3.12 /tmp/venv-bench && uv pip install -p /tmp/venv-bench -r bench/re
 - `university`: levanta un PostgreSQL desechable con Docker y se omite si no hay Docker. La de
   `deploy/keys/public/dev-1.pem` se omite hasta que corras `deploy/setup-dev.sh`.
 
+## Revisiones automáticas (CI)
+
+Además de las pruebas, la integración continua (`.github/workflows/`) corre estas revisiones.
+Unas **bloquean** el pull request si fallan; otras **solo informan** (el job queda en verde con un
+aviso) porque hoy tienen hallazgos pendientes de corregir:
+
+| Revisión | Qué mira | Efecto |
+|---|---|---|
+| `maven-enforcer` (dentro de `./mvnw verify`) | Java 25, Maven 3.9+, sin versiones duplicadas | Bloquea |
+| `ruff check university/` | Errores de Python (reglas en `ruff.toml`) | Bloquea |
+| `shellcheck --severity=error` | Errores graves en los `.sh` de `scripts/`, `deploy/`, `university/` | Bloquea |
+| `hadolint --failure-threshold error` | Errores en los `Dockerfile` | Bloquea |
+| `shellcheck` y `hadolint` con avisos | Mala práctica (no errores) | Solo informa |
+| `pip-audit` y Trivy (repositorio e imagen del motor) | Vulnerabilidades HIGH/CRITICAL | Solo informa |
+| CodeQL (Java y Python) | Fallos de seguridad en el código | Solo informa |
+| `osv-scanner` (semanal) | Vulnerabilidades en dependencias | Solo informa |
+
+La compilación también muestra avisos de `javac` (`-Xlint:all`); no son errores. Para silenciarlos:
+`./mvnw -Dlint.args=-Xlint:none verify`.
+
+Las acciones de GitHub se fijan por el hash completo del commit (con un comentario `# vX.Y.Z`), no por
+etiqueta; Dependabot (`.github/dependabot.yml`) propone cada semana las actualizaciones.
+
+### Correrlas en tu máquina
+
+Instálalas en un entorno virtual fuera del repositorio:
+
+```sh
+python3 -m venv /tmp/venv-lint
+/tmp/venv-lint/bin/pip install ruff pip-audit shellcheck-py hadolint-py
+
+/tmp/venv-lint/bin/ruff check university/
+/tmp/venv-lint/bin/shellcheck scripts/*.sh deploy/*.sh university/*.sh
+/tmp/venv-lint/bin/hadolint Dockerfile lab/Dockerfile university/Dockerfile
+/tmp/venv-lint/bin/pip-audit -r university/requirements.txt
+```
+
+(`shellcheck` y `hadolint` también existen como paquetes del sistema.) Para las vulnerabilidades del
+repositorio completo puedes usar [Trivy](https://trivy.dev/): `trivy fs --severity HIGH,CRITICAL .`.
+
 ## Decisiones de arquitectura (ADR)
 
 Escribe un ADR en [`docs/adr/`](docs/adr/) cuando una decisión:

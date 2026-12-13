@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Permisos mínimos para el GITHUB_TOKEN: solo leer el código. Ningún job necesita más.
+permissions:
+  contents: read
+
 # Una ejecución por rama: una nueva cancela la anterior.
 concurrency:
   group: ci-${{ github.ref }}
@@ -15,9 +19,10 @@ jobs:
   build:
     name: Compilar y probar
     runs-on: ubuntu-latest
+    timeout-minutes: 30   # dura ~3 min
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "25"
@@ -28,7 +33,7 @@ jobs:
       - run: ./mvnw -B verify
       - name: Reporte de cobertura (JaCoCo)
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jacoco
           if-no-files-found: warn
@@ -38,7 +43,7 @@ jobs:
             adapters/*/target/site/jacoco
       - name: Informes de pruebas
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: surefire-reports
           if-no-files-found: ignore
@@ -51,13 +56,14 @@ jobs:
   python:
     name: Python (${{ matrix.suite }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15   # dura ~1 min
     strategy:
       fail-fast: false
       matrix:
         suite: [bench, lab, university]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -73,6 +79,7 @@ jobs:
   docker:
     name: Imagen Docker (${{ matrix.nombre }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30   # dura ~2 min con caché; la primera vez, sin caché, tarda más
     strategy:
       fail-fast: false
       matrix:
@@ -84,9 +91,9 @@ jobs:
           - nombre: sdk
             target: sdk
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           target: ${{ matrix.target }}
@@ -105,18 +112,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # Las imágenes quedan en el Docker local (load) con los nombres que usan los archivos de Compose.
       - name: Imagen del motor
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           load: true
           tags: sched-engine-java:dev
           cache-from: type=gha,scope=motor
       - name: Imagen del SDK
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           target: sdk
@@ -124,10 +131,93 @@ jobs:
           tags: sched-sdk-java:dev
           cache-from: type=gha,scope=sdk
       - name: Imagen de la universidad
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: university
           load: true
           tags: universidad-api:dev
+          # Caché propia (scope universidad): la imagen de la universidad no se construye en el job "docker".
+          cache-from: type=gha,scope=universidad
+          cache-to: type=gha,mode=max,scope=universidad
       - name: Prueba de punta a punta
         run: E2E_SIN_CONSTRUIR=1 scripts/e2e-universidad.sh
+
+  # Revisión estática: lo que pasa hoy bloquea; lo que aún tiene hallazgos solo se informa (continue-on-error).
+  # Cómo correrlo en local: ver CONTRIBUTING.md ("Revisiones automáticas").
+  calidad:
+    name: Análisis estático (ruff, shellcheck, hadolint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: ruff (Python de university/)  # BLOQUEA. Reglas en ruff.toml
+        run: |
+          pip install ruff==0.17.7
+          ruff check university/
+      # shellcheck ya viene en ubuntu-latest.
+      - name: shellcheck, solo errores  # BLOQUEA
+        run: shellcheck --severity=error scripts/*.sh deploy/*.sh university/*.sh
+      - name: shellcheck, también avisos  # SOLO INFORMA
+        # TODO: corregir los avisos (SC2154 en scripts/e2e-universidad.sh, SC2155 en university/start.sh) y quitar continue-on-error.
+        continue-on-error: true
+        run: shellcheck --severity=warning scripts/*.sh deploy/*.sh university/*.sh
+      - name: Instalar hadolint
+        run: |
+          curl -fsSL -o hadolint https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64
+          echo "a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244  hadolint" | sha256sum -c -
+          chmod +x hadolint
+      - name: hadolint, solo errores  # BLOQUEA
+        run: ./hadolint --failure-threshold error Dockerfile lab/Dockerfile university/Dockerfile
+      - name: hadolint, también avisos  # SOLO INFORMA
+        # TODO: corregir los avisos (DL3008 apt sin versión fija, DL3025, DL3046, DL4006...) y quitar continue-on-error.
+        continue-on-error: true
+        run: ./hadolint --failure-threshold warning Dockerfile lab/Dockerfile university/Dockerfile
+
+  # Vulnerabilidades en dependencias, código e imágenes. HOY TODO SOLO INFORMA (continue-on-error): hay hallazgos
+  # conocidos. TODO: corregirlos (subir versiones) y quitar continue-on-error para que bloquee.
+  seguridad:
+    name: Seguridad (pip-audit, Trivy)
+    # Reutiliza la caché de la imagen del motor que deja el job "docker".
+    needs: docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: pip-audit (dependencias de university/)  # SOLO INFORMA
+        # TODO: hoy reporta 28 vulnerabilidades (starlette, cryptography, pytest); subir versiones en university/requirements.txt.
+        continue-on-error: true
+        run: |
+          pip install pip-audit
+          pip-audit -r university/requirements.txt
+      - name: Trivy sobre el repositorio (dependencias, secretos, Dockerfile)  # SOLO INFORMA
+        # TODO: hoy reporta hallazgos HIGH/CRITICAL en las dependencias de Maven y Python; corregir y quitar continue-on-error.
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Imagen del motor
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: sched-engine-java:scan
+          cache-from: type=gha,scope=motor
+      - name: Trivy sobre la imagen del motor  # SOLO INFORMA
+        # TODO: corregir los hallazgos de la imagen (sistema base y librerías) y quitar continue-on-error.
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: sched-engine-java:scan
+          severity: HIGH,CRITICAL
+          exit-code: "1"
