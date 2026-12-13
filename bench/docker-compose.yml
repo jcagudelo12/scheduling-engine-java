@@ -6,7 +6,7 @@ name: bench
 
 services:
   nats:
-    image: nats:2
+    image: nats:2.15.0
     command: ["-js"]
     cpuset: ${NATS_CPUS:-2,3}
 
@@ -35,5 +35,6 @@ services:
     ports:
       # Solo para cargar el catálogo y consultar /ready desde el host. La carga de k6
       # entra por la red interna de Docker, sin pasar por el proxy de puertos.
-      - "18080:8080"
-      - "15051:50051"
+      # Solo en la interfaz local por defecto (esta pila corre SIN seguridad): SCHED_BIND=0.0.0.0 la abre a la red.
+      - "${SCHED_BIND:-127.0.0.1}:18080:8080"
+      - "${SCHED_BIND:-127.0.0.1}:15051:50051"

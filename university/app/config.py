@@ -2,6 +2,8 @@
 import os
 from dataclasses import dataclass
 
+from psycopg.conninfo import make_conninfo
+
 
 @dataclass(frozen=True)
 class Config:
@@ -22,11 +24,14 @@ class Config:
     db_pool_max: int = 10        # conexiones del pool de cada proceso (y solicitudes que usan la base a la vez)
     db_pool_timeout: float = 30  # segundos que se espera una conexión antes de fallar
     login_simultaneos: int = 0   # verificaciones de clave (bcrypt) a la vez; 0 = los núcleos que el proceso puede usar
+    login_fallos_max: int = 5    # claves erróneas seguidas de un mismo código tras las cuales se frena (0 = sin freno); ver app/freno.py
+    login_bloqueo_base: float = 30  # segundos del primer bloqueo; se duplica con cada fallo más, hasta 15 minutos
 
     @property
     def conninfo(self) -> str:
-        return (f"host={self.db_host} port={self.db_puerto} dbname={self.db_nombre} "
-                f"user={self.db_usuario} password={self.db_clave}")
+        # make_conninfo entrecomilla y escapa los valores: una clave con espacios, comillas o `=` no rompe la cadena.
+        return make_conninfo(host=self.db_host, port=self.db_puerto, dbname=self.db_nombre, user=self.db_usuario,
+                             password=self.db_clave)
 
 
 def desde_entorno() -> Config:
@@ -48,4 +53,6 @@ def desde_entorno() -> Config:
         db_pool_max=int(env.get("UNIVERSIDAD_DB_POOL", "10")),
         db_pool_timeout=float(env.get("UNIVERSIDAD_DB_POOL_TIMEOUT", "30")),
         login_simultaneos=int(env.get("UNIVERSIDAD_LOGIN_SIMULTANEOS", "0")),
+        login_fallos_max=int(env.get("UNIVERSIDAD_LOGIN_FALLOS_MAX", "5")),
+        login_bloqueo_base=float(env.get("UNIVERSIDAD_LOGIN_BLOQUEO_BASE", "30")),
     )

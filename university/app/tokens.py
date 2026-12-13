@@ -55,13 +55,17 @@ def verificar(publica: Ed25519PublicKey, token: str, *, iss: str, aud: str, ahor
     """Devuelve los claims o lanza TokenInvalido."""
     try:
         cab, cuerpo, firma = token.split(".")
-        if json.loads(_desb64(cab)).get("alg") != "EdDSA":
+        cabecera = json.loads(_desb64(cab))
+        # Un JSON válido que no es un objeto (una lista, un número...) no tiene `.get`: también es un token inválido.
+        if not isinstance(cabecera, dict) or cabecera.get("alg") != "EdDSA":
             raise TokenInvalido("algoritmo no permitido")
         publica.verify(_desb64(firma), f"{cab}.{cuerpo}".encode())
         claims = json.loads(_desb64(cuerpo))
+        if not isinstance(claims, dict):
+            raise TokenInvalido("token inválido")
     except TokenInvalido:
         raise
-    except (ValueError, InvalidSignature, UnicodeDecodeError) as e:
+    except (ValueError, InvalidSignature, RecursionError) as e:   # UnicodeDecodeError y JSONDecodeError son ValueError
         raise TokenInvalido("token inválido") from e
     ahora = int(time.time()) if ahora is None else ahora
     if claims.get("iss") != iss or claims.get("aud") != aud:

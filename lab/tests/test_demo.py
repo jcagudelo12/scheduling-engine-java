@@ -83,7 +83,7 @@ def test_down_command_only_deletes_volumes_when_asked():
 @pytest.mark.skipif(shutil.which("docker") is None, reason="no hay docker")
 def test_override_leaves_every_published_port_on_loopback():
     """`docker compose config` real: ningún puerto publicado queda abierto a toda la red."""
-    env = {**os.environ, "NATS_ENGINE_PASSWORD": "solo-para-la-prueba", "GRAFANA_ADMIN_PASSWORD": "x"}
+    env = {**os.environ, "NATS_INGEST_PASSWORD": "solo-para-la-prueba", "NATS_QUERY_PASSWORD": "solo-para-la-prueba", "GRAFANA_ADMIN_PASSWORD": "x"}
     cmd = ["docker", "compose", "-f", str(REAL_REPO / "deploy/docker-compose.yml"),
            "-f", str(REAL_REPO / "lab/docker-compose.demo.yml"), "--profile", "observability", "--profile", "tools",
            "config", "--format", "json"]

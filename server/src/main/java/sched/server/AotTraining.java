@@ -68,6 +68,8 @@ final class AotTraining implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(AotTraining.class);
 
+    /** Tiempo máximo de cada solicitud del entrenamiento. */
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
     private static final int COURSES = 12;
     private static final int GROUPS = 4;
     /** Vueltas de solicitudes HTTP: las suficientes para que los métodos del camino HTTP queden perfilados. */
@@ -169,8 +171,7 @@ final class AotTraining implements SmartLifecycle {
     }
 
     private void traffic() throws Exception {
-        HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofSeconds(2)).build();
+        HttpClient client = LocalHttp.newClient();
         String base = "http://localhost:" + httpPort.getAsInt();
         String admin = "http://localhost:" + adminPort.getAsInt();
         PrivateKey key = jwt ? privateKey() : null;
@@ -207,11 +208,11 @@ final class AotTraining implements SmartLifecycle {
     }
 
     private static HttpRequest get(String url) {
-        return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10)).GET().build();
+        return HttpRequest.newBuilder(URI.create(url)).timeout(REQUEST_TIMEOUT).GET().build();
     }
 
     private static HttpRequest post(String url, String token, String body) {
-        var builder = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10))
+        var builder = HttpRequest.newBuilder(URI.create(url)).timeout(REQUEST_TIMEOUT)
                 .header("Content-Type", "application/json");
         if (token != null) {
             builder.header("Authorization", "Bearer " + token);

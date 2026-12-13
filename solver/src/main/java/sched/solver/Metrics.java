@@ -96,9 +96,17 @@ final class Metrics {
             vector[at++] = lead;
         }
         for (int i = 0; i < natural.length; i++) {
-            vector[at++] = ranking.order().get(i) == Criterion.SEATS ? -natural[i] : natural[i];
+            vector[at++] = signed(ranking.order().get(i), natural[i]);
         }
         return vector;
+    }
+
+    /**
+     * Convierte entre el valor natural de un criterio y su componente en el vector de comparación (menor es
+     * mejor): el cupo se niega (más cupo es mejor) y los demás quedan igual. Es su propia inversa.
+     */
+    static long signed(Criterion criterion, long value) {
+        return criterion == Criterion.SEATS ? -value : value;
     }
 
     /** Orden lexicográfico de dos vectores de igual largo. */

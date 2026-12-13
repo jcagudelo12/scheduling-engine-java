@@ -18,9 +18,8 @@ import sched.domain.CatalogEvent;
 import sched.domain.CourseId;
 import sched.domain.SectionId;
 import sched.domain.StudentContext;
-import sched.solver.BacktrackingSolver;
-import sched.solver.ForwardCheckingSolver;
 import sched.solver.Solver;
+import sched.solver.SolverKind;
 
 /**
  * El motor evaluado: los casos de uso reales del núcleo sobre una réplica en memoria, alimentada
@@ -55,7 +54,7 @@ final class EngineBridge {
             throw new IllegalStateException("no se pudo cargar la oferta en el motor", e);
         }
         this.ingestEvent = new IngestCatalogEvent(state, log);
-        Solver solver = "backtracking".equals(params.solver()) ? new BacktrackingSolver() : new ForwardCheckingSolver();
+        Solver solver = SolverKind.parse(params.solver()).create();
         this.generate = new GenerateCombinations(solver, replica, params.maxResults());
         this.suggest = new SuggestAlternatives(solver, replica, params.maxAlternatives());
         this.measured = params.measured();

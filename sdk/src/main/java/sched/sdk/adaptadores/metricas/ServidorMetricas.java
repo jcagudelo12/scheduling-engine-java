@@ -7,6 +7,7 @@ import io.prometheus.metrics.model.registry.PrometheusRegistry;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,24 +22,27 @@ public final class ServidorMetricas implements AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(ServidorMetricas.class);
 
     private final HttpServer servidor;
+    private final ExecutorService ejecutor;
     private final PrometheusRegistry registro;
     private final PrometheusTextFormatWriter escritor = PrometheusTextFormatWriter.builder().build();
 
-    private ServidorMetricas(HttpServer servidor, PrometheusRegistry registro) {
+    private ServidorMetricas(HttpServer servidor, ExecutorService ejecutor, PrometheusRegistry registro) {
         this.servidor = servidor;
+        this.ejecutor = ejecutor;
         this.registro = registro;
     }
 
     /** Abre el puerto ({@code 0} = uno libre al azar, para las pruebas) y empieza a atender. */
     public static ServidorMetricas iniciar(String direccion, int puerto, PrometheusRegistry registro) throws IOException {
         HttpServer http = HttpServer.create(new InetSocketAddress(direccion, puerto), 4);
-        ServidorMetricas s = new ServidorMetricas(http, registro);
-        http.createContext("/metrics", s::atender);
-        http.setExecutor(Executors.newSingleThreadExecutor(r -> {
+        ExecutorService ejecutor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "metricas-http");
             t.setDaemon(true);
             return t;
-        }));
+        });
+        ServidorMetricas s = new ServidorMetricas(http, ejecutor, registro);
+        http.createContext("/metrics", s::atender);
+        http.setExecutor(ejecutor);
         http.start();
         log.info("Métricas en http://{}:{}/metrics", direccion, s.puerto());
         return s;
@@ -70,5 +74,7 @@ public final class ServidorMetricas implements AutoCloseable {
     @Override
     public void close() {
         servidor.stop(0);
+        // HttpServer.stop no cierra el ejecutor que se le dio.
+        ejecutor.shutdownNow();
     }
 }

@@ -97,7 +97,7 @@ class CombinationsControllerTest {
                 assertThrows(AppException.CreditLimitExceeded.class, () -> controller.combinations(REQUEST));
         assertEquals(0, searches.get());
 
-        var answer = controller.handleCreditLimit(error);
+        var answer = new HttpExceptionHandler().handleCreditLimit(error);
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, answer.getStatusCode());
         assertEquals(new CombinationsController.CreditLimitErrorDto("credit_limit_exceeded", 7, 6), answer.getBody());
     }
@@ -136,7 +136,7 @@ class CombinationsControllerTest {
                 new CombinationsController.SlotDto(null, 420, 540))) {
             var error = assertThrows(CombinationsController.InvalidRequestException.class,
                     () -> controller.combinations(avoiding(window)));
-            var answer = controller.handleInvalidRequest(error);
+            var answer = new HttpExceptionHandler().handleInvalidRequest(error);
             assertEquals(HttpStatus.BAD_REQUEST, answer.getStatusCode());
             assertEquals("invalid_request", answer.getBody().error());
             assertTrue(answer.getBody().message().startsWith("avoid[0]"));

@@ -220,7 +220,8 @@ final class RankedSearch {
                 case DAYS_KIND -> d = i;
                 case GAPS -> g0 = i;
                 case SEATS -> s0 = i;
-                default -> c0 = i;
+                case CAMPUS -> c0 = i;
+                default -> throw new AssertionError("componente desconocido: " + kind[i]);
             }
         }
         additive = new int[additives];
@@ -307,9 +308,10 @@ final class RankedSearch {
                         heuristic[i][g] = -(long) seats[g];
                     }
                 }
-                default -> {
+                case CAMPUS -> {
                     // Sin valor propio útil: empata y decide el siguiente criterio o el id.
                 }
+                default -> throw new AssertionError("componente desconocido: " + kind[i]);
             }
         }
         int capacity = 1;
@@ -451,7 +453,7 @@ final class RankedSearch {
             List<Long> scores = new ArrayList<>(ranking.order().size());
             for (int i = 0; i < ranking.order().size(); i++) {
                 long v = e.vector[lead + i];
-                scores.add(ranking.order().get(i) == Criterion.SEATS ? -v : v);
+                scores.add(Metrics.signed(ranking.order().get(i), v));
             }
             result.add(new Scored(new Schedule(picked), avoid));
             allScores.add(scores);
@@ -688,7 +690,7 @@ final class RankedSearch {
                     b &= b - 1;
                     long[] conf = conflicts[g];
                     if (conf == null) {
-                        conf = conflicts[g] = conflictsOf(g);
+                        conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
                     }
                     if (!hasViableSupport(c, conf, viable)) {
                         bits[w] &= ~(1L << g);
@@ -892,7 +894,7 @@ final class RankedSearch {
                     x &= x - 1;
                     long[] conf = conflicts[g];
                     if (conf == null) {
-                        conf = conflicts[g] = conflictsOf(g);
+                        conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
                     }
                     if (!hasViableSupport(c, conf, sets)) {
                         bits[word] &= ~(1L << g);
@@ -1188,7 +1190,7 @@ final class RankedSearch {
         long[][] parent = daysSets[level];
         long[] conf = conflicts[g];
         if (conf == null) {
-            conf = conflicts[g] = conflictsOf(g);
+            conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
         }
         int maskNow = mask[next];
         assigned[v] = true;
@@ -1241,7 +1243,7 @@ final class RankedSearch {
                         x &= x - 1;
                         long[] row = conflicts[h];
                         if (row == null) {
-                            row = conflicts[h] = conflictsOf(h);
+                            row = conflicts[h] = ConflictRows.of(h, spans, courseOf, words, stats);
                         }
                         if (!hasViableSupport(c, row, sets)) {
                             bits[word] &= ~(1L << h);
@@ -1268,25 +1270,11 @@ final class RankedSearch {
         throw new IllegalStateException("dominio vacío");
     }
 
-    /** Fila de cruces de {@code g}: los grupos de otros cursos cuyas franjas se solapan con las suyas. */
-    private long[] conflictsOf(int g) {
-        stats.conflictRows++;
-        long[] row = new long[words];
-        WeekSpans mine = spans[g];
-        int course = courseOf[g];
-        for (int b = 0; b < spans.length; b++) {
-            if (courseOf[b] != course && mine.overlaps(spans[b])) {
-                row[b >>> 6] |= 1L << b;
-            }
-        }
-        return row;
-    }
-
     /** Forward checking: dominios del siguiente nivel sin los grupos que chocan con {@code g}. */
     private boolean filter(int level, int v, int g) {
         long[] conf = conflicts[g];
         if (conf == null) {
-            conf = conflicts[g] = conflictsOf(g);
+            conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
         }
         if (daily != null) {
             daily.begin();

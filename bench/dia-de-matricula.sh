@@ -109,8 +109,8 @@ registros() {
 
 if [ "${1:-}" = "limpiar" ]; then
   TMP=$(mktemp -d); ENV_UNI="$TMP/universidad.env"
-  printf 'UNIVERSIDAD_DB_CLAVE=x\nUNIVERSIDAD_SDK_CLAVE=x\nUNIVERSIDAD_CLAVE_DEMO=x\nUNIVERSIDAD_CLAVE_ADMIN=x\nNATS_ENGINE_PASSWORD=x\n' > "$ENV_UNI"
-  export NATS_ENGINE_PASSWORD=x
+  printf 'UNIVERSIDAD_DB_CLAVE=x\nUNIVERSIDAD_SDK_CLAVE=x\nUNIVERSIDAD_CLAVE_DEMO=x\nUNIVERSIDAD_CLAVE_ADMIN=x\nNATS_INGEST_PASSWORD=x\nNATS_QUERY_PASSWORD=x\n' > "$ENV_UNI"
+  export NATS_INGEST_PASSWORD=x NATS_QUERY_PASSWORD=x
   apagar
   say "Prueba del día de matrícula apagada (contenedores, redes y volúmenes de dm-*)"
   exit 0

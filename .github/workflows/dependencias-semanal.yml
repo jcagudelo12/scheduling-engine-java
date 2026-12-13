@@ -1,0 +1,27 @@
+name: Vulnerabilidades de dependencias (semanal)
+
+# Busca vulnerabilidades conocidas en las dependencias de Maven y de Python con osv-scanner (base OSV).
+# Es lento, así que NO corre en cada pull request: una vez por semana y a mano (pestaña Actions).
+# HOY SOLO INFORMA (no hace fallar el job): hay hallazgos conocidos. TODO: corregirlos y activar fail-on-vuln.
+on:
+  schedule:
+    - cron: "43 5 * * 1"   # lunes 05:43 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  osv:
+    name: osv-scanner
+    # Este flujo reutilizable publica el resultado en la pestaña Security, por eso pide permisos extra.
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+    with:
+      scan-args: |-
+        -r
+        ./
+      fail-on-vuln: false

@@ -6,8 +6,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -204,27 +202,6 @@ public class AlternativesController {
                 result.complete(),
                 result.coursesWithoutOptions().stream().map(CourseId::value).toList(),
                 CombinationsController.emptyReasonDto(result.emptyReason()));
-    }
-
-    @ExceptionHandler(InvalidRequestException.class)
-    public ResponseEntity<InvalidRequestDto> handleInvalidRequest(InvalidRequestException error) {
-        return HttpErrors.invalidRequest(error.getMessage());
-    }
-
-    /** Selección con un curso no pedido o un grupo de otro curso: 400. */
-    @ExceptionHandler(AppException.InvalidSelection.class)
-    public ResponseEntity<InvalidRequestDto> handleInvalidSelection(AppException.InvalidSelection error) {
-        return HttpErrors.invalidRequest(error.getMessage());
-    }
-
-    @ExceptionHandler(AppException.CreditLimitExceeded.class)
-    public ResponseEntity<CreditLimitErrorDto> handleCreditLimit(AppException.CreditLimitExceeded error) {
-        return HttpErrors.creditLimit(error);
-    }
-
-    @ExceptionHandler(AppException.class)
-    public ResponseEntity<String> handle(AppException error) {
-        return HttpErrors.general(error);
     }
 
     private Map<CourseId, SectionId> parseSelection(Map<String, String> selection) {

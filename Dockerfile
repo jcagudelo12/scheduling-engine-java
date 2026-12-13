@@ -4,17 +4,37 @@
 #   docker build --target simulator -t sched-simulator-java .
 # Imagen del SDK de integración, el agente que instala la universidad (ver sdk/README.md):
 #   docker build --target sdk -t sched-sdk-java .
-FROM maven:3.9.16-eclipse-temurin-25 AS builder
+# Dependencias de Maven: se resuelven primero, con SOLO los pom (sin el código), para que queden en una capa que solo se
+# invalida cuando cambia un pom. Los tres compiladores de abajo parten de esta capa: cambiar una clase no vuelve a bajar
+# nada. Si agrega un módulo a pom.xml, agregue aquí su "COPY <módulo>/pom.xml" (si falta, el build falla al leer el reactor).
+# Nota: dependency:go-offline no baja el ejecutable protoc (lo resuelve el plugin al generar): lo baja cada compilador.
+FROM maven:3.9.16-eclipse-temurin-25 AS deps
 WORKDIR /app
-COPY . .
-RUN --mount=type=cache,target=/root/.m2 \
-    mvn -q -B package -DskipTests -pl server -am
+COPY pom.xml ./
+COPY .mvn .mvn
+COPY domain/pom.xml domain/
+COPY solver/pom.xml solver/
+COPY application/pom.xml application/
+COPY proto/pom.xml proto/
+COPY adapters/in-memory/pom.xml adapters/in-memory/
+COPY adapters/grpc-catalog/pom.xml adapters/grpc-catalog/
+COPY adapters/grpc-events/pom.xml adapters/grpc-events/
+COPY adapters/nats-bus/pom.xml adapters/nats-bus/
+COPY adapters/gateway-http/pom.xml adapters/gateway-http/
+COPY server/pom.xml server/
+COPY simulation/pom.xml simulation/
+COPY sdk/pom.xml sdk/
+COPY benchmarks/pom.xml benchmarks/
+COPY quality/pom.xml quality/
+RUN mvn -q -B dependency:go-offline
 
-FROM maven:3.9.16-eclipse-temurin-25 AS simulator-builder
-WORKDIR /app
+FROM deps AS builder
 COPY . .
-RUN --mount=type=cache,target=/root/.m2 \
-    mvn -q -B package -DskipTests -pl simulation -am
+RUN mvn -q -B package -DskipTests -pl server -am
+
+FROM deps AS simulator-builder
+COPY . .
+RUN mvn -q -B package -DskipTests -pl simulation -am
 
 FROM eclipse-temurin:25-jre AS simulator
 RUN useradd --system --no-create-home sched
@@ -25,11 +45,9 @@ COPY simulation/fixtures /app/simulation/fixtures
 USER sched
 ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/sched-simulation.jar"]
 
-FROM maven:3.9.16-eclipse-temurin-25 AS sdk-builder
-WORKDIR /app
+FROM deps AS sdk-builder
 COPY . .
-RUN --mount=type=cache,target=/root/.m2 \
-    mvn -q -B package -DskipTests -pl sdk -am
+RUN mvn -q -B package -DskipTests -pl sdk -am
 
 FROM eclipse-temurin:25-jre AS sdk
 RUN useradd --system --no-create-home sched \
@@ -49,7 +67,8 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAM
 FROM maven:3.9.16-eclipse-temurin-25 AS aot-keys
 RUN mkdir -p /aot-keys/public \
     && openssl genpkey -algorithm ED25519 -out /aot-keys/private.pem \
-    && openssl pkey -in /aot-keys/private.pem -pubout -out /aot-keys/public/aot-training.pem
+    && openssl pkey -in /aot-keys/private.pem -pubout -out /aot-keys/public/aot-training.pem \
+    && chmod -R a+rX /aot-keys && chmod 644 /aot-keys/private.pem
 
 # La imagen del motor va al final: es la que se construye cuando no se indica --target.
 FROM eclipse-temurin:25-jre
@@ -68,6 +87,9 @@ RUN --mount=type=bind,from=builder,source=/app/server/target,target=/build \
 # del compilador: la caché solo vale para la misma JVM exacta. Las opciones de la JVM deben ser las mismas que las del
 # ENTRYPOINT (recolector y límite de heap). Si el entrenamiento falla, el build falla (no se publica una imagen sin caché
 # sin que se note). -Xmx: sin él, el heap saldría del RAM de la máquina del build y cambiaría la codificación de punteros.
+# Corre como "sched" (sin root): solo necesita escribir app.aot en /app (por eso el chown de la carpeta, no de los jars).
+RUN chown sched /app
+USER sched
 RUN --mount=type=bind,from=aot-keys,source=/aot-keys,target=/aot-keys \
     SCHED_AOT_TRAINING=on SCHED_AOT_TRAINING_KEY=/aot-keys/private.pem \
     SCHED_ROLE=query SCHED_AUTH=jwt SCHED_JWT_PUBLIC_KEYS=/aot-keys/public \
@@ -76,7 +98,6 @@ RUN --mount=type=bind,from=aot-keys,source=/aot-keys,target=/aot-keys \
     java -XX:AOTCacheOutput=/app/app.aot -Xlog:aot=error -XX:+UseSerialGC -Xmx768m --enable-native-access=ALL-UNNAMED \
         -jar /app/sched-server-exec.jar \
     && test -s /app/app.aot
-USER sched
 # 8080: HTTP de los estudiantes; 50051: gRPC de ingesta; 8081: administración y métricas
 # (/actuator/health y /actuator/prometheus, sin token): no debe publicarse fuera de la red interna.
 EXPOSE 8080 8081 50051

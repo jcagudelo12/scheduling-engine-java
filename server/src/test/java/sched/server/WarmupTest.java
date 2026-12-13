@@ -150,6 +150,7 @@ class WarmupTest {
         w.start();
         assertTrue(w.awaitDone(Duration.ofSeconds(30)));
         assertEquals("falló un hilo de calentamiento", w.report().reason());
+        assertTrue(w.failed());
         assertTrue(readiness.isReady());
     }
 
@@ -166,6 +167,7 @@ class WarmupTest {
         w.start();
         assertTrue(w.awaitDone(Duration.ofSeconds(10)));
         assertEquals("falló: IllegalStateException", w.report().reason());
+        assertTrue(w.failed());
         assertTrue(readiness.isReady());
     }
 
@@ -197,8 +199,8 @@ class WarmupTest {
         assertFalse(readiness.isReady());
         loadCatalog(8);
         assertTrue(readiness.isReady(), "se recupera sin volver a calentar");
-        w.start();
-        Thread.sleep(150);
+        w.start(); // no lanza otro hilo: el anterior ya terminó y esto vuelve de inmediato
+        assertTrue(w.awaitDone(Duration.ofSeconds(5)));
         assertEquals(searches, w.searches());
         assertEquals(first, w.report());
     }
@@ -232,7 +234,8 @@ class WarmupTest {
     void waitsForTheCatalogBeforeWarming() throws Exception {
         Warmup w = warmup(settings(0, 300), new ForwardCheckingSolver(), false, () -> 1_000_000L);
         w.start();
-        Thread.sleep(200);
+        // Espera acotada (no un sleep): el hilo debe seguir vivo, esperando al catálogo; no puede fallar por lentitud.
+        assertFalse(w.awaitDone(Duration.ofMillis(200)));
         assertEquals(0, w.searches());
         assertNull(w.report());
         assertFalse(readiness.isReady());

@@ -1,14 +1,28 @@
-"""Reglas de negocio: inscripción y administración del catálogo. Todo en UNA transacción por operación."""
+"""Reglas de negocio: inscripción y administración del catálogo. Todo en UNA transacción por operación.
+
+Este módulo no sabe de HTTP: los errores dicen el MOTIVO (`Motivo`) y la capa web (app/main.py) lo traduce a un estado HTTP."""
+from collections import defaultdict
 from datetime import time
+from enum import Enum
+
+from psycopg.errors import UniqueViolation
+
+
+class Motivo(Enum):
+    """Clase de error de negocio. La capa web decide qué estado HTTP corresponde a cada una."""
+    NO_EXISTE = "no_existe"      # lo pedido no existe
+    CONFLICTO = "conflicto"      # choca con el estado actual (sin cupo, ya inscrito, choque de horario...)
+    PROHIBIDO = "prohibido"      # el estudiante no puede hacerlo (asignatura no habilitada)
+    INVALIDO = "invalido"        # la petición es válida en forma pero no en fondo (tope de créditos, horario al revés...)
 
 
 class ErrorNegocio(Exception):
     """Un error de las reglas. `codigo` es un motivo corto y estable para programas (por ejemplo, la página de /app/);
     `grupo` dice a qué grupo se refiere cuando la operación toca varios. Ambos salen en la respuesta además de `detail`."""
 
-    def __init__(self, estado: int, detalle: str, codigo: str | None = None, grupo: str | None = None):
+    def __init__(self, motivo: Motivo, detalle: str, codigo: str | None = None, grupo: str | None = None):
         super().__init__(detalle)
-        self.estado = estado
+        self.motivo = motivo
         self.detalle = detalle
         self.codigo = codigo
         self.grupo = grupo
@@ -17,7 +31,7 @@ class ErrorNegocio(Exception):
 def periodo_activo(con) -> dict:
     fila = con.execute("SELECT codigo, max_creditos FROM periodos WHERE activo").fetchone()
     if not fila:
-        raise ErrorNegocio(409, "No hay un periodo académico activo.")
+        raise ErrorNegocio(Motivo.CONFLICTO, "No hay un periodo académico activo.")
     return fila
 
 
@@ -34,50 +48,133 @@ def asignaturas_habilitadas(con, estudiante: str) -> list[dict]:
            ORDER BY a.codigo""", (estudiante,)).fetchall()
 
 
-def inscribir(con, estudiante: str, grupo: str) -> dict:
-    # Se bloquea primero al estudiante (dos pedidos suyos a la vez se turnan) y luego al grupo (el cupo).
+def total_creditos(filas: list[dict], periodo: str | None = None) -> int:
+    """Suma los créditos de unas inscripciones (filas con `creditos`). Con `periodo`, solo las de ese periodo (filas con `periodo`).
+    Es la ÚNICA suma de créditos: la usan la inscripción, el lote y «mis inscripciones»."""
+    return sum(f["creditos"] for f in filas if periodo is None or f["periodo"] == periodo)
+
+
+# Horario de un grupo como lista JSON [{dia, inicio, fin}] en una sola consulta (evita una consulta por grupo). `{g}` es la
+# expresión del código del grupo en la consulta que lo incluye.
+_HORARIO_JSON = """COALESCE((SELECT json_agg(json_build_object('dia', h.dia, 'inicio', to_char(h.hora_inicio, 'HH24:MI'),
+                                                          'fin', to_char(h.hora_fin, 'HH24:MI')) ORDER BY h.dia, h.hora_inicio)
+                             FROM horarios h WHERE h.grupo = {g}), '[]'::json) AS horario"""
+
+
+def inscripciones_de(con, estudiante: str) -> dict:
+    """«Mis inscripciones»: el periodo activo (o None), los créditos y cada inscripción con su horario, en 2 consultas."""
+    filas = con.execute(
+        """SELECT i.grupo, g.asignatura, a.nombre AS asignatura_nombre, a.creditos, g.jornada, g.sede, i.creada_en, """
+        + _HORARIO_JSON.format(g="i.grupo") + """
+           FROM inscripciones i JOIN grupos g ON g.codigo = i.grupo JOIN asignaturas a ON a.codigo = g.asignatura
+           WHERE i.estudiante = %s ORDER BY g.asignatura""", (estudiante,)).fetchall()
+    activo = con.execute("SELECT codigo, max_creditos FROM periodos WHERE activo").fetchone()
+    return {"periodo": activo, "creditos": total_creditos(filas), "inscripciones": filas}
+
+
+def grupos_de_asignatura(con, codigo: str) -> dict:
+    """Una asignatura y sus grupos del periodo activo, cada uno con su horario, en 2 consultas."""
+    a = con.execute("SELECT codigo, nombre, creditos FROM asignaturas WHERE codigo = %s", (codigo,)).fetchone()
+    if not a:
+        raise ErrorNegocio(Motivo.NO_EXISTE, f"La asignatura {codigo} no existe.")
+    grupos = con.execute(
+        """SELECT g.codigo, g.cupo_total, g.cupo_libre, g.jornada, g.sede, """ + _HORARIO_JSON.format(g="g.codigo") + """
+           FROM grupos g JOIN periodos p ON p.codigo = g.periodo AND p.activo
+           WHERE g.asignatura = %s ORDER BY g.codigo""", (codigo,)).fetchall()
+    return {**a, "grupos": grupos}
+
+
+def _chocan(a: list[tuple], b: list[tuple]) -> bool:
+    """¿Alguna franja (dia, inicio, fin) de `a` se cruza con alguna de `b`?"""
+    return any(d1 == d2 and i1 < f2 and i2 < f1 for d1, i1, f1 in a for d2, i2, f2 in b)
+
+
+def _inscribir_ordenados(con, estudiante: str, grupos: list[str], en_lote: bool) -> tuple[list[dict], int]:
+    """Núcleo de la inscripción (un grupo o varios): devuelve (inscritas, créditos del periodo activo tras inscribir).
+
+    Orden de los bloqueos: primero el estudiante y luego TODOS los grupos pedidos en UNA consulta, ordenados por código (con
+    COLLATE "C", así no depende de la configuración de la base). Dos solicitudes a la vez toman los bloqueos en el mismo orden y no
+    se bloquean entre sí aunque pidan los grupos en orden distinto.
+
+    Las reglas se evalúan grupo por grupo en orden alfabético y gana el PRIMER grupo que falla; en cada grupo gana la primera regla
+    que falla (existe, periodo activo, del periodo, habilitada, ya inscrito, choque, tope de créditos, cupo). Cada grupo ve los
+    anteriores del lote como ya inscritos. Los datos se leen con unas pocas consultas por conjunto, no por grupo."""
+    grupos = sorted(grupos)
+
+    def falla(e: ErrorNegocio, grupo: str) -> ErrorNegocio:
+        """En un lote, el error dice que no se inscribió nada y cuál grupo falló; con un solo grupo, es el error tal cual."""
+        if not en_lote:
+            return e
+        return ErrorNegocio(e.motivo, f"No se inscribió ningún grupo. {e.detalle} (grupo {grupo})", e.codigo, grupo)
+
+    # Se bloquea primero al estudiante (dos pedidos suyos a la vez se turnan) y luego los grupos (el cupo).
     est = con.execute("SELECT codigo, programa, semestre FROM estudiantes WHERE codigo = %s FOR UPDATE", (estudiante,)).fetchone()
     if not est:
-        raise ErrorNegocio(404, "El estudiante no existe.", "estudiante_no_existe")
-    g = con.execute("""SELECT g.codigo, g.asignatura, g.periodo, g.cupo_libre, a.creditos
-                       FROM grupos g JOIN asignaturas a ON a.codigo = g.asignatura
-                       WHERE g.codigo = %s FOR UPDATE OF g""", (grupo,)).fetchone()
-    if not g:
-        raise ErrorNegocio(404, f"El grupo {grupo} no existe.", "grupo_no_existe")
-    activo = periodo_activo(con)
-    if g["periodo"] != activo["codigo"]:
-        raise ErrorNegocio(409, f"El grupo {grupo} no es del periodo activo ({activo['codigo']}).", "otro_periodo")
-    if not con.execute("SELECT 1 FROM plan_estudios WHERE programa = %s AND nivel = %s AND asignatura = %s",
-                       (est["programa"], est["semestre"], g["asignatura"])).fetchone():
-        raise ErrorNegocio(403, "Esa asignatura no está habilitada para ti: no es de tu programa y semestre.", "no_habilitada")
-    previo = con.execute("""SELECT i.grupo FROM inscripciones i JOIN grupos x ON x.codigo = i.grupo
-                            WHERE i.estudiante = %s AND x.asignatura = %s""", (estudiante, g["asignatura"])).fetchone()
-    if previo:
-        if previo["grupo"] == grupo:
-            raise ErrorNegocio(409, "Ya estás inscrito en este grupo.", "ya_inscrito")
-        raise ErrorNegocio(409, f"Ya estás inscrito en otro grupo de esta asignatura ({previo['grupo']}). Cancélalo primero.",
-                           "otro_grupo_de_la_asignatura")
-    choque = con.execute(
-        """SELECT DISTINCT h.grupo FROM horarios n
-           JOIN horarios h ON h.dia = n.dia AND n.hora_inicio < h.hora_fin AND h.hora_inicio < n.hora_fin
-           JOIN inscripciones i ON i.grupo = h.grupo AND i.estudiante = %s
-           WHERE n.grupo = %s LIMIT 1""", (estudiante, grupo)).fetchone()
-    if choque:
-        raise ErrorNegocio(409, f"El horario choca con tu grupo {choque['grupo']}.", "choque_de_horario")
-    if activo["max_creditos"] > 0:
-        usados = con.execute(
-            """SELECT COALESCE(SUM(a.creditos), 0) AS total FROM inscripciones i
-               JOIN grupos x ON x.codigo = i.grupo AND x.periodo = %s
-               JOIN asignaturas a ON a.codigo = x.asignatura WHERE i.estudiante = %s""",
-            (activo["codigo"], estudiante)).fetchone()["total"]
-        if usados + g["creditos"] > activo["max_creditos"]:
-            raise ErrorNegocio(422, f"Superarías el tope de créditos del periodo: llevas {usados}, esta asignatura suma "
-                                    f"{g['creditos']} y el tope es {activo['max_creditos']}.", "tope_de_creditos")
-    if g["cupo_libre"] <= 0:
-        raise ErrorNegocio(409, "El grupo no tiene cupo.", "sin_cupo")
-    con.execute("INSERT INTO inscripciones (estudiante, grupo) VALUES (%s, %s)", (estudiante, grupo))
-    con.execute("UPDATE grupos SET cupo_libre = cupo_libre - 1, actualizado_en = now() WHERE codigo = %s", (grupo,))
-    return {"grupo": grupo, "asignatura": g["asignatura"], "cupo_libre": g["cupo_libre"] - 1}
+        raise falla(ErrorNegocio(Motivo.NO_EXISTE, "El estudiante no existe.", "estudiante_no_existe"), grupos[0])
+    existentes = {f["codigo"]: f for f in con.execute(
+        """SELECT g.codigo, g.asignatura, g.periodo, g.cupo_libre, a.creditos
+           FROM grupos g JOIN asignaturas a ON a.codigo = g.asignatura
+           WHERE g.codigo = ANY(%s) ORDER BY g.codigo COLLATE "C" FOR UPDATE OF g""", (grupos,)).fetchall()}
+    activo = con.execute("SELECT codigo, max_creditos FROM periodos WHERE activo").fetchone()
+    previas = con.execute(
+        """SELECT i.grupo, x.asignatura, x.periodo, a.creditos
+           FROM inscripciones i JOIN grupos x ON x.codigo = i.grupo JOIN asignaturas a ON a.codigo = x.asignatura
+           WHERE i.estudiante = %s ORDER BY i.grupo COLLATE "C" """, (estudiante,)).fetchall()
+    habilitadas = {f["asignatura"] for f in con.execute(
+        "SELECT asignatura FROM plan_estudios WHERE programa = %s AND nivel = %s AND asignatura = ANY(%s)",
+        (est["programa"], est["semestre"], [g["asignatura"] for g in existentes.values()])).fetchall()}
+    franjas = defaultdict(list)   # grupo -> [(dia, inicio, fin)]
+    for h in con.execute("SELECT grupo, dia, hora_inicio, hora_fin FROM horarios WHERE grupo = ANY(%s)",
+                         ([*existentes, *(p["grupo"] for p in previas)],)).fetchall():
+        franjas[h["grupo"]].append((h["dia"], h["hora_inicio"], h["hora_fin"]))
+
+    # Lo que el estudiante ya tiene; cada grupo aceptado del lote se suma aquí para que el siguiente lo vea.
+    inscrito_en = {p["asignatura"]: p["grupo"] for p in previas}   # asignatura -> grupo
+    mias = [p["grupo"] for p in previas]
+    usados = total_creditos(previas, activo["codigo"]) if activo else 0
+    hechas = []
+    for grupo in grupos:
+        g = existentes.get(grupo)
+        try:
+            if not g:
+                raise ErrorNegocio(Motivo.NO_EXISTE, f"El grupo {grupo} no existe.", "grupo_no_existe")
+            if not activo:
+                raise ErrorNegocio(Motivo.CONFLICTO, "No hay un periodo académico activo.")
+            if g["periodo"] != activo["codigo"]:
+                raise ErrorNegocio(Motivo.CONFLICTO, f"El grupo {grupo} no es del periodo activo ({activo['codigo']}).", "otro_periodo")
+            if g["asignatura"] not in habilitadas:
+                raise ErrorNegocio(Motivo.PROHIBIDO, "Esa asignatura no está habilitada para ti: no es de tu programa y semestre.",
+                                   "no_habilitada")
+            previo = inscrito_en.get(g["asignatura"])
+            if previo:
+                if previo == grupo:
+                    raise ErrorNegocio(Motivo.CONFLICTO, "Ya estás inscrito en este grupo.", "ya_inscrito")
+                raise ErrorNegocio(Motivo.CONFLICTO, f"Ya estás inscrito en otro grupo de esta asignatura ({previo}). Cancélalo primero.",
+                                   "otro_grupo_de_la_asignatura")
+            choque = next((m for m in sorted(mias) if _chocan(franjas[grupo], franjas[m])), None)
+            if choque:
+                raise ErrorNegocio(Motivo.CONFLICTO, f"El horario choca con tu grupo {choque}.", "choque_de_horario")
+            if activo["max_creditos"] > 0 and usados + g["creditos"] > activo["max_creditos"]:
+                raise ErrorNegocio(Motivo.INVALIDO, f"Superarías el tope de créditos del periodo: llevas {usados}, esta asignatura suma "
+                                                    f"{g['creditos']} y el tope es {activo['max_creditos']}.", "tope_de_creditos")
+            if g["cupo_libre"] <= 0:
+                raise ErrorNegocio(Motivo.CONFLICTO, "El grupo no tiene cupo.", "sin_cupo")
+        except ErrorNegocio as e:
+            if not en_lote:
+                raise
+            raise falla(e, grupo) from e
+        inscrito_en[g["asignatura"]] = grupo
+        mias.append(grupo)
+        usados += g["creditos"]
+        hechas.append({"grupo": grupo, "asignatura": g["asignatura"], "cupo_libre": g["cupo_libre"] - 1})
+    codigos = [h["grupo"] for h in hechas]
+    con.execute("INSERT INTO inscripciones (estudiante, grupo) SELECT %s, unnest(%s::text[])", (estudiante, codigos))
+    con.execute("UPDATE grupos SET cupo_libre = cupo_libre - 1, actualizado_en = now() WHERE codigo = ANY(%s)", (codigos,))
+    return hechas, usados
+
+
+def inscribir(con, estudiante: str, grupo: str) -> dict:
+    return _inscribir_ordenados(con, estudiante, [grupo], en_lote=False)[0][0]
 
 
 MAX_LOTE = 12   # igual que el máximo de asignaturas del token y del motor
@@ -85,34 +182,25 @@ MAX_LOTE = 12   # igual que el máximo de asignaturas del token y del motor
 
 def inscribir_lote(con, estudiante: str, grupos: list[str]) -> dict:
     """Inscribe a varios grupos de una vez, TODO O NADA: si uno falla, la transacción entera se revierte (el error
-    sube sin que nadie confirme nada) y el error dice cuál grupo falló y por qué. Los grupos se procesan en orden alfabético: dos
-    lotes a la vez toman los bloqueos de los grupos en el mismo orden y no se bloquean entre sí."""
+    sube sin que nadie confirme nada) y el error dice cuál grupo falló y por qué. Los grupos se evalúan en orden alfabético
+    (gana el primero que falla) y se bloquean todos juntos, en ese mismo orden: dos lotes a la vez no se bloquean entre sí."""
     if not grupos:
-        raise ErrorNegocio(422, "Indica al menos un grupo.", "lote_vacio")
+        raise ErrorNegocio(Motivo.INVALIDO, "Indica al menos un grupo.", "lote_vacio")
     if len(set(grupos)) != len(grupos):
-        raise ErrorNegocio(422, "Hay grupos repetidos en la solicitud.", "grupos_repetidos")
+        raise ErrorNegocio(Motivo.INVALIDO, "Hay grupos repetidos en la solicitud.", "grupos_repetidos")
     if len(grupos) > MAX_LOTE:
-        raise ErrorNegocio(422, f"Un lote admite como máximo {MAX_LOTE} grupos.", "lote_demasiado_grande")
-    hechas = []
-    for grupo in sorted(grupos):
-        try:
-            hechas.append(inscribir(con, estudiante, grupo))
-        except ErrorNegocio as e:
-            raise ErrorNegocio(e.estado, f"No se inscribió ningún grupo. {e.detalle} (grupo {grupo})", e.codigo, grupo) from e
-    creditos = con.execute(
-        """SELECT COALESCE(SUM(a.creditos), 0) AS total FROM inscripciones i
-           JOIN grupos x ON x.codigo = i.grupo JOIN periodos p ON p.codigo = x.periodo AND p.activo
-           JOIN asignaturas a ON a.codigo = x.asignatura WHERE i.estudiante = %s""", (estudiante,)).fetchone()["total"]
+        raise ErrorNegocio(Motivo.INVALIDO, f"Un lote admite como máximo {MAX_LOTE} grupos.", "lote_demasiado_grande")
+    hechas, creditos = _inscribir_ordenados(con, estudiante, grupos, en_lote=True)
     return {"inscritas": hechas, "creditos": creditos}
 
 
 def cancelar(con, estudiante: str, grupo: str) -> dict:
     g = con.execute("SELECT codigo FROM grupos WHERE codigo = %s FOR UPDATE", (grupo,)).fetchone()
     if not g:
-        raise ErrorNegocio(404, f"El grupo {grupo} no existe.")
+        raise ErrorNegocio(Motivo.NO_EXISTE, f"El grupo {grupo} no existe.")
     borradas = con.execute("DELETE FROM inscripciones WHERE estudiante = %s AND grupo = %s", (estudiante, grupo)).rowcount
     if not borradas:
-        raise ErrorNegocio(404, "No estás inscrito en ese grupo.")
+        raise ErrorNegocio(Motivo.NO_EXISTE, "No estás inscrito en ese grupo.")
     fila = con.execute("UPDATE grupos SET cupo_libre = cupo_libre + 1, actualizado_en = now() WHERE codigo = %s "
                        "RETURNING cupo_libre", (grupo,)).fetchone()
     return {"grupo": grupo, "cupo_libre": fila["cupo_libre"]}
@@ -123,11 +211,10 @@ def cancelar(con, estudiante: str, grupo: str) -> dict:
 # ---------------------------------------------------------------------------------------------
 
 def _validar_horario(horario: list[tuple[int, time, time]]) -> None:
-    for dia, ini, fin in horario:
-        if not 1 <= dia <= 7:
-            raise ErrorNegocio(422, "El día va de 1 (lunes) a 7 (domingo).")
+    """El día (1 a 7) lo valida Pydantic en la capa web (y la base con un CHECK); aquí solo el orden de las horas."""
+    for _, ini, fin in horario:
         if fin <= ini:
-            raise ErrorNegocio(422, "La hora de fin debe ser posterior a la de inicio.")
+            raise ErrorNegocio(Motivo.INVALIDO, "La hora de fin debe ser posterior a la de inicio.")
 
 
 def _poner_horario(con, grupo: str, horario) -> None:
@@ -140,14 +227,18 @@ def _poner_horario(con, grupo: str, horario) -> None:
 def crear_grupo(con, codigo, asignatura, cupo_total, cupo_libre, jornada, sede, horario) -> None:
     activo = periodo_activo(con)
     if not con.execute("SELECT 1 FROM asignaturas WHERE codigo = %s", (asignatura,)).fetchone():
-        raise ErrorNegocio(404, f"La asignatura {asignatura} no existe.")
+        raise ErrorNegocio(Motivo.NO_EXISTE, f"La asignatura {asignatura} no existe.")
+    existe = ErrorNegocio(Motivo.CONFLICTO, f"Ya existe el grupo {codigo}.")
     if con.execute("SELECT 1 FROM grupos WHERE codigo = %s", (codigo,)).fetchone():
-        raise ErrorNegocio(409, f"Ya existe el grupo {codigo}.")
+        raise existe
     libre = cupo_total if cupo_libre is None else cupo_libre
     if not 0 <= libre <= cupo_total:
-        raise ErrorNegocio(422, "cupo_libre debe estar entre 0 y cupo_total.")
-    con.execute("""INSERT INTO grupos (codigo, asignatura, periodo, cupo_total, cupo_libre, jornada, sede)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s)""", (codigo, asignatura, activo["codigo"], cupo_total, libre, jornada, sede))
+        raise ErrorNegocio(Motivo.INVALIDO, "cupo_libre debe estar entre 0 y cupo_total.")
+    try:
+        con.execute("""INSERT INTO grupos (codigo, asignatura, periodo, cupo_total, cupo_libre, jornada, sede)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s)""", (codigo, asignatura, activo["codigo"], cupo_total, libre, jornada, sede))
+    except UniqueViolation as e:   # otra solicitud lo creó entre el SELECT de arriba y este INSERT
+        raise existe from e
     _poner_horario(con, codigo, horario)
 
 
@@ -155,7 +246,7 @@ def actualizar_grupo(con, codigo: str, cambios: dict) -> None:
     """`cambios` solo trae lo que se quiere tocar: cupo_total, cupo_libre, jornada, sede, horario."""
     g = con.execute("SELECT cupo_total, cupo_libre FROM grupos WHERE codigo = %s FOR UPDATE", (codigo,)).fetchone()
     if not g:
-        raise ErrorNegocio(404, f"El grupo {codigo} no existe.")
+        raise ErrorNegocio(Motivo.NO_EXISTE, f"El grupo {codigo} no existe.")
     total, libre = g["cupo_total"], g["cupo_libre"]
     if "cupo_total" in cambios:
         # Los cupos ya ocupados se conservan: cupo_libre se mueve lo mismo que cupo_total.
@@ -164,7 +255,7 @@ def actualizar_grupo(con, codigo: str, cambios: dict) -> None:
     if "cupo_libre" in cambios:
         libre = cambios["cupo_libre"]
     if not 0 <= libre <= total:
-        raise ErrorNegocio(409, f"Con ese cupo quedarían {libre} libres de {total}: debe estar entre 0 y el cupo total "
+        raise ErrorNegocio(Motivo.CONFLICTO, f"Con ese cupo quedarían {libre} libres de {total}: debe estar entre 0 y el cupo total "
                                 "(hay más estudiantes inscritos que el nuevo cupo).")
     jornada = cambios["jornada"] if "jornada" in cambios else None
     sede = cambios["sede"] if "sede" in cambios else None
@@ -179,17 +270,17 @@ def actualizar_grupo(con, codigo: str, cambios: dict) -> None:
 def borrar_grupo(con, codigo: str, forzar: bool) -> int:
     """Devuelve cuántas inscripciones se borraron junto con el grupo."""
     if not con.execute("SELECT 1 FROM grupos WHERE codigo = %s FOR UPDATE", (codigo,)).fetchone():
-        raise ErrorNegocio(404, f"El grupo {codigo} no existe.")
+        raise ErrorNegocio(Motivo.NO_EXISTE, f"El grupo {codigo} no existe.")
     n = con.execute("SELECT count(*) AS n FROM inscripciones WHERE grupo = %s", (codigo,)).fetchone()["n"]
     if n and not forzar:
-        raise ErrorNegocio(409, f"El grupo tiene {n} inscripciones. Use ?forzar=true para borrarlo junto con ellas.")
+        raise ErrorNegocio(Motivo.CONFLICTO, f"El grupo tiene {n} inscripciones. Use ?forzar=true para borrarlo junto con ellas.")
     con.execute("DELETE FROM grupos WHERE codigo = %s", (codigo,))
     return n
 
 
 def poner_creditos(con, codigo: str, creditos: int) -> None:
     if not con.execute("UPDATE asignaturas SET creditos = %s WHERE codigo = %s", (creditos, codigo)).rowcount:
-        raise ErrorNegocio(404, f"La asignatura {codigo} no existe.")
+        raise ErrorNegocio(Motivo.NO_EXISTE, f"La asignatura {codigo} no existe.")
 
 
 def poner_tope_creditos(con, max_creditos: int) -> str:

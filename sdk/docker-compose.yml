@@ -15,8 +15,8 @@ services:
     environment:
       SDK_DB_URL: jdbc:postgresql://db:5432/universidad
       SDK_DB_USUARIO: sdk_lector
-      # Viene de university/.env (start.sh lo pasa con --env-file). No se guarda en la imagen.
-      SDK_DB_CLAVE: "${UNIVERSIDAD_SDK_CLAVE:?falta university/.env, ejecute university/start.sh}"
+      # La clave no va como variable de entorno (se vería en `docker inspect`): llega como secreto, un archivo que el SDK lee.
+      SDK_DB_CLAVE_ARCHIVO: /run/secrets/sdk_db_clave
       SDK_MOTOR: ingest:50051
       SDK_TLS: required
       SDK_TLS_CERT: /certs/client.crt
@@ -39,6 +39,8 @@ services:
       # Métricas para Prometheus (GET /metrics). Sin "ports": no se publican al equipo; solo Prometheus (deploy/, perfil
       # "observability"), que está en la red del motor, las raspa como sdk:9464. 0 = desactivadas.
       SDK_METRICAS_PUERTO: ${SDK_METRICAS_PUERTO:-9464}
+    secrets:
+      - sdk_db_clave
     volumes:
       - ../deploy/certs/client:/certs:ro
       - sdk-estado:/var/lib/sched-sdk
@@ -46,6 +48,11 @@ services:
       - motor
       - universidad
     stop_grace_period: 30s
+
+# El valor viene de university/.env (start.sh lo pasa con --env-file). No se guarda en la imagen.
+secrets:
+  sdk_db_clave:
+    environment: UNIVERSIDAD_SDK_CLAVE
 
 networks:
   motor:
