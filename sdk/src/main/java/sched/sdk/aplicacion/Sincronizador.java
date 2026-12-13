@@ -42,8 +42,11 @@ public final class Sincronizador {
             this(IntervaloAdaptable.Politica.fija(intervalo), esperaRespuesta, topeRetroceso);
         }
 
+        /** Tope de la espera creciente entre reintentos (ver {@link Retroceso}). */
+        public static final Duration TOPE_RETROCESO = Duration.ofSeconds(30);
+
         public static Parametros porDefecto() {
-            return new Parametros(Duration.ofSeconds(2), Duration.ofSeconds(10), Duration.ofSeconds(30));
+            return new Parametros(Duration.ofSeconds(2), Duration.ofSeconds(10), TOPE_RETROCESO);
         }
     }
 

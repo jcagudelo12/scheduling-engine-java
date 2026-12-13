@@ -22,6 +22,8 @@ import sched.sdk.aplicacion.Sincronizador;
 public final class Main {
 
     private static final Logger log = LoggerFactory.getLogger(Main.class);
+    /** Cuánto espera la señal de apagado a que el hilo principal termine el cambio en curso y cierre. */
+    private static final java.time.Duration ESPERA_APAGADO = java.time.Duration.ofSeconds(20);
 
     private Main() {
     }
@@ -81,7 +83,7 @@ public final class Main {
                 motor,
                 new EstadoArchivo(config.estado()),
                 reloj,
-                new Sincronizador.Parametros(config.intervalo(), config.esperaRespuesta(), java.time.Duration.ofSeconds(30)),
+                new Sincronizador.Parametros(config.intervalo(), config.esperaRespuesta(), Sincronizador.Parametros.TOPE_RETROCESO),
                 () -> parada.getCount() == 0,
                 metricas);
 
@@ -90,7 +92,7 @@ public final class Main {
             log.info("Señal de apagado: se termina el cambio en curso y se cierra");
             parada.countDown();
             try {
-                principal.join(20_000);
+                principal.join(ESPERA_APAGADO);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
