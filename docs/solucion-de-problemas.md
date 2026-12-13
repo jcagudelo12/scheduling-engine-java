@@ -176,7 +176,8 @@ docker compose -f deploy/docker-compose.yml logs nats
 Con `SCHED_WARMUP=on` (por defecto) la réplica tampoco está lista hasta que termina de calentar la JVM: tras
 cargar el catálogo tarda entre 10 y 60 s más en pasar a `healthy` (la imagen declara `--start-period=90s` para
 que ese tiempo no cuente como fallos). Lo ve en el log (`calentamiento iniciado` / `calentamiento terminado`)
-y en la métrica `sched_warmup_duration_seconds` (`-1` mientras dura). Para saltarlo en desarrollo:
+y en la métrica `sched_warmup_duration_seconds` (`-1` mientras dura). Si el calentamiento falla con un error, la réplica queda
+lista igualmente y `sched_warmup_failed` vale `1`: mira el log (`el calentamiento falló y se omite`). Para saltarlo en desarrollo:
 `SCHED_WARMUP=off`.
 
 Lo habitual es que NATS no esté arriba todavía. El motor se reinicia solo (`restart:
@@ -195,13 +196,21 @@ solicitudes llegan desde la misma IP, así que una prueba de carga las alcanza e
 
 ### `docker compose` dice `falta deploy/.env`
 
-Ejecuta `deploy/setup-dev.sh`: genera los certificados, las llaves del token y la contraseña de NATS.
+Ejecuta `deploy/setup-dev.sh`: genera los certificados, las llaves del token y las contraseñas de NATS (`NATS_INGEST_PASSWORD` y `NATS_QUERY_PASSWORD`).
+Si viene de una versión anterior, con una sola contraseña (`NATS_ENGINE_PASSWORD`), el mismo script actualiza tu `deploy/.env` sin
+borrar nada: después ejecuta `docker compose -f deploy/docker-compose.yml up -d --force-recreate`.
 
 ### Traefik no descubre los contenedores
 
-Traefik lee el socket de Docker (`/var/run/docker.sock`). En Docker Desktop (Windows y macOS)
-funciona tal cual; con Docker *rootless* o Podman la ruta del socket es otra y hay que ajustar
-el volumen de `lb` en [`deploy/docker-compose.yml`](../deploy/docker-compose.yml).
+Traefik ya no toca el socket de Docker (`/var/run/docker.sock`): le pregunta a un proxy de solo lectura,
+`docker-socket-proxy`, que es el único que monta el socket. Si Traefik no ve las réplicas:
+
+- Mira que el proxy esté sano: `docker compose -f deploy/docker-compose.yml ps docker-socket-proxy` (debe decir `healthy`) y
+  `... logs docker-socket-proxy`. Si no arranca, Traefik tampoco (depende de él).
+- En Docker Desktop (Windows y macOS) el socket que ve el proxy es el de la máquina virtual de Docker; suele funcionar tal cual,
+  pero no está probado. Si el proxy no logra abrirlo, ajusta el volumen de `docker-socket-proxy` (no el de `lb`).
+- Con Docker *rootless* o Podman la ruta del socket es otra: cámbiala en el volumen de `docker-socket-proxy`
+  en [`deploy/docker-compose.yml`](../deploy/docker-compose.yml).
 
 ### Quiero empezar de cero
 

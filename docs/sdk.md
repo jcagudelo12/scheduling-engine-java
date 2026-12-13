@@ -76,7 +76,7 @@ flowchart TB
 ```
 sdk/src/main/java/sched/sdk/
   dominio/       Grupo, Franja, FotoCatalogo, Cambio, Diferencias, ConstructorDeFoto (puro, solo java.*)
-  aplicacion/    Sincronizador (el ciclo), LectorIncremental y los puertos FuenteAcademica, OrigenIncremental, Motor, CanalDeCambios, EstadoLocal, Reloj
+  aplicacion/    Sincronizador (el ciclo), GestorDeCanal (el stream de cambios: lo abre, reabre y descarta), LectorIncremental y los puertos FuenteAcademica, OrigenIncremental, Motor, CanalDeCambios, EstadoLocal, Reloj
   adaptadores/   jdbc/ (FuenteJdbc, Dialecto, Huella), grpc/, archivo/, metricas/
   Configuracion, Main
 ```
@@ -292,5 +292,6 @@ la medianoche (no `HH:MM`).
 3. **Detección de menor latencia** (CDC o eventos de la universidad) como otros adaptadores de
    `FuenteAcademica`: sigue abierta para producción en el [ADR 0010](adr/0010-deteccion-de-cambios-en-el-sdk.md)
    (la lectura incremental ya está implementada y medida en la universidad simulada).
-4. **Distribución para universidades reales:** guía de instalación, secretos de Docker para la clave de la base y la
-   rotación de certificados.
+4. **Distribución para universidades reales:** guía de instalación y rotación de certificados. La clave de la base ya se puede entregar
+   como archivo (`SDK_DB_CLAVE_ARCHIVO`, un secreto de Docker en `sdk/docker-compose.yml`); se recomienda sobre la variable `SDK_DB_CLAVE`,
+   que deja la contraseña a la vista en `docker inspect`.

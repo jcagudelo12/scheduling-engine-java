@@ -589,9 +589,9 @@ borra lo anterior, así que el historial no crece sin límite. También por eso 
 necesita un NATS con JetStream (`-js`), aun en un solo proceso.
 
 **Dónde aparece.** `adapters/nats-bus/` (`JetStreamCatalogLog` escribe, `CatalogFollower` lee),
-`deploy/nats/nats.conf` (usuarios, TLS y permisos mínimos), variables `SCHED_NATS_*`.
+`deploy/nats/nats.conf` (dos usuarios, `ingest` y `query`, TLS y permisos mínimos), variables `SCHED_NATS_*`.
 
-**Cómo verlo.** Para desarrollo local: `docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2 -js`. La métrica
+**Cómo verlo.** Para desarrollo local: `docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2 -js` (sin usuarios; en `deploy/` hay uno que publica, `ingest`, y otro que solo lee, `query`). La métrica
 `sched_follower_lag` (en el [puerto de administración](#actuator)) indica cuántos mensajes del historial
 le faltan por leer a una instancia (`0` = al día). La prueba `JetStreamIntegrationTest` levanta un NATS
 real y muestra todo el flujo.
@@ -677,9 +677,10 @@ que el calentamiento cuente como fallo.
 **Qué es.** Un **balanceador de carga** y proxy inverso: un programa que recibe las solicitudes
 de los estudiantes y las reparte entre varias copias del servicio. Analogía: el maitre que asigna cada
 cliente que llega a una mesa libre. Descubre los contenedores solos leyendo sus etiquetas (*labels*) en
-Docker.
+Docker, pero **no** toca el [socket de Docker](#socket-de-docker): lo lee a través de un proxy de solo lectura
+(`tecnativa/docker-socket-proxy`) que solo le deja listar contenedores.
 
-**Para qué lo usamos.** Es la puerta de entrada HTTP (`localhost:8080`) en el despliegue. Reparte entre
+**Para qué lo usamos.** Es la puerta de entrada HTTP (`localhost:8080`, escuchando solo en tu equipo) en el despliegue. Reparte entre
 las réplicas `engine` sanas y **protege** al motor con **límites** por IP (solicitudes por segundo y
 ráfaga, `RATE_LIMIT_*`), de solicitudes simultáneas (`INFLIGHT_MAX`) y de tamaño del cuerpo
 (`MAX_BODY_BYTES`): responde `429` o `413` antes de molestar al motor. No expone panel.
@@ -999,6 +1000,10 @@ dar órdenes al demonio, y el demonio corre como `root`.
 **Por qué importa para la seguridad.** Darle el socket a un contenedor es darle **control total de la máquina**: desde
 dentro puede pedir "crea un contenedor que monte todo mi disco" y leer o cambiar cualquier archivo. Por eso el
 laboratorio **solo escucha en `127.0.0.1`**, es **solo para desarrollo** y **nunca se despliega** en un servidor.
+En el despliegue de `deploy/` se evita el problema con un **proxy de solo lectura**: Traefik, que necesita saber qué
+contenedores hay, no recibe el socket, sino que habla con `tecnativa/docker-socket-proxy`, un programa pequeño que sí lo monta
+pero solo contesta "lista los contenedores" y rechaza todo lo demás. Así, aunque alguien tomara Traefik, no podría crear ni
+borrar contenedores. (El laboratorio sí necesita crear y borrar, por eso a él no le sirve un proxy de solo lectura.)
 
 **Para qué lo usamos.** El laboratorio es un contenedor que **lanza otros contenedores** (el motor, NATS, Grafana, k6):
 no puede hacerlo sin hablar con el demonio de su máquina, así que se le monta el socket

@@ -160,6 +160,8 @@ Necesita Docker (con Compose v2), `openssl`, `python3` con `cryptography` (`pip 
 terminar**, incluso si falla. Las variables (estudiantes por nivel, duración, cupos, reintentos, réplicas, trabajadores de la API, núcleos de cada servicio)
 están descritas en el encabezado de [`dia-de-matricula.sh`](dia-de-matricula.sh).
 
+Esta corrida usa la pila de `deploy/`, que exige las dos contraseñas de NATS (`NATS_INGEST_PASSWORD` y `NATS_QUERY_PASSWORD`, los usuarios `ingest` y `query`; la antigua `NATS_ENGINE_PASSWORD` ya no existe). No tienes que definirlas: el script exporta valores desechables (`x`) solo para esa corrida, sin tocar tu `deploy/.env`.
+
 | Archivo | Qué es |
 |---|---|
 | [`dia-de-matricula.sh`](dia-de-matricula.sh) | Orquesta la corrida: levanta la pila, siembra la universidad, corre cada nivel, muestrea CPU y memoria (`docker stats`) y limpia |
@@ -408,6 +410,7 @@ explícitamente en las pruebas; hasta el 2026-12-02 el motor traía 200 por defe
 | CPUs que detecta la JVM | El motor registra al arrancar cuántas CPUs ve (la JVM dimensiona sus hilos con ese número); el script avisa si no coinciden con los núcleos asignados |
 | Sin seguridad, a propósito | El motor de la prueba corre con `SCHED_AUTH=none` y `SCHED_GRPC_TLS=disabled` (`bench/docker-compose.yml`) y la carga del catálogo usa `SCHED_INGEST_TLS=disabled`: los resultados miden el motor sin la verificación del token ni TLS. La verificación de una firma Ed25519 agrega costo por solicitud que esta prueba no incluye |
 | Sin proxy de puertos | k6 entra por la red interna de Docker (de contenedor a contenedor) |
+| Puertos solo locales | Los puertos que publican `bench/docker-compose.yml` y `bench/docker-compose.pico.yml` (`18080`, `15051`) escuchan solo en `127.0.0.1`, porque esta pila corre **sin seguridad**. `SCHED_BIND=0.0.0.0` los abre a la red a propósito (por ejemplo para lanzar k6 desde otro equipo): no lo hagas en una red que no sea tuya. En el pico, Traefik lee Docker por un proxy de solo lectura, igual que `deploy/` |
 | Variación | 3 repeticiones; se reporta la **mediana** y el rango del p99 |
 | Colas vacías entre tasas | Pausa de 5 s entre una tasa y la siguiente |
 | Entorno registrado | Fecha, CPU, kernel, modo de frecuencia, versiones e ID de la imagen, carga del sistema antes de cada repetición |

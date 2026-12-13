@@ -7,7 +7,7 @@ tiene pruebas y configuración de JaCoCo.
 
 | Archivo | Qué hace |
 |---|---|
-| `src/test/java/sched/architecture/ArchitectureTest.java` | Reglas de [ArchUnit](../docs/conceptos-base.md#archunit): `domain` solo usa `java.*`; `solver` solo `domain`; `application` no conoce adaptadores, `server`, Spring, gRPC, protobuf, NATS, Jackson ni Micrometer; los adaptadores no dependen entre sí; nada depende de `server`, `simulation` ni `benchmarks`; no hay ciclos entre paquetes |
+| `src/test/java/sched/architecture/ArchitectureTest.java` | Reglas de [ArchUnit](../docs/conceptos-base.md#archunit): `domain` solo usa `java.*`; `solver` solo `domain`; `application` no conoce adaptadores, `server`, Spring, gRPC, protobuf, NATS, Jackson ni Micrometer; los adaptadores no dependen entre sí; nada depende de `server`, `simulation` ni `benchmarks`; no hay ciclos entre paquetes. Los adaptadores **se descubren solos** (cada paquete bajo `sched.adapters` es uno; un adaptador nuevo entra sin tocar la prueba, y otra prueba comprueba que se encuentren los cinco de hoy). Otra regla protege el SDK: nada de `sched.sdk.dominio`, `aplicacion` ni `adaptadores` depende del paquete raíz `sched.sdk` (`Configuracion` y `Main`, donde se arma todo) |
 | `pom.xml` | Declara como dependencia (solo para leer sus clases) a todos los módulos de producción y agrega el reporte de [JaCoCo](../docs/conceptos-base.md#jacoco-y-la-cobertura) |
 
 ## De qué depende y quién lo usa

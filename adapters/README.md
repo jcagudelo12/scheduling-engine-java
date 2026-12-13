@@ -19,7 +19,7 @@ tecnología concreta y los casos de uso, **sin contener reglas de negocio**. Cad
 ## De qué dependen y quién los usa
 
 - **Dependen de:** `application` (los casos de uso y los puertos), y los de gRPC y NATS además de `proto`.
-  Una regla de ArchUnit prohíbe que un adaptador dependa de otro: nunca se llaman entre sí.
+  Una regla de ArchUnit prohíbe que un adaptador dependa de otro: nunca se llaman entre sí. La regla descubre los adaptadores sola: uno nuevo queda cubierto sin registrarlo.
 - **Los usa:** `server`, que los crea y los conecta según el rol (`SCHED_ROLE`); `simulation` usa `in-memory`.
 
 ## Compilar y probar

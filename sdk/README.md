@@ -70,8 +70,8 @@ Todo por variables de entorno (en Docker, en `sdk/docker-compose.yml`).
 | `SDK_DB_DIALECTO` | no | el de la URL | `postgresql`, `mysql`, `mariadb`, `sqlserver` u `oracle`. Normalmente no hace falta: se deduce del prefijo de la URL (`jdbc:postgresql:`, `jdbc:mysql:`, `jdbc:mariadb:`, `jdbc:sqlserver:`, `jdbc:oracle:`) |
 | `SDK_DB_ZONA` | no | `UTC` | Solo MySQL/MariaDB, SQL Server y Oracle: la zona horaria en que la base guarda las fechas "sin zona" (`updated_at`). Lo recomendado es guardarlas en UTC y no tocar esto; si la universidad las guarda en hora local, ponga por ejemplo `America/Bogota` **y** `SDK_SQL_AHORA` con la hora local del servidor |
 | `SDK_DB_USUARIO` | sí | - | Usuario de solo lectura (en la universidad simulada, `sdk_lector`) |
-| `SDK_DB_CLAVE` | una de las dos | - | Contraseña de ese usuario |
-| `SDK_DB_CLAVE_ARCHIVO` | una de las dos | - | Ruta de un archivo con la contraseña (por ejemplo, un secreto de Docker). Se usa si no hay `SDK_DB_CLAVE` |
+| `SDK_DB_CLAVE_ARCHIVO` | **recomendada** (una de las dos) | - | Ruta de un archivo con la contraseña, por ejemplo un secreto de Docker (`/run/secrets/...`). Es lo que usa `sdk/docker-compose.yml`: la clave no aparece en `docker inspect` |
+| `SDK_DB_CLAVE` | una de las dos | - | Contraseña de ese usuario escrita directo en una variable de entorno. Más simple, pero **menos segura** (cualquiera que pueda inspeccionar el contenedor la ve); prefiera el archivo. Si están las dos, manda esta |
 | `SDK_MOTOR` | sí | - | `host:puerto` de la ingesta del motor, por ejemplo `ingest:50051` |
 | `SDK_TLS` | no | `required` | `required` = mTLS (lo exige el motor); `disabled` = sin cifrar, **solo** para un motor de pruebas con `SCHED_GRPC_TLS=disabled` |
 | `SDK_TLS_CERT`, `SDK_TLS_KEY`, `SDK_TLS_CA` | con `required` | - | Certificado del cliente, su llave (formato PKCS#8) y la CA que firmó el certificado del motor |
@@ -210,7 +210,7 @@ sdk/start.sh stop     # apagarlo (el volumen con el último seq se conserva)
 
 `sdk/start.sh` comprueba antes que el motor y la universidad estén en marcha y, si no, le dice qué ejecutar. El
 contenedor se une a las **dos redes** de Docker (`sched-engine_default` para llegar a `ingest:50051` y
-`universidad_default` para llegar a `db:5432`), monta `deploy/certs/client` de solo lectura y no publica puertos.
+`universidad_default` para llegar a `db:5432`), monta `deploy/certs/client` de solo lectura y no publica puertos. La contraseña de la base le llega como **secreto de Compose**: `sdk/docker-compose.yml` toma el valor de `UNIVERSIDAD_SDK_CLAVE` (la define `university/start.sh`) y lo monta como el archivo `/run/secrets/sdk_db_clave`, que el SDK lee con `SDK_DB_CLAVE_ARCHIVO`.
 
 Todo esto junto, de punta a punta y sin dejar rastro, lo comprueba solo
 [`scripts/e2e-universidad.sh`](../README.md#prueba-de-punta-a-punta-universidad--sdk--motor) (es la prueba de integración continua).
@@ -483,7 +483,8 @@ Arquitectura hexagonal propia (un solo módulo Maven, `sched-sdk`):
 ```
 sdk/src/main/java/sched/sdk/
   dominio/       lógica pura: Grupo, Franja, FotoCatalogo, Cambio, Diferencias (de dos fotos a eventos), ConstructorDeFoto
-  aplicacion/    el ciclo (Sincronizador), LectorIncremental (la lectura de solo lo que cambió) y sus puertos:
+  aplicacion/    el ciclo (Sincronizador), GestorDeCanal (abre, reabre y descarta el único stream de cambios, con espera creciente), Retroceso (esa espera),
+                 LectorIncremental (la lectura de solo lo que cambió) y sus puertos:
                  FuenteAcademica, OrigenIncremental, Motor, CanalDeCambios, EstadoLocal, Reloj, Metricas
   adaptadores/
     metricas/    MetricasPrometheus (los medidores) y ServidorMetricas (GET /metrics con el servidor HTTP del JDK)

@@ -11,10 +11,10 @@ Paquete `sched.server` (`src/main/java/sched/server/`):
 | Clases | Qué hacen |
 |---|---|
 | `SchedServer` | El `main` de Spring Boot |
-| `EngineConfig` | **El mejor punto de partida**: crea los adaptadores y casos de uso según `SCHED_ROLE` (`ingest`, `query` o `all`), el solver (`SCHED_SOLVER`) y los límites |
+| `EngineConfig` | **El mejor punto de partida**: crea los adaptadores y casos de uso según `SCHED_ROLE` (`ingest`, `query` o `all`), el solver (`SCHED_SOLVER`, vía `SolverKind`; un nombre desconocido impide arrancar) y los límites |
 | `Role`, `AuthMode` | Los valores válidos de `SCHED_ROLE` y `SCHED_AUTH` (cualquier otro impide arrancar) |
 | `IngestGrpcServer`, `GrpcCredentials` | Abren el servidor gRPC de ingesta (puerto 50051) y cargan los certificados de mTLS |
-| `Warmup`, `WarmupCases`, `WarmupSettings`, `WarmupTokens`, `WarmupMeters` | El **calentamiento de la JVM** antes de que `/ready` responda 200: consultas sintéticas en proceso ([cómo funciona](../docs/inicio-rapido.md#calentamiento-de-la-jvm)) |
+| `Warmup`, `WarmupCases`, `WarmupSettings`, `WarmupTokens`, `WarmupMeters` | El **calentamiento de la JVM** antes de que `/ready` responda 200: consultas sintéticas en proceso. Si fallan, `/ready` responde igual y se marca el gauge `sched.warmup.failed` ([cómo funciona](../docs/inicio-rapido.md#calentamiento-de-la-jvm)) |
 | `AotTraining` | El **entrenamiento de la caché AOT** de la JVM (`SCHED_AOT_TRAINING=on`): solo se usa al construir la imagen; carga un catálogo inventado en memoria, recorre las rutas HTTP y sale. Sin NATS ni gRPC ([ADR 0015](../docs/adr/0015-cache-aot.md)) |
 | `MicrometerEngineMetrics`, `ReplicaMeters`, `HttpMetricsFilter`, `LatencyTimer` | Las métricas Prometheus: implementan el puerto `EngineMetrics` y miden la latencia HTTP |
 | `src/main/resources/application.properties` | Todas las variables `SCHED_*` con sus valores por defecto |

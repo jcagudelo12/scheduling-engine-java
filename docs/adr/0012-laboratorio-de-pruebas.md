@@ -167,8 +167,8 @@ Detalles en [`lab/README.md`](../../lab/README.md#3-experimento).
   coincide, no usa nada (hoy no coincide). Los resultados oficiales de la tesis sí se pueden incluir en la comparación de experimentos.
 - **La demo usa el despliegue de `deploy/`** (seguro: token, TLS, tres réplicas), no un motor aparte sin seguridad, para
   que lo que se muestra sea lo que se despliega. **`lab/docker-compose.demo.yml`** lo acompaña y deja los puertos
-  publicados solo en `127.0.0.1` (con `!override`; `deploy/docker-compose.yml` publica `8080` y `50051` en todas las
-  interfaces y no se modifica). El arranque (`lab/run-demo.sh`) nunca regenera secretos: llama a `deploy/setup-dev.sh`
+  publicados solo en `127.0.0.1` (con `!override`; `deploy/docker-compose.yml` los publica por defecto en `127.0.0.1` (`SCHED_BIND`),
+  pero el archivo de la demo los fija aunque alguien defina `SCHED_BIND=0.0.0.0`, y `deploy/` no se modifica). El arranque (`lab/run-demo.sh`) nunca regenera secretos: llama a `deploy/setup-dev.sh`
   sin `--force` solo si falta algo.
 - **Sin `iframe`.** El motor envía `frame-ancestors 'none'` a propósito (nadie debe poder incrustarlo); la demo se abre
   en otra pestaña con un botón. No se relajó esa cabecera.

@@ -67,8 +67,9 @@ de esto debe exponerse a una red ni usarse con datos reales.
   toca los módulos Java del motor.
 - Las vistas congelan un contrato que el SDK de la fase 2 puede verificar con pruebas.
 - Queda pendiente: decidir el ADR 0010 para producción (la fase 2 ya implementó la opción A; ver la nota al final).
-- Limitación conocida: una sola clave de demostración y una API sin límite de intentos; no es un modelo
-  de seguridad de producción.
+- Limitación conocida: una sola clave de demostración compartida; no es un modelo de seguridad de producción. El inicio de sesión
+  sí frena los intentos fallidos por código de estudiante (5 fallos, `429` con `Retry-After` y bloqueo creciente; ver
+  [university/README.md](../../university/README.md)), pero eso no la convierte en una API para exponer.
 
 ## Alternativas consideradas
 

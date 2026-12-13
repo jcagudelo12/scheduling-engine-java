@@ -13,7 +13,8 @@ Paquete `sched.adapters.http` (`src/main/java/sched/adapters/http/`):
 | `HealthController` | Las sondas `GET /health` (¿vive?) y `GET /ready` (¿puede recibir tráfico?, incluye el calentamiento) |
 | `JwtAuthFilter`, `auth/JwtVerifier`, `auth/PublicKeys` | Verifican el token `Authorization: Bearer` (EdDSA/Ed25519, con BouncyCastle), eligen la llave por `kid` y entregan el contexto del estudiante ya verificado |
 | `RequestIdFilter`, `BodySizeLimitFilter`, `AppSecurityHeadersFilter` | Id de correlación `X-Request-Id`, límite de tamaño del cuerpo (`413`) y cabeceras de seguridad del cliente web |
-| `RequestValidation`, `RequestLimits`, `HttpExceptionHandler`, `HttpErrors` | Validación de la solicitud (`400`), límites por solicitud y traducción de errores a códigos HTTP |
+| `RequestValidation`, `RequestLimits` | Validación de la solicitud (`400`) y límites por solicitud |
+| `HttpExceptionHandler`, `HttpErrors` | **El único lugar** donde los errores se vuelven respuestas HTTP: los controladores no arman errores a mano. Todo error trae un JSON `{"error", "message"}`; los `5xx` (`service_unavailable`, `internal_error`) llevan un mensaje fijo, sin el texto de la excepción interna (que solo queda, como tipo, en el log) |
 | `src/main/resources/static/app/` | El **cliente web de demostración** (HTML, CSS y JavaScript sin framework), que se sirve en `/app/` sin token. Su lógica pura está en `js/logic.js` |
 
 Las reglas de la API (campos, códigos de error, tiempo máximo) están en [api-http.md](../../docs/api-http.md).

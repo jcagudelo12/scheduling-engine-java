@@ -329,12 +329,15 @@ problema.
 | `400` | `criteria` inválido: un nombre desconocido (se distinguen mayúsculas; los válidos son `days`, `gaps`, `avoid`, `seats`, `campus_changes`), repetido, nulo, o más de 5 elementos | `{ "error": "invalid_request", "message": "criteria: criterio desconocido 'fama' (use days, gaps, avoid, seats, campus_changes)" }` |
 | `413` | El cuerpo supera `SCHED_MAX_BODY_BYTES`. Se corta sin procesarlo | `{ "error": "payload_too_large", "message": "..." }` |
 | `422` | Los créditos de los cursos pedidos superan el tope del periodo. No se buscó | `{ "error": "credit_limit_exceeded", "total_credits": 21, "max_credits": 18 }` |
-| `503` | El motor aún no recibió ninguna carga completa del catálogo | `el catálogo aún no se ha cargado` (texto) |
-| `503` | Un puerto de salida no está disponible | Mensaje del error (texto) |
-| `500` | Error interno, incluido un historial inconsistente | Mensaje del error (texto) o JSON de Spring |
+| `503` | El motor aún no recibió ninguna carga completa del catálogo, o un puerto de salida (por ejemplo NATS) no está disponible | `{ "error": "service_unavailable", "message": "el servicio no está disponible por ahora; inténtelo de nuevo en un momento" }` |
+| `500` | Error interno, incluido un historial inconsistente | `{ "error": "internal_error", "message": "error interno del servidor" }` |
 | `405` | Método distinto de `POST` | |
 
 Un cuerpo malo (campo ausente, tipo incorrecto, JSON roto) nunca es un `500`.
+
+Los `503` y `500` siempre traen un cuerpo JSON con `error` y `message`, y el mensaje es **fijo**: nunca incluye el texto de la
+excepción interna (podría revelar datos del catálogo, de NATS o del código). El detalle real queda solo en el log del servidor,
+que registra apenas el tipo del error. Si ves uno de estos errores, reintenta en unos segundos; si persiste, avisa a quien opera el motor.
 
 Sin asignaturas no hay nada que combinar: `eligible_courses` vacío (o un token con `courses`
 vacío) es un `400` con `{ "error": "invalid_request", "message": "se requiere al menos una asignatura" }`,

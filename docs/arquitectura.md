@@ -73,8 +73,11 @@ una decisión explícita y el motor lo advierte en el log.
 |---|---|---|
 | Institución → ingesta (gRPC) | TLS con **autenticación mutua**: solo conecta un cliente con certificado firmado por la CA de la institución | `SCHED_GRPC_TLS=required` (defecto), `SCHED_GRPC_TLS_CERT/KEY/CLIENT_CA`. Sin los archivos no arranca |
 | Estudiante → consultas (HTTP) | **Token firmado** (JWT EdDSA/Ed25519) por la institución, con vida corta; el contexto del estudiante sale del token ([ADR 0004](adr/0004-contexto-del-estudiante-en-token-firmado.md)) | `SCHED_AUTH=jwt` (defecto), `SCHED_JWT_*`. Sin llaves no arranca. `/health` y `/ready` quedan sin token |
-| Motor → NATS | Usuario y contraseña (o token), TLS opcional y permisos mínimos: el usuario solo publica en `<prefijo>.catalog.>` y usa la API de su stream | `SCHED_NATS_USER/PASSWORD/TOKEN`, `SCHED_NATS_TLS_CA`, `deploy/nats/nats.conf` |
+| Motor → NATS | Usuario y contraseña (o token), TLS opcional y permisos mínimos: el usuario `ingest` solo publica en `<prefijo>.catalog.>` y usa la API de su stream; el usuario `query` solo lee | `SCHED_NATS_USER/PASSWORD/TOKEN`, `SCHED_NATS_TLS_CA`, `deploy/nats/nats.conf` |
+| Motor → NATS (dos usuarios) | `ingest` publica y depura el historial; `query` (las réplicas de consulta) solo lo lee, así que una réplica comprometida no puede alterarlo | `NATS_INGEST_PASSWORD`, `NATS_QUERY_PASSWORD`, `deploy/nats/nats.conf` |
 | Internet → balanceador | Traefik sin panel, con límite de solicitudes por IP y simultáneas, y de tamaño del cuerpo | etiquetas de `engine` en `deploy/docker-compose.yml` |
+| Traefik → Docker | Traefik **no** monta el socket de Docker: un `docker-socket-proxy` de solo lectura (solo `CONTAINERS`) le deja ver qué réplicas hay | servicio `docker-socket-proxy` en `deploy/docker-compose.yml` |
+| Puertos del equipo | Los puertos publicados escuchan solo en `127.0.0.1`; abrirlos a la red es una decisión explícita | `SCHED_BIND` en `deploy/.env` |
 | Dentro del motor | Límites de cursos, ventanas e ids por solicitud, tamaño de cuerpo y tiempo máximo de búsqueda | `SCHED_MAX_*`, `SCHED_SEARCH_TIMEOUT_MS` |
 
 ```mermaid
@@ -104,9 +107,14 @@ Criterios que guían estos controles:
   `deploy/setup-dev.sh` y están en `.gitignore`. En producción los entrega el gestor de secretos
   de la institución.
 
+Los contenedores de `deploy/` también llevan límites de memoria y CPU, comprobaciones de salud
+(*healthchecks*) y versiones de imagen fijas (`nats:2.15.0-alpine`, `traefik:v3.7.19`): detalle en
+[`deploy/README.md`](../deploy/README.md). Las revisiones automáticas de seguridad de la CI (CodeQL,
+Trivy, Dependabot) están en [CONTRIBUTING.md](../CONTRIBUTING.md#revisiones-automáticas-ci) y la política para reportar fallos en
+[SECURITY.md](../SECURITY.md).
+
 Pendiente (no cubierto aquí): el WebSocket de avisos en vivo, cuando exista, debe verificar el
-mismo token al abrirse; la rotación automática de certificados; y un proxy de solo lectura para el
-socket de Docker de Traefik en lugar de montarlo directamente.
+mismo token al abrirse; y la rotación automática de certificados.
 
 ## Recorrido de los datos
 
@@ -272,6 +280,7 @@ interna** (Prometheus): no lo publique al host ni lo ponga detrás del balancead
 | `sched_replica_stale` | gauge 0/1 | `1` si la réplica está desactualizada ([ADR 0003](adr/0003-replica-del-catalogo.md)) |
 | `sched_replica_ready` | gauge 0/1 | Lo mismo que `/ready`: `1` si la instancia recibe tráfico (incluye que ya se calentó) |
 | `sched_warmup_duration_seconds` | gauge | Segundos que duró el calentamiento de la JVM; `-1` mientras no ha terminado (solo roles `query` y `all` con `SCHED_WARMUP=on`) |
+| `sched_warmup_failed` | gauge 0/1 | `1` si el calentamiento terminó con una excepción: la instancia queda lista igualmente, pero conviene mirar el log |
 | `sched_warmup_searches` | gauge | Solicitudes sintéticas que ejecutó el calentamiento. No cuentan en `sched_search_*` ni en `sched_http_*` |
 | `sched_follower_lag` | gauge | Mensajes del historial que el follower aún no lee (`0` = al día) |
 | `sched_follower_resyncs_total` | contador | Veces que el follower perdió NATS y empezó a releer el historial |
@@ -338,6 +347,7 @@ corren. Todas caben en `verify` (la más lenta tarda unos 10 s); no hizo falta u
 | Cambiar el contrato con la institución | `proto/src/main/proto/institution/v1/`, más `Convert` y el adaptador gRPC |
 | Cambiar cómo se guarda el historial | Una nueva implementación de `CatalogLog`, conectada en `server` |
 | Medir algo nuevo del núcleo | Un método en el puerto `EngineMetrics` (`application`), llamado desde el caso de uso, e implementado con Micrometer en `server` (`MicrometerEngineMetrics`); documentarlo en [Observabilidad](#observabilidad) |
-| Agregar una regla de arquitectura | `quality/src/test/java/sched/architecture/ArchitectureTest.java` |
+| Agregar una regla de arquitectura | `quality/src/test/java/sched/architecture/ArchitectureTest.java` (los adaptadores nuevos bajo `sched.adapters` se descubren solos; no hay que registrarlos) |
+| Agregar un módulo Maven nuevo | Declararlo en el `pom.xml` raíz y añadir su línea `COPY <módulo>/pom.xml <módulo>/` en la etapa `deps` del [`Dockerfile`](../Dockerfile); si falta, la imagen no compila ([CONTRIBUTING](../CONTRIBUTING.md#módulos-nuevos-y-el-dockerfile)) |
 
 Para las convenciones de trabajo, ver [CONTRIBUTING.md](../CONTRIBUTING.md).

@@ -44,8 +44,20 @@ los adaptadores no dependen entre sí, nada depende de `server` ni de `simulatio
 entre paquetes de primer nivel. Si sientes que necesitas importar algo "hacia afuera",
 probablemente falta un puerto en `application` (así se midió el motor: puerto `EngineMetrics`).
 
+Los adaptadores nuevos se descubren solos: la regla "no dependen entre sí" mira cada paquete bajo
+`sched.adapters`, así que no hay que registrar el tuyo. Otra regla protege el SDK: el paquete raíz
+`sched.sdk` (la configuración y el `main`, donde se arma todo) lo usan las demás capas del SDK, nunca al revés.
+
 [docs/arquitectura.md](docs/arquitectura.md#dónde-agregar-cosas) indica dónde va cada tipo de
 cambio.
+
+### Módulos nuevos y el Dockerfile
+
+Si agregas un módulo Maven (una carpeta con su `pom.xml`, declarada en el `pom.xml` raíz), añade también su línea
+`COPY <módulo>/pom.xml <módulo>/` en la etapa `deps` del [`Dockerfile`](Dockerfile). Esa etapa copia **solo los `pom.xml`**
+para bajar las dependencias una vez y guardarlas en una capa de Docker; si falta tu módulo, `docker build` falla al leer el
+proyecto. Además, el [`.dockerignore`](.dockerignore) deja fuera de la imagen todo lo que no hace falta (secretos, `bench/`, `deploy/`,
+entornos virtuales): si tu módulo necesita un archivo que ahí se excluye, revísalo.
 
 ## Comandos útiles
 
@@ -166,6 +178,8 @@ virtual limpio por suite; aquí con [`uv`](https://docs.astral.sh/uv/), con `pyt
 uv venv -p 3.12 /tmp/venv-bench && uv pip install -p /tmp/venv-bench -r bench/requirements.txt pytest
 (cd bench && ..//tmp/venv-bench/bin/python -m pytest -q -rs)
 # igual con lab/ y university/ (cambia el nombre del entorno y la carpeta; el entorno vive fuera del repo)
+# university/ separa lo que necesita la imagen (requirements.txt) de lo que solo necesitan las pruebas (requirements-dev.txt: pytest, httpx...):
+#   uv pip install -p /tmp/venv-university -r university/requirements-dev.txt
 ```
 
 - `bench`: los tests de `test_import_planes.py` que leen PDF del ITM se omiten si no existe

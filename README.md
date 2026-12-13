@@ -272,7 +272,8 @@ Se ejecuta también en la integración continua (trabajo `e2e` de [`ci.yml`](.gi
 | [Solución de problemas](docs/solucion-de-problemas.md) | Errores comunes al compilar, arrancar o desplegar |
 | [Decisiones de arquitectura (ADR)](docs/adr/) | Por qué el motor es como es: 0001 hexagonal, 0002 roles, 0003 réplica, 0004 token, 0005 varias instancias, 0006 mejores combinaciones, 0007 SDK (implementado), 0008 a 0011 de calidad (propuestos), 0012 laboratorio de pruebas |
 | [Atributos de calidad](docs/calidad/README.md) | Ficha de contexto, supuestos, priorización y los escenarios E1 a E5 |
-| [Cómo contribuir](CONTRIBUTING.md) | Flujo de trabajo, regla de capas, pruebas, cobertura, commits y ADRs |
+| [Cómo contribuir](CONTRIBUTING.md) | Flujo de trabajo, regla de capas, pruebas, cobertura, revisiones de la CI, commits y ADRs |
+| [Seguridad](SECURITY.md) | Cómo reportar una vulnerabilidad y qué nunca debe llegar al repositorio |
 | [Prueba de punta a punta](#prueba-de-punta-a-punta-universidad--sdk--motor) | `scripts/e2e-universidad.sh`: universidad, SDK y motor juntos, con Docker, en un comando |
 | [Prueba de carga](bench/README.md) | Metodología, resultados y las condiciones en que se midió cada cifra |
 | [Laboratorio de pruebas](lab/README.md) | Página web local para generar escenarios (estudiantes por semestre), lanzar la prueba de carga y verla en vivo, correr el experimento, comparar corridas y encender la demo; corre en un contenedor |
@@ -343,12 +344,16 @@ configuración y criterios en [docs/arquitectura.md](docs/arquitectura.md#seguri
 
 - **Ingesta gRPC con mTLS** (`SCHED_GRPC_TLS=required`): sin certificado de servidor, llave y CA de clientes, no arranca.
 - **API HTTP con token firmado** (`SCHED_AUTH=jwt`): sin token válido, `401`. `/health` y `/ready` quedan abiertos.
-- **NATS con credenciales y TLS** y permisos limitados; **Traefik sin panel** y con límites por IP, de solicitudes simultáneas y de tamaño.
+- **NATS con credenciales y TLS** y dos usuarios (`ingest` publica, `query` solo lee); **Traefik sin panel**, con límites por IP, de solicitudes simultáneas y de tamaño, y sin acceso directo al socket de Docker (lo lee por un proxy de solo lectura).
+- **Puertos solo locales:** los puertos de `deploy/` escuchan en `127.0.0.1` y solo se abren a tu red con `SCHED_BIND=0.0.0.0`, a propósito. Los contenedores llevan límites de memoria y CPU, comprobaciones de salud e imágenes con versión fija.
+- **Errores sin filtrar datos internos:** los `5xx` de la API devuelven un JSON con un mensaje fijo, sin el texto de la excepción.
 - **Sin datos personales en el motor:** no hay base de datos y los logs nunca incluyen el token.
 - **Secretos fuera del repositorio:** `deploy/setup-dev.sh` genera los de desarrollo (ignorados por git).
   `SCHED_AUTH=none` y `SCHED_GRPC_TLS=disabled` existen solo para desarrollo y pruebas, y el motor lo advierte al arrancar.
 
 Qué debe hacer la institución: [contrato](docs/contrato-institucion.md#seguridad-qué-debe-hacer-la-institución).
+
+**Si encuentras una vulnerabilidad**, no abras un issue público: sigue [SECURITY.md](SECURITY.md) (cómo reportarla y qué nunca debe subirse al repositorio). Las revisiones automáticas de la CI (CodeQL, Trivy, Dependabot) están en [CONTRIBUTING.md](CONTRIBUTING.md#revisiones-automáticas-ci).
 
 ## Estado actual y pendientes
 
@@ -366,7 +371,7 @@ Qué debe hacer la institución: [contrato](docs/contrato-institucion.md#segurid
 - **SDK de integración, lo que falta**: métricas, detección de cambios de menor latencia (CDC; la lectura incremental ya está, [ADR 0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md)) y la guía de instalación para universidades reales. La versión base ya existe ([`sdk/`](sdk/README.md), [ADR 0007](docs/adr/0007-sdk-de-integracion-propio.md)).
 - **Avisos de cupo en vivo por WebSocket** y, cuando exista, verificar el mismo token al abrirlo.
 - ADR todavía *Propuestos* y sin implementar: [0008](docs/adr/0008-grupos-llenos-en-el-pico-de-matricula.md) (grupos llenos en el pico), [0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md) (detección de cambios en el SDK) y [0011](docs/adr/0011-repartir-la-demanda-entre-grupos.md) (repartir la demanda).
-- Rotación automática de certificados y un proxy de solo lectura para el socket de Docker de Traefik (ver [arquitectura](docs/arquitectura.md#seguridad)).
+- Rotación automática de certificados (ver [arquitectura](docs/arquitectura.md#seguridad)).
 
 ## Nota histórica: la comparación con Rust
 

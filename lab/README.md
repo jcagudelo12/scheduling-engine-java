@@ -302,7 +302,7 @@ lab/run-demo.sh stop
 - **No se ve dentro de la página.** El motor envía a propósito `frame-ancestors 'none'` para que ninguna otra página lo
   pueda incrustar; por eso la demo se abre en otra pestaña.
 - **Seguridad.** Los puertos quedan **solo en `127.0.0.1`** (el archivo `lab/docker-compose.demo.yml` los limita; el de
-  `deploy/` los abre a toda la red y no se modifica). Las llaves y contraseñas son de **desarrollo**. **Nunca** exponga
+  `deploy/` los deja por defecto también en `127.0.0.1`, pero la demo lo fija igualmente aunque alguien defina `SCHED_BIND`). Las llaves y contraseñas son de **desarrollo**. **Nunca** exponga
   la demo a una red ni a internet.
 - **El token vale 10 minutos** (el motor rechaza tokens más largos): si el cliente web responde 401, genere otro.
 - **No a la vez que las pruebas.** Con la demo encendida (o arrancando) no se pueden lanzar pruebas de carga ni

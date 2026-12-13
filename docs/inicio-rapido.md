@@ -64,13 +64,13 @@ Para crear otros, ver [simulador.md](simulador.md).
 Levanta lo mismo que en un despliegue real (ver [arquitectura.md](arquitectura.md)): NATS, una
 instancia de ingesta, tres instancias de consulta y Traefik como balanceador, **con la seguridad
 activada** ([Seguridad](arquitectura.md#seguridad)): TLS con autenticación mutua en la ingesta,
-NATS con usuario y TLS, y token firmado en la API HTTP. Los secretos de desarrollo se generan con
+NATS con dos usuarios y TLS, y token firmado en la API HTTP. Los secretos de desarrollo se generan con
 un script y no se versionan. Hace falta `openssl` para el script; el simulador de institución
 corre en un contenedor.
 
 ```sh
 # 1. Generar los secretos de desarrollo: certificados (deploy/certs), llaves del token
-#    (deploy/keys) y la contraseña de NATS (deploy/.env). Una sola vez.
+#    (deploy/keys) y las contraseñas de NATS (deploy/.env). Una sola vez.
 deploy/setup-dev.sh
 
 # 2. Construir y levantar (la primera vez tarda unos minutos)
@@ -154,6 +154,11 @@ docker run --rm --network host -v "$PWD/deploy/certs/client:/certs:ro" fullstory
 docker compose -f deploy/docker-compose.yml up -d --scale engine=5
 ```
 
+- Los puertos publicados (`8080` y `50051`) escuchan **solo en `127.0.0.1`**: únicamente tu equipo llega a ellos. Para abrirlos
+  a propósito a tu red local, pon `SCHED_BIND=0.0.0.0` en `deploy/.env` (detalle y riesgos en
+  [`deploy/README.md`](../deploy/README.md#quién-puede-conectarse-puertos-y-red-local)).
+- Cada contenedor tiene tope de memoria y CPU (configurable), un *healthcheck* y una versión de imagen fija; Traefik lee Docker
+  a través de un proxy de solo lectura, no del socket completo (ver [`deploy/README.md`](../deploy/README.md)).
 - No hay panel de Traefik ni monitoreo de NATS expuestos en el host (el panel está desactivado y
   NATS solo es alcanzable dentro de la red de Docker). Para depurar NATS, publique
   `127.0.0.1:4222:4222` en `deploy/docker-compose.yml`, solo en esa interfaz.
@@ -165,10 +170,11 @@ docker compose -f deploy/docker-compose.yml up -d --scale engine=5
 
 | Servicio | Rol (`SCHED_ROLE`) | Puertos en el host |
 |---|---|---|
-| `nats` | JetStream con el historial del catálogo; usuario y contraseña, TLS y permisos mínimos | ninguno, solo red interna |
-| `ingest` | `ingest`: recibe los datos de la institución (una sola instancia); solo con mTLS | gRPC `50051` (TLS con certificado de cliente obligatorio) |
+| `nats` | JetStream con el historial del catálogo; dos usuarios (`ingest` publica, `query` solo lee), TLS y permisos mínimos | ninguno, solo red interna |
+| `ingest` | `ingest`: recibe los datos de la institución (una sola instancia); solo con mTLS | gRPC `127.0.0.1:50051` (TLS con certificado de cliente obligatorio) |
 | `engine` | `query`: atiende estudiantes con token firmado; escalable | ninguno, solo red interna |
-| `lb` | Traefik frente a `engine`; solo enruta a réplicas `healthy`; límites por IP y de cuerpo | HTTP `8080` |
+| `lb` | Traefik frente a `engine`; solo enruta a réplicas `healthy`; límites por IP y de cuerpo | HTTP `127.0.0.1:8080` |
+| `docker-socket-proxy` | Deja a Traefik leer qué contenedores hay sin darle el socket de Docker completo (solo lectura de `CONTAINERS`) | ninguno, red interna `socket` |
 | `prometheus`, `grafana`, `cadvisor` | Solo con `--profile observability`: métricas, tableros y consumo por contenedor ([ver el motor en el navegador](#ver-el-motor-en-el-navegador)) | `127.0.0.1:9090` (Prometheus) y `127.0.0.1:3000` (Grafana); cAdvisor ninguno |
 | `simulator` | Institución simulada (con certificado de cliente); solo con `run`, no arranca con `up` | ninguno |
 
@@ -451,13 +457,13 @@ entradas sintéticas (ids `warmup-N`, sin datos de estudiantes) generadas con se
 (`GenerateCombinations`, `SuggestAlternatives`) con el mismo solver, tope de resultados y tiempo máximo, por los controladores y por el mismo
 `JsonMapper` de Spring MVC. Con `SCHED_AUTH=jwt` también verifica firmas EdDSA, con un verificador **aparte** y una llave Ed25519 efímera (generada en
 memoria, descartada al terminar, nunca registrada en el verificador real, ni en disco ni en logs): no abre ningún atajo de seguridad. No toca las
-métricas `sched_search_*` ni `sched_http_*` (usa `EngineMetrics.NOOP` y no pasa por los filtros HTTP); lo suyo está en `sched_warmup_duration_seconds` y
+métricas `sched_search_*` ni `sched_http_*` (usa `EngineMetrics.NOOP` y no pasa por los filtros HTTP); lo suyo está en `sched_warmup_duration_seconds`, `sched_warmup_failed` (`1` si falló) y
 `sched_warmup_searches`.
 
 **Cuándo termina.** Cada segundo mide cuánto tiempo de compilación JIT se acumuló (`CompilationMXBean`). Termina cuando, pasados `SCHED_WARMUP_MIN_S`,
 **3 ventanas seguidas** compilan menos de 30 ms, o a los `SCHED_WARMUP_MAX_S` pase lo que pase. Medido en el entorno de la prueba (2 núcleos): 18-33 s
 (el log lo dice: `calentamiento terminado: duración=… búsquedas=… motivo=…`). Si el calentamiento falla con una excepción, se registra y la instancia se
-marca lista igualmente; nunca la deja `503` para siempre. Se hace **una sola vez por proceso**: si después la réplica queda `stale` y se recupera,
+marca lista igualmente (y el gauge `sched_warmup_failed` pasa a `1`); nunca la deja `503` para siempre. Se hace **una sola vez por proceso**: si después la réplica queda `stale` y se recupera,
 `/ready` vuelve a `200` sin calentar otra vez. Al apagar el contexto se interrumpe.
 
 | Variable | Por defecto | Qué hace |
@@ -553,7 +559,7 @@ el log.**
 | `SCHED_GRPC_TLS_CERT` | (ninguno) | PEM con el certificado del servidor de ingesta (y su cadena) |
 | `SCHED_GRPC_TLS_KEY` | (ninguno) | PEM PKCS#8 con la llave privada del servidor |
 | `SCHED_GRPC_TLS_CLIENT_CA` | (ninguno) | PEM con la CA que firma los certificados de cliente de la institución |
-| `SCHED_NATS_USER`, `SCHED_NATS_PASSWORD` | (ninguno) | Credenciales del motor en NATS |
+| `SCHED_NATS_USER`, `SCHED_NATS_PASSWORD` | (ninguno) | Credenciales del motor en NATS. En `deploy/` la ingesta usa el usuario `ingest` y las réplicas de consulta el usuario `query` (solo lectura) |
 | `SCHED_NATS_TOKEN` | (ninguno) | Alternativa a usuario y contraseña (son excluyentes) |
 | `SCHED_NATS_TLS_CA` | (ninguno) | PEM con la CA que firmó el certificado de NATS: activa TLS hacia NATS (use `SCHED_NATS_URL=tls://host:4222`) |
 
