@@ -62,9 +62,10 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>Con las variables {@code FREE_DAYS=saturday,friday}, {@code MAX_DAILY_MINUTES=360} y {@code MIN_CREDITS=12} cada
  * solicitud lleva además esos filtros estrictos (se suman a los que ya traiga la solicitud); sin ellas, ninguno.
  *
- * <p>Con {@code DROP_ORDER=random:<semilla>[:<k>]} cada solicitud de {@code /combinations} marca como quitables {@code k}
- * de sus cursos (todos si se omite {@code k}) en un orden aleatorio reproducible (la semilla y el número de solicitud lo
- * fijan), como lo haría un estudiante que manda {@code drop_order} (ADR 0020); las de {@code /alternatives} no cambian.
+ * <p>Con {@code DROP_ORDER=random:<semilla>[:<k>]} cada solicitud de {@code /combinations} y de {@code /alternatives}
+ * marca como quitables {@code k} de sus cursos (todos si se omite {@code k}) en un orden aleatorio reproducible (la
+ * semilla y el número de solicitud lo fijan), como lo haría un estudiante que manda {@code drop_order} (ADR 0020 y
+ * su nota sobre {@code /alternatives}); en {@code /alternatives} nunca se marcan los cursos de grupos ya inscritos.
  * Sin ella no cambia nada, y la línea canónica solo agrega {@code dropped=[...]} cuando se quitó algún curso.
  *
  * <p>{@code timeout_ms = 0} busca sin tiempo máximo (puede tardar muchísimo: úselo solo con una muestra). Se
@@ -248,7 +249,10 @@ public final class SearchEffort {
                     int results = 0;
                     String canonical;
                     try {
-                        Alternatives response = suggest.execute(student, selection, enrolled);
+                        Alternatives response = DROP_MODE == null
+                                ? suggest.execute(student, selection, enrolled)
+                                : suggest.execute(student, selection, enrolled,
+                                        DROP_MODE.orderFor(droppable(student, selection, enrolled), i));
                         results = response.alternatives().size();
                         canonical = dump == null ? null : canonical(response);
                     } catch (AppException e) {
@@ -268,6 +272,14 @@ public final class SearchEffort {
                 System.err.printf(Locale.ROOT, "pasada %d/%d: %.1f s%n", pass, passes, (System.nanoTime() - t0) / 1e9);
             }
         }
+    }
+
+    /** Los cursos que se pueden quitar de una solicitud de alternativas: todos menos los de grupos ya inscritos. */
+    private static List<CourseId> droppable(
+            StudentContext student, Map<CourseId, SectionId> selection, Set<SectionId> enrolled) {
+        return student.eligibleCourses().stream()
+                .filter(course -> !enrolled.contains(selection.get(course)))
+                .toList();
     }
 
     private static StudentContext student(JsonNode body) {
@@ -350,6 +362,9 @@ public final class SearchEffort {
                 .append(" complete=").append(a.complete()).append(" without=").append(a.coursesWithoutOptions());
         if (a.emptyReason() != null) {
             sb.append(" empty=").append(a.emptyReason());
+        }
+        if (!a.droppedCourses().isEmpty()) {
+            sb.append(" dropped=").append(a.droppedCourses());
         }
         for (Alternatives.Alternative alt : a.alternatives()) {
             sb.append(" | ").append(ids(alt.schedule())).append(" d=").append(alt.distance())
