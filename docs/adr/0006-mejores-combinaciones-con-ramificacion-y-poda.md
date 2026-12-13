@@ -25,7 +25,7 @@ válida; la solución debe seguir siendo **exacta**.
 | Días libres | Estricto | Días sin ninguna clase |
 | Máximo de horas por día | Estricto | Tope de horas de clase en un mismo día |
 | Sede | Estricto | Solo grupos de las sedes elegidas |
-| Prioridad por materia | Para alternativas | Orden en que se sacrifican materias si no hay solución con todas |
+| Prioridad por materia | Para alternativas | Orden en que se sacrifican materias si no hay solución con todas (hecho en `/combinations`, ADR 0020; pendiente en alternativas) |
 
 Los filtros estrictos se aplican **antes** de la búsqueda, descartando grupos, lo que reduce el
 árbol de búsqueda.
@@ -213,3 +213,7 @@ comparación lexicográfica se detenía en el primer criterio con cota floja (d�
 Una solicitud **sin `criteria`** ya no se ordena solo por la penalización de `avoid`: usa `seats` ("más cupo primero"), con `avoid` antes si el estudiante lo pidió.
 Es configurable (`SCHED_DEFAULT_CRITERIA`; vacío = el orden anterior) y `"criteria": []` pide "ninguno". Esto manda esas solicitudes por la búsqueda con criterios
 descrita arriba (el solver no cambia), que cuesta más que la de un solo costo. Decisión, medidas y consecuencias: [ADR 0019](0019-orden-por-defecto-mas-cupo-primero.md).
+
+## Nota (2026-12-13): prioridad por materia en /combinations
+
+La prioridad por materia (qué materia sacrificar primero cuando no hay solución con todas) quedó **hecha para `POST /combinations`**: el estudiante manda `drop_order` y el motor devuelve el mejor horario con el conjunto de materias más valioso que sí quepa, informando `dropped_courses`. Se resuelve en la capa de aplicación, con n + 1 búsquedas y sin tocar el solver; ver el [ADR 0020](0020-prioridad-por-materia-en-combinaciones.md). **Sigue pendiente en `/alternatives`**, que continúa exigiendo todos los cursos.
