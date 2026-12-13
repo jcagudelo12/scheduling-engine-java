@@ -138,16 +138,17 @@ arrancar:
     anterior ← foto; guardar(seq)
     abrir UN stream SyncChanges y mantenerlo
 
-repetir cada intervalo (adaptable: 0,5 a 2 s; ver "El intervalo de lectura"):
+repetir cada intervalo (adaptable: 0,2 a 2 s; ver "El intervalo de lectura"):
     actual ← fuente.leer()                      # incremental o completa, ver "Cómo detecta los cambios"; si falla: avisar y esperar
     si Diferencias.entre(anterior, actual) es RecargaCompleta:  carga completa
-    si no, para cada cambio, en orden:
-        seq ← ultimoSeq + 1
-        según canal.enviar(seq, cambio) (esperando la respuesta antes del siguiente):
-            Ack             → ultimoSeq ← seq; anterior ← anterior + cambio; guardar
-            ResyncRequerido → carga completa (con seq = ultimoSeq + 1) y terminar el ciclo
-            Rechazado       → avisar el motivo y carga completa (el seq rechazado NO se consumió)
-            CanalCaido      → reconectar (1, 2, 4... 30 s) y reenviar el MISMO seq
+    si no, enviar los cambios, en orden, con una ventana de hasta SDK_ENVIOS_EN_VUELO (32) sin confirmar:
+        escribir (seq = ultimoSeq + 1 + en vuelo, cambio) mientras haya lugar en la ventana
+        esperar la respuesta del MÁS ANTIGUO en vuelo (el motor responde una por evento y en orden):
+            Ack             → ultimoSeq ← seq; anterior ← anterior + cambio; guardar     # solo avanza sobre lo contiguo
+            ResyncRequerido → descartar las respuestas de lo que seguía en vuelo; carga completa (seq = ultimoSeq + 1); terminar el ciclo
+            Rechazado       → avisar el motivo; igual (el seq rechazado NO se consumió)
+            CanalCaido      → reconectar (1, 2, 4... 30 s) y reenviar TODO lo sin confirmar, en orden y con los MISMOS seq
+        # con SDK_ENVIOS_EN_VUELO=1 es el envío de uno en uno de antes: escribir y esperar su respuesta
 
 apagar (SIGTERM):
     dejar de leer, terminar el cambio en curso, cerrar el stream, guardar el estado
@@ -194,7 +195,7 @@ sirve para lo que la marca no ve (borrados y créditos o tope). Por eso se calcu
 defecto; 0 = en todos los ciclos) desde la última. Hasta el 2026-12-09 era "1 de cada 5 ciclos"; se cambió a **tiempo** porque con el
 intervalo adaptable (ver abajo) los ciclos duran entre 0,5 y 2 s, y contar ciclos habría puesto cuatro veces más huellas en pleno día de
 matrícula. Los cambios de cupo y los grupos nuevos tienen marca y se ven en **cada** ciclo; un borrado o un cambio de créditos se ve a lo sumo
-`SDK_HUELLA_CADA_MS` más un intervalo después (~12 s en reposo, ~10,5 s con actividad), y nunca más tarde que la lectura completa de
+`SDK_HUELLA_CADA_MS` más un intervalo después (~12 s en reposo, ~10,2 s con actividad desde que el piso del intervalo es 200 ms), y nunca más tarde que la lectura completa de
 respaldo (60 s, también por tiempo). La tabla del peor caso está en
 [sdk/README.md](../sdk/README.md#retraso-de-lo-que-solo-ve-la-huella). `SDK_HUELLA_CADA` (en ciclos) se sigue aceptando y se convierte a tiempo.
 
@@ -204,7 +205,7 @@ lectura?":
 
 ```
 siguiente(huboCambios, duracionLectura):
-    si huboCambios:                      base ← MIN (500 ms);  vacios ← 0         # baja de golpe
+    si huboCambios:                      base ← MIN (200 ms);  vacios ← 0         # baja de golpe
     si no: vacios++; si vacios ≥ K (3):  base ← min(MAX (2 s), base × 1,5); vacios ← 0   # sube despacio
     piso ← duracionLectura × 5                                                    # protección de la base
     devolver max(base, piso)                                                      # puede superar a MAX si la base va lenta
@@ -230,13 +231,16 @@ Decisiones, y por qué:
   secuencia), así que el agente no necesita recordar nada para empezar bien.
 - **`anterior` avanza con cada `Ack`**, no al final del ciclo. Si el ciclo se interrumpe, el siguiente compara contra lo
   que el motor **sí** aceptó: no se pierde ni se duplica nada.
-- **Un solo stream `SyncChanges`, y se espera cada respuesta.** Cerrar un stream marca las réplicas como
-  desactualizadas (`stale`) hasta el siguiente cambio aplicado, así que no se abre uno por evento. Esperar la respuesta
-  mantiene el orden y permite reaccionar al instante a un `resync_required` o `rejected`.
+- **Un solo stream `SyncChanges`; las respuestas se leen en orden.** Cerrar un stream marca las réplicas como
+  desactualizadas (`stale`) hasta el siguiente cambio aplicado, así que no se abre uno por evento. Hasta el 2026-12-13 se
+  esperaba cada respuesta antes de enviar el siguiente evento; ahora puede haber hasta `SDK_ENVIOS_EN_VUELO` sin confirmar
+  (la ingesta es idempotente por `seq` y responde una vez por evento y en orden), y la primera respuesta que llega es
+  siempre la del más antiguo. Se sigue reaccionando a un `resync_required` o `rejected` en cuanto llega su respuesta.
+  Detalle y reglas en [sdk/README.md](../sdk/README.md#envío-en-ventana-varios-cambios-sin-esperar-cada-confirmación).
 - **Tras `Rejected`, carga completa.** El `seq` rechazado **no se consumió**: la carga usa `ultimoSeq + 1`, que reinicia
   la secuencia del motor. (La primera versión de esta propuesta sumaba uno al `seq` aunque hubiera rechazo, lo que dejaba
   un hueco.) Reenviar el mismo evento no sirve: volvería a ser rechazado.
-- **Tras una caída del stream, reenviar el último cambio sin confirmar con el mismo `seq`**; si el motor responde
+- **Tras una caída del stream, reenviar todo lo sin confirmar, en orden y con los mismos `seq`** (con envío de uno en uno, el último cambio); si el motor responde
   `resync_required`, carga completa. El [diagrama del contrato](contrato-institucion.md) dice carga completa ante la
   duda; ambas opciones son seguras, y reenviar evita retransmitir todo el catálogo por un corte breve.
 - **Validar antes de enviar.** El motor descarta una carga completa entera si un solo grupo es inválido. El SDK aplica las

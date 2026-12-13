@@ -328,15 +328,16 @@ stream**, y con los `seq` en el mismo orden de siempre. Lo que se conserva y por
 | `resync_required` o `rejected` | Como antes: carga completa. Antes, se leen y descartan las respuestas de lo que aún iba en vuelo (el motor responde todas: tras un hueco, cada evento pide resincronizar) para dejar el stream limpio; el resto de los cambios del ciclo se descarta porque la carga lee la base de nuevo |
 | Apagar | No se escribe nada nuevo, pero se espera (con `SDK_TIMEOUT_RESPUESTA_MS`) la confirmación de lo que ya iba en vuelo; si el stream falla mientras se apaga, no se reconecta |
 
+**Medido** (día de matrícula, 8.000 estudiantes, una corrida por valor; [detalle](../bench/results/dia-de-matricula.md#qué-ventana-por-defecto-1-8-32-y-64)): el envío tarda 1,62 ms por cambio de uno en uno y ~0,85 ms con 8, 32 o 64 en vuelo; el retraso del SDK p50 baja de 0,46 a ~0,28 s y la CPU del SDK de 27 a 15 %. La ganancia está en pasar de 1 a 8; de 8 a 64 no se distingue del ruido (por eso 32). Ojo: el trabajo por confirmación del lado del SDK (copiar la foto, escribir el estado) pesaba más que la ida y vuelta, así que con ventana se hace por lotes: `anterior` y el archivo de estado se actualizan cada `SDK_ENVIOS_EN_VUELO` confirmaciones, al vaciarse la ventana, al caer el stream y al terminar el ciclo.
+
 `SDK_ENVIOS_EN_VUELO=1` desactiva la ventana y deja el envío de uno en uno exacto de antes. La ventana solo la usa un canal que sepa
 escribir sin esperar (el de gRPC); cualquier otro sigue de uno en uno. La métrica `sdk_envio_duracion_seconds` mide cuánto tarda el envío de
 cada ciclo.
 
-**Límite conocido (igual que antes).** Si el SDK se reinicia justo después de que el motor aplicó un cambio pero antes de leer su `Ack`, al
-volver recalcula las diferencias contra lo último que **sí vio confirmado** y puede volver a enviar ese `seq` con otro contenido (por
-ejemplo, con otro cupo); el motor lo tomaría por repetido y lo ignoraría hasta que otro cambio lo corrija. La ventana no lo agrava en
-esencia (con envío de uno en uno pasaba con un solo cambio), pero el número de cambios expuestos es mayor; la lectura completa de respaldo
-(`SDK_LECTURA_COMPLETA_CADA_MS`) no lo detecta porque compara contra lo que el SDK cree que tiene el motor.
+**Reinicios.** Si el SDK se reinicia con cambios en vuelo no importa lo que el motor alcanzó a aplicar: el arranque siempre hace una **carga
+completa** (`seq = último guardado + 1`) que reemplaza todo el catálogo del motor. Dentro de un mismo proceso, el reenvío tras una caída usa el
+mismo cambio con el mismo `seq`. Por eso el archivo de estado se escribe por lotes (cada `SDK_ENVIOS_EN_VUELO` confirmaciones y al terminar
+cada ciclo): solo sirve para que la numeración siga creciendo entre reinicios.
 
 ## Detección de cambios: modo `incremental` y modo `completa`
 
