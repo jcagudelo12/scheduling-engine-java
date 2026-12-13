@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/AlternativesController.java": {
-    "mtime": 1797124481.1451159,
-    "seen": 1797124502.4385571,
-    "ast_hash": "2f870a4d2e899a449c99c87454fda7a5",
+    "mtime": 1797153761.9717002,
+    "seen": 1797153783.774667,
+    "ast_hash": "dfc3955d5415f2369ff1104357a01e77",
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/AppSecurityHeadersFilter.java": {
@@ -42,9 +42,9 @@
     "semantic_hash": "dc58df54c60cd28ce8a815190afd9e60"
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/CombinationsController.java": {
-    "mtime": 1797124481.1455495,
-    "seen": 1797124502.4398615,
-    "ast_hash": "cd85c31c0ae321b5bad0c9a39cade96f",
+    "mtime": 1797153761.9718597,
+    "seen": 1797153783.7757733,
+    "ast_hash": "41286c5e13554f205684d2117f260d93",
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/HealthController.java": {
@@ -126,15 +126,15 @@
     "semantic_hash": "b344d759903f0c2c507c850437cb685c"
   },
   "adapters/gateway-http/src/main/resources/static/app/js/logic.js": {
-    "mtime": 1796819193.998136,
-    "seen": 1796819212.7793214,
-    "ast_hash": "30b6f1ae35199b2964b4c4cc0647305a",
+    "mtime": 1797153761.972299,
+    "seen": 1797153783.7793784,
+    "ast_hash": "9f474b86f38942cd6cebbf3441d4e767",
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/resources/static/app/js/main.js": {
-    "mtime": 1796819193.9983792,
-    "seen": 1796819212.7793317,
-    "ast_hash": "548a3d27c1ad64a6a8903df055f3dee4",
+    "mtime": 1797153761.9725337,
+    "seen": 1797153783.7793875,
+    "ast_hash": "1208c0687ac74d2a73bbf9f32bc62c37",
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/test/java/sched/adapters/http/AlternativesControllerTest.java": {
@@ -210,9 +210,9 @@
     "semantic_hash": "36f7c98513a3b148852a75b02e733d06"
   },
   "adapters/gateway-http/src/test/js/logic.test.js": {
-    "mtime": 1796819193.9987738,
-    "seen": 1796819212.7836845,
-    "ast_hash": "7520bc69e43ab2898a8cd5db7a7ac7a5",
+    "mtime": 1797153761.9730408,
+    "seen": 1797153783.783549,
+    "ast_hash": "815cce1b9455e2cff54308e065979202",
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/test/js/package.json": {
@@ -312,9 +312,9 @@
     "semantic_hash": "8b2ef33597d007a8e6762a455e94627b"
   },
   "application/src/main/java/sched/application/Alternatives.java": {
-    "mtime": 1796779485.5945377,
-    "seen": 1796779503.436975,
-    "ast_hash": "d03229293de5eb3c71762b732ec0799d",
+    "mtime": 1797153761.9732282,
+    "seen": 1797153783.7880602,
+    "ast_hash": "831447dbb1ebbff4d1b8c19d72c74774",
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/AppException.java": {
@@ -342,9 +342,9 @@
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/Combinations.java": {
-    "mtime": 1797124481.1470058,
-    "seen": 1797124502.4524572,
-    "ast_hash": "467060c622f2b37c185612489b5df752",
+    "mtime": 1797153761.9732282,
+    "seen": 1797153783.7890215,
+    "ast_hash": "2e23210968c60c50e505ad2866273bea",
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/CreditCheck.java": {
@@ -354,9 +354,9 @@
     "semantic_hash": "644d1199f9475bf89c29df6dc2470479"
   },
   "application/src/main/java/sched/application/GenerateCombinations.java": {
-    "mtime": 1797124481.1470058,
-    "seen": 1797124502.4532504,
-    "ast_hash": "e59aa2610c3be61e2239402a40efd31e",
+    "mtime": 1797153761.973448,
+    "seen": 1797153783.7897613,
+    "ast_hash": "f3c2bb785f9ac5b55bd786b021354273",
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/IngestCatalog.java": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/SuggestAlternatives.java": {
-    "mtime": 1797124481.1470058,
-    "seen": 1797124502.4548109,
-    "ast_hash": "a52c6db24a12efa07cb23f188be6803d",
+    "mtime": 1797153761.9737048,
+    "seen": 1797153783.7912421,
+    "ast_hash": "d713a3bb877699ad32466281857a29e9",
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/ports/CatalogLog.java": {
@@ -888,9 +888,9 @@
     "semantic_hash": "ab50dd89da7da2346b28003352eeeeeb"
   },
   "pom.xml": {
-    "mtime": 1797137789.72943,
-    "seen": 1797137810.978559,
-    "ast_hash": "86b134b8bef3069209e05ebe21c3d34d",
+    "mtime": 1797138329.0152888,
+    "seen": 1797153783.816565,
+    "ast_hash": "e0859840c412025574e1271e9b5192e3",
     "semantic_hash": ""
   },
   "proto/pom.xml": {
@@ -936,9 +936,9 @@
     "semantic_hash": "bcba01bca65d578b7b53a5c9c0905f4a"
   },
   "server/src/main/java/sched/server/EngineConfig.java": {
-    "mtime": 1797124481.152006,
-    "seen": 1797124502.4857569,
-    "ast_hash": "cfe711a4ade0becd9ca9b69e36dd308f",
+    "mtime": 1797153761.984411,
+    "seen": 1797153783.8223238,
+    "ast_hash": "6876a314f428a8e353c1f02cfab76814",
     "semantic_hash": ""
   },
   "server/src/main/java/sched/server/GrpcCredentials.java": {
@@ -990,9 +990,9 @@
     "semantic_hash": "99f4e1f464ce4b298c7d9205489fe822"
   },
   "server/src/main/java/sched/server/Warmup.java": {
-    "mtime": 1797124481.152006,
-    "seen": 1797124502.4864235,
-    "ast_hash": "9598cca506b91fda34be5a178ea9399b",
+    "mtime": 1797153761.984581,
+    "seen": 1797153783.8231955,
+    "ast_hash": "381ef0ac58f8aa1f53adbb19fca03890",
     "semantic_hash": ""
   },
   "server/src/main/java/sched/server/WarmupCases.java": {
@@ -1032,10 +1032,10 @@
     "semantic_hash": ""
   },
   "server/src/test/java/sched/server/ExportRequestCasesTest.java": {
-    "mtime": 1795484222.5040903,
-    "seen": 1796779503.4387887,
-    "ast_hash": "561e920f84b674fd833743edde2a4815",
-    "semantic_hash": "561e920f84b674fd833743edde2a4815"
+    "mtime": 1797153761.9848902,
+    "seen": 1797153783.8238688,
+    "ast_hash": "ea575a8ac98e0da5a2f74d418c747d27",
+    "semantic_hash": ""
   },
   "server/src/test/java/sched/server/HttpMetricsFilterTest.java": {
     "mtime": 1795483880.9842477,
@@ -1086,9 +1086,9 @@
     "semantic_hash": ""
   },
   "server/src/test/java/sched/server/WarmupTest.java": {
-    "mtime": 1797124481.152006,
-    "seen": 1797124502.4878201,
-    "ast_hash": "b95774314243129629119a83be0d89c5",
+    "mtime": 1797153761.9852684,
+    "seen": 1797153783.8246567,
+    "ast_hash": "f27b12972b37c81e2eac6e3b7fb7bb52",
     "semantic_hash": ""
   },
   "server/src/test/java/sched/server/WarmupTokensTest.java": {
@@ -1644,9 +1644,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1797124986.0412319,
-    "seen": 1797128992.4864442,
-    "ast_hash": "652b576c07e4236ba6365afa2b9cb419",
+    "mtime": 1797153761.9714324,
+    "seen": 1797153783.837629,
+    "ast_hash": "98a86c97058aba0ba574d2692b9a1617",
     "semantic_hash": ""
   },
   "adapters/README.md": {
@@ -1662,9 +1662,9 @@
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/resources/static/app/index.html": {
-    "mtime": 1796843279.6233113,
-    "seen": 1796843299.3088458,
-    "ast_hash": "39cc9f312eb464b21b7d629c2eb34350",
+    "mtime": 1797153761.97212,
+    "seen": 1797153783.837831,
+    "ast_hash": "e87a0da192ca882d0989dad2ff4b65b6",
     "semantic_hash": ""
   },
   "application/README.md": {
@@ -1674,9 +1674,9 @@
     "semantic_hash": ""
   },
   "bench/README.md": {
-    "mtime": 1797124986.0418139,
-    "seen": 1797128992.4864926,
-    "ast_hash": "fc2d8e72848ee4223e3d0564fa3f8e18",
+    "mtime": 1797153761.9739048,
+    "seen": 1797153783.8379009,
+    "ast_hash": "d4dfec35e09af156ebf1e6bf63e4ecef",
     "semantic_hash": ""
   },
   "bench/requirements.txt": {
@@ -1806,15 +1806,15 @@
     "semantic_hash": ""
   },
   "docs/adr/README.md": {
-    "mtime": 1797137789.7001574,
-    "seen": 1797137811.0093384,
-    "ast_hash": "9669d6db063fbff3807f3ae97caa660c",
+    "mtime": 1797153761.9799595,
+    "seen": 1797153783.8432546,
+    "ast_hash": "cd510afc91fbe4cee6fee0149b52d36c",
     "semantic_hash": ""
   },
   "docs/api-http.md": {
-    "mtime": 1797124986.0449255,
-    "seen": 1797128992.4871433,
-    "ast_hash": "3185d596ab2af99b3c4e6f08db391aed",
+    "mtime": 1797153761.9801342,
+    "seen": 1797153783.8432577,
+    "ast_hash": "651260bdf834c8a0e979caa9347d6373",
     "semantic_hash": ""
   },
   "docs/arquitectura.md": {
@@ -1854,9 +1854,9 @@
     "semantic_hash": "fdd826db859e19ae652639e654793585"
   },
   "docs/conceptos-base.md": {
-    "mtime": 1797137789.7006059,
-    "seen": 1797137811.0097857,
-    "ast_hash": "4c3b7a3217a3928025d7fc44269d8043",
+    "mtime": 1797153761.9804416,
+    "seen": 1797153783.8436823,
+    "ast_hash": "abdced8fafa5115bff4cbcaf6de815c1",
     "semantic_hash": ""
   },
   "docs/contrato-institucion.md": {
@@ -1866,21 +1866,21 @@
     "semantic_hash": ""
   },
   "docs/glosario.md": {
-    "mtime": 1796779485.5962727,
-    "seen": 1796779503.4406893,
-    "ast_hash": "703fb69a0fd4a8c3acde1582dc1f2e32",
+    "mtime": 1797153761.9809413,
+    "seen": 1797153783.8437607,
+    "ast_hash": "294c9c37a12286e36322e1567fe9eb87",
     "semantic_hash": ""
   },
   "docs/inicio-rapido.md": {
-    "mtime": 1797137789.7011642,
-    "seen": 1797137811.0099242,
-    "ast_hash": "7b6d2b4f42d2bd97f37f7284298cba15",
+    "mtime": 1797153761.9811854,
+    "seen": 1797153783.8437638,
+    "ast_hash": "764c3986fe1537998a5197f7c1b6ca17",
     "semantic_hash": ""
   },
   "docs/sdk.md": {
-    "mtime": 1797137789.701508,
-    "seen": 1797137811.0099277,
-    "ast_hash": "e4b42a9c88b395eebc27b41a248233c1",
+    "mtime": 1797153761.981498,
+    "seen": 1797153783.843767,
+    "ast_hash": "3173fcb9202f7112d5bf74fb263507f9",
     "semantic_hash": ""
   },
   "docs/simulador.md": {
@@ -1986,9 +1986,9 @@
     "semantic_hash": ""
   },
   "docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md": {
-    "mtime": 1796933413.307409,
-    "seen": 1796933433.8771183,
-    "ast_hash": "b0ad31be7b48f9cc860c813060091ad8",
+    "mtime": 1797153761.9780955,
+    "seen": 1797153783.8424459,
+    "ast_hash": "551554e00fd2fb6784e0cc6eb489df17",
     "semantic_hash": ""
   },
   "lab/experiment_tab.py": {
@@ -2136,9 +2136,9 @@
     "semantic_hash": ""
   },
   "sdk/docker-compose.yml": {
-    "mtime": 1797124481.1500058,
-    "seen": 1797124502.4805217,
-    "ast_hash": "13077e1285bf0deccedd5cdb77ba1a8e",
+    "mtime": 1797153761.9818501,
+    "seen": 1797153783.8173501,
+    "ast_hash": "64887d3ca781529579199fe517e6a663",
     "semantic_hash": ""
   },
   "sdk/pom.xml": {
@@ -2148,15 +2148,15 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/Configuracion.java": {
-    "mtime": 1796922406.6843681,
-    "seen": 1796922435.1456404,
-    "ast_hash": "757e6ec0c64170bcd0e8003490c17074",
+    "mtime": 1797153761.9823554,
+    "seen": 1797153783.8175647,
+    "ast_hash": "3d85e90c8634e1fc2795063b2945be04",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/Main.java": {
-    "mtime": 1797137789.7311184,
-    "seen": 1797137810.9799283,
-    "ast_hash": "b50b7873e2b0c168bdea531faad808fd",
+    "mtime": 1797153761.9824862,
+    "seen": 1797153783.817568,
+    "ast_hash": "73bea07ecdb2c2dd2459a407a0d32647",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/adaptadores/archivo/EstadoArchivo.java": {
@@ -2166,15 +2166,15 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/adaptadores/grpc/MotorGrpc.java": {
-    "mtime": 1796520184.4485087,
-    "seen": 1796779503.4382951,
-    "ast_hash": "64471d0ad2702d65f1745961e9a1489d",
+    "mtime": 1797153761.9826462,
+    "seen": 1797153783.8176806,
+    "ast_hash": "5f9eaa192097490a3956e4cd8963d7ce",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/CanalDeCambios.java": {
-    "mtime": 1796520184.4485087,
-    "seen": 1796779503.4383132,
-    "ast_hash": "9110f521914f4ae12cd3b1bfdc70c012",
+    "mtime": 1797153761.9829063,
+    "seen": 1797153783.818123,
+    "ast_hash": "b0ae5c81630b060d356d0fa5158d7e03",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/EstadoLocal.java": {
@@ -2226,9 +2226,9 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/Sincronizador.java": {
-    "mtime": 1797124481.151006,
-    "seen": 1797124502.4827943,
-    "ast_hash": "d62df12bc67d6adcda20b657c91114c5",
+    "mtime": 1797153761.9831684,
+    "seen": 1797153783.8193455,
+    "ast_hash": "caf1da62061c54c262adf8aa0a78fd0a",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/dominio/Cambio.java": {
@@ -2256,9 +2256,9 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/dominio/FotoCatalogo.java": {
-    "mtime": 1796520184.449742,
-    "seen": 1796779503.4384766,
-    "ast_hash": "f425bd8ac865147c506f2c8ad0ef651e",
+    "mtime": 1797153761.9833255,
+    "seen": 1797153783.8197494,
+    "ast_hash": "b4f8ba7993c09c68624732c2c98f29e1",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/dominio/Franja.java": {
@@ -2274,9 +2274,9 @@
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/ConfiguracionTest.java": {
-    "mtime": 1796922406.68558,
-    "seen": 1796922435.1485794,
-    "ast_hash": "c6859a969c6e1773a908701fa6ace1e2",
+    "mtime": 1797153761.9834762,
+    "seen": 1797153783.8199537,
+    "ast_hash": "2875ade3894d21ae99e46402be633f61",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/adaptadores/archivo/EstadoArchivoTest.java": {
@@ -2286,9 +2286,9 @@
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/adaptadores/grpc/MotorGrpcTest.java": {
-    "mtime": 1796520184.4505012,
-    "seen": 1796779503.4385235,
-    "ast_hash": "3f2c7c9b8e3a5041cfd937b3b67b282a",
+    "mtime": 1797153761.983632,
+    "seen": 1797153783.8201706,
+    "ast_hash": "def392a16f860b24a5bbd8f54f7c7471",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/aplicacion/SincronizadorTest.java": {
@@ -2400,15 +2400,15 @@
     "semantic_hash": ""
   },
   "docs/adr/0014-universidad-simulada-y-sdk.md": {
-    "mtime": 1797124986.0447147,
-    "seen": 1797128992.4870965,
-    "ast_hash": "ea83b9a9907f740cc061bfa9a119b5f0",
+    "mtime": 1797153761.9797132,
+    "seen": 1797153783.8429499,
+    "ast_hash": "8d504bfe9af32f3b97d5b8982ca82d29",
     "semantic_hash": ""
   },
   "sdk/README.md": {
-    "mtime": 1797137789.7297344,
-    "seen": 1797137811.0103579,
-    "ast_hash": "80f4a09d56eaddb4fec1c51c8bd5e5d5",
+    "mtime": 1797153761.9818501,
+    "seen": 1797153783.8442411,
+    "ast_hash": "d772590546e6da79bdcdfd674aea70be",
     "semantic_hash": ""
   },
   "university/README.md": {
@@ -2472,9 +2472,9 @@
     "semantic_hash": ""
   },
   "simulation/src/main/java/sched/simulation/SearchEffort.java": {
-    "mtime": 1797124481.152006,
-    "seen": 1797124502.488866,
-    "ast_hash": "a79e279f3715790975bbe15a5a27fde8",
+    "mtime": 1797153761.9854522,
+    "seen": 1797153783.8257508,
+    "ast_hash": "3b5f22c4bd7db280cb18d5531927ca97",
     "semantic_hash": ""
   },
   "university/tests/test_actualizado_en.py": {
@@ -2868,9 +2868,9 @@
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/Ranks.java": {
-    "mtime": 1797124481.1470058,
-    "seen": 1797124502.4542973,
-    "ast_hash": "3fcaf876cb9a7c987a3c0ea847f01d55",
+    "mtime": 1797153761.973551,
+    "seen": 1797153783.7907398,
+    "ast_hash": "44a5e51969bb7bd3b43154a00ac0cd0e",
     "semantic_hash": ""
   },
   "application/src/test/java/sched/application/CriteriaUseCasesTest.java": {
@@ -2880,9 +2880,9 @@
     "semantic_hash": ""
   },
   "domain/src/main/java/sched/domain/Criterion.java": {
-    "mtime": 1796770758.3673127,
-    "seen": 1796779503.4377422,
-    "ast_hash": "02c207d7fd31fb8acd4443c9e95fbc6b",
+    "mtime": 1797153761.9816759,
+    "seen": 1797153783.8102825,
+    "ast_hash": "cae3a2d645d8ed3f7b81a689202e0a2c",
     "semantic_hash": ""
   },
   "solver/src/main/java/sched/solver/Metrics.java": {
@@ -2910,9 +2910,9 @@
     "semantic_hash": ""
   },
   "bench/results/criterios-de-orden.md": {
-    "mtime": 1796774701.963053,
-    "seen": 1796779503.4402125,
-    "ast_hash": "d2ecbd499fb265148ed4cae1e228ec05",
+    "mtime": 1797153761.9751766,
+    "seen": 1797153783.8390553,
+    "ast_hash": "5f653e4b0b6cc6dbb94c87144e438d99",
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/EmptyReason.java": {
@@ -3006,9 +3006,9 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/adaptadores/metricas/MetricasPrometheus.java": {
-    "mtime": 1796914707.8742723,
-    "seen": 1796914727.575403,
-    "ast_hash": "02b4fb6b748222d28af245ad01260ff9",
+    "mtime": 1797153761.9827948,
+    "seen": 1797153783.818005,
+    "ast_hash": "e32ad53d45cdda93a651b9c23b386085",
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/adaptadores/metricas/ServidorMetricas.java": {
@@ -3018,15 +3018,15 @@
     "semantic_hash": ""
   },
   "sdk/src/main/java/sched/sdk/aplicacion/Metricas.java": {
-    "mtime": 1796914707.8742723,
-    "seen": 1796914727.5759964,
-    "ast_hash": "072a6bb4180e86073921219f9d4d7794",
+    "mtime": 1797153761.9830048,
+    "seen": 1797153783.8186305,
+    "ast_hash": "5de2dde076812835f7ad692851025ca3",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/adaptadores/metricas/MetricasPrometheusTest.java": {
-    "mtime": 1796914707.8742723,
-    "seen": 1796914727.577809,
-    "ast_hash": "85bb17f1e266627e8eb89c7065a01a3e",
+    "mtime": 1797153761.98384,
+    "seen": 1797153783.8210452,
+    "ast_hash": "50ee96613b324fb8b5fe09e1277074df",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/aplicacion/SincronizadorMetricasTest.java": {
@@ -3048,15 +3048,15 @@
     "semantic_hash": ""
   },
   "bench/dia-de-matricula.sh": {
-    "mtime": 1797137789.696633,
-    "seen": 1797137810.966006,
-    "ast_hash": "f4b07dfb5db95ce317d939398472f8b5",
+    "mtime": 1797153761.974215,
+    "seen": 1797153783.7942052,
+    "ast_hash": "cfe9840b50bc9d40c26ae4753ff66cea",
     "semantic_hash": ""
   },
   "bench/load-matricula.js": {
-    "mtime": 1796830702.742023,
-    "seen": 1796830721.8781595,
-    "ast_hash": "daccff30bde0542ea27f6e9934bcf186",
+    "mtime": 1797153761.9743948,
+    "seen": 1797153783.7954228,
+    "ast_hash": "d4f77285348218ec119670c4e109f265",
     "semantic_hash": ""
   },
   "bench/matricula/motor.yml": {
@@ -3078,9 +3078,9 @@
     "semantic_hash": ""
   },
   "bench/matricula_resumen.py": {
-    "mtime": 1796830702.7421908,
-    "seen": 1796830721.8783743,
-    "ast_hash": "37280aa3868c8bb1f52a466d075e72fa",
+    "mtime": 1797153761.9745712,
+    "seen": 1797153783.7963238,
+    "ast_hash": "99eaeefae69225c6ebf62b2e07bbfa67",
     "semantic_hash": ""
   },
   "bench/results/dia-de-matricula/nivel-antes-1000.json": {
@@ -3162,9 +3162,9 @@
     "semantic_hash": ""
   },
   "bench/results/dia-de-matricula.md": {
-    "mtime": 1797137789.6975896,
-    "seen": 1797137811.005449,
-    "ast_hash": "e950fab5c3af80fe4d909f16c4161d47",
+    "mtime": 1797153761.975365,
+    "seen": 1797153783.839059,
+    "ast_hash": "f146c93ea937ec6836473fca7aefb044",
     "semantic_hash": ""
   },
   "bench/results/dia-de-matricula/tablas-antes.md": {
@@ -3360,9 +3360,9 @@
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/aplicacion/IntervaloAdaptableTest.java": {
-    "mtime": 1796914707.8752725,
-    "seen": 1796914727.5778172,
-    "ast_hash": "cdf9b89e6181ceae93434bb1d4b68a9c",
+    "mtime": 1797153761.98384,
+    "seen": 1797153783.8210487,
+    "ast_hash": "d1cd695f059f07474124fee3881a03bb",
     "semantic_hash": ""
   },
   "sdk/src/test/java/sched/sdk/aplicacion/SincronizadorIntervaloTest.java": {
@@ -3606,9 +3606,9 @@
     "semantic_hash": ""
   },
   "bench/results/busquedas-completas.md": {
-    "mtime": 1796933413.307409,
-    "seen": 1796933433.8738577,
-    "ast_hash": "408e9c73f30ae2aed304ff7280c3bf48",
+    "mtime": 1797153761.9749494,
+    "seen": 1797153783.838972,
+    "ast_hash": "474be147617092e1b85d94fe539c35b3",
     "semantic_hash": ""
   },
   "docs/adr/0017-probar-que-no-hay-menos-dias-para-podar-los-criterios.md": {
@@ -4005,6 +4005,300 @@
     "mtime": 1797137789.7311184,
     "seen": 1797137811.0156424,
     "ast_hash": "e177f91d779866e29d827e08db4b6261",
+    "semantic_hash": ""
+  },
+  "adapters/gateway-http/src/main/java/sched/adapters/http/QueryDefaults.java": {
+    "mtime": 1797153761.9718597,
+    "seen": 1797153783.7771583,
+    "ast_hash": "a0fb40f19933d14ce45eae78c3d335a3",
+    "semantic_hash": ""
+  },
+  "adapters/gateway-http/src/test/java/sched/adapters/http/DefaultCriteriaHttpTest.java": {
+    "mtime": 1797153761.9727376,
+    "seen": 1797153783.780489,
+    "ast_hash": "43f4c8f8cc7d91dcdfb8695a0db7db67",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-cl-adaptable-5000.json": {
+    "mtime": 1797153761.975365,
+    "seen": 1797153783.7984288,
+    "ast_hash": "b2edf877cb30751e8b9f2db069c391d5",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-cl-adaptable-8000.json": {
+    "mtime": 1797153761.9758825,
+    "seen": 1797153783.7984378,
+    "ast_hash": "e831d6827e58cd0ce6ead83123c8f4e1",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-cl-cupo-primero-8000.json": {
+    "mtime": 1797153761.9758825,
+    "seen": 1797153783.798446,
+    "ast_hash": "a2f45f3df735c8a4aa1b56097c578478",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-cl-fijo2000-8000.json": {
+    "mtime": 1797153761.9758825,
+    "seen": 1797153783.7984533,
+    "ast_hash": "90d63116cd763913f0e09a7a290a2295",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-cl-min200-8000.json": {
+    "mtime": 1797153761.9758825,
+    "seen": 1797153783.7984607,
+    "ast_hash": "824e0c3c9d6fbb09b36ac1c94b04d021",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-cl-min200-cupo-primero-8000.json": {
+    "mtime": 1797153761.9762821,
+    "seen": 1797153783.798468,
+    "ast_hash": "88f9404b2d33ea4e8f1f21552abf42e4",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-pf-defectos-5000-5000.json": {
+    "mtime": 1797153761.9763846,
+    "seen": 1797153783.8014088,
+    "ast_hash": "9d97b0d03c596c8c22b6172b4f292a0a",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-pf-defectos-8000.json": {
+    "mtime": 1797153761.9764843,
+    "seen": 1797153783.8014176,
+    "ast_hash": "5898819bf7a37d7196c2cf01b9d1e731",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-pf-ventana1-8000.json": {
+    "mtime": 1797153761.9764843,
+    "seen": 1797153783.8014252,
+    "ast_hash": "b9bb3add0ce096a34ae249b73c01d93a",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-pf-ventana32-sinlote-8000.json": {
+    "mtime": 1797153761.9766862,
+    "seen": 1797153783.8014328,
+    "ast_hash": "051fa1d81c981660ea3f8a6f8d4ca96f",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-pf-ventana64-8000.json": {
+    "mtime": 1797153761.9767826,
+    "seen": 1797153783.8014402,
+    "ast_hash": "3aefe43d41628c075845f1697f880f41",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-pf-ventana8-8000.json": {
+    "mtime": 1797153761.9768808,
+    "seen": 1797153783.8014479,
+    "ast_hash": "081ab25782eea3325da7b58ad5ee2678",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-rl-adaptable-8000.json": {
+    "mtime": 1797153761.9769855,
+    "seen": 1797153783.8014553,
+    "ast_hash": "b2e39ee2bfa9d2f9fd18788247a81854",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sf-adaptable-8000.json": {
+    "mtime": 1797153761.9771037,
+    "seen": 1797153783.8036294,
+    "ast_hash": "e0d9b9e6ef808c91889a936bb6dfe4b9",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sf-cupo-primero-8000.json": {
+    "mtime": 1797153761.9772112,
+    "seen": 1797153783.8036382,
+    "ast_hash": "4226a533e4c51b3052100cc56933822a",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sf-min200-8000.json": {
+    "mtime": 1797153761.9773195,
+    "seen": 1797153783.8036458,
+    "ast_hash": "9544e833091e4bf8c0386e098c143099",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sl-adaptable-8000.json": {
+    "mtime": 1797153761.9773195,
+    "seen": 1797153783.8036535,
+    "ast_hash": "fd78b63d9260238ff6c9a1eb6759dcfa",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sl-fijo2000-8000.json": {
+    "mtime": 1797153761.9775312,
+    "seen": 1797153783.8036609,
+    "ast_hash": "66fa1f92899a6cb0f347511517f3bad2",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/nivel-sl-min200-8000.json": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8036683,
+    "ast_hash": "adbafc67da018368ca51b9b0d0a4c579",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/rafaga-adaptable.json": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8036757,
+    "ast_hash": "3c02e04bdc560ec0e72918f212a24b18",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/rafaga-fijo2000.json": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8036833,
+    "ast_hash": "81bec3f86054df2a624386d6117fa21d",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/rafaga-min200.json": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.803691,
+    "ast_hash": "5866c484f3766cdbd1ec522681f1de80",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/sonda-sf-adaptable-8000.json": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8036985,
+    "ast_hash": "725dc7d9a3817cff83eaff54c11c365e",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/sonda-sf-cupo-primero-8000.json": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8037064,
+    "ast_hash": "5b3f04fd55e1070088450f8abe0039f2",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/sonda-sf-fijo2000-8000.json": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8037136,
+    "ast_hash": "86301dbc52094d33ea72e5a199117f25",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/sonda-sf-min200-8000.json": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.803721,
+    "ast_hash": "e4cc9d67d4fe8eeca67214cfa687762e",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/aplicacion/SincronizadorEnVentanaTest.java": {
+    "mtime": 1797153761.9841125,
+    "seen": 1797153783.8212554,
+    "ast_hash": "8ea99512d4158f688ac72be7ca7a2f8f",
+    "semantic_hash": ""
+  },
+  "sdk/src/test/java/sched/sdk/dominio/FotoCatalogoTest.java": {
+    "mtime": 1797153761.9841125,
+    "seen": 1797153783.8218825,
+    "ast_hash": "78c7675c9b3f270dfd9f6d7a7811dea7",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-cl-adaptable.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.839141,
+    "ast_hash": "46f7125fb720712c65e1802e1df71d33",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-cl-cupo-primero.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8391447,
+    "ast_hash": "abec3a42d0e7f88182cbbce363eb6c45",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-cl-fijo2000.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8391478,
+    "ast_hash": "bc909ac2998469e841843ef540fde717",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-cl-min200-cupo-primero.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8391507,
+    "ast_hash": "9032f595693bc02083439cd65afc01f1",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-cl-min200.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8391538,
+    "ast_hash": "f0df13ece7d907d4bf69e0da9d9ee85f",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-pf-defectos-5000.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.83962,
+    "ast_hash": "ad91bf2e45f54d5f2fff10436538199a",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-pf-defectos.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8396237,
+    "ast_hash": "faab183a12f5f1b8907e575a3d207bf9",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-pf-ventana1.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8396266,
+    "ast_hash": "d3b3d18172dbc16eab57f8154dd009a4",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-pf-ventana32-sinlote.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.83963,
+    "ast_hash": "7c4849e98de17ad1b7c00b2b65bd800f",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-pf-ventana64.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8396332,
+    "ast_hash": "0359d2c0b45a456a5cbb12f8829167c6",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-pf-ventana8.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.8396363,
+    "ast_hash": "40edcafffe98b6fc5b92b0250b6218c7",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-rl-adaptable.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.839639,
+    "ast_hash": "06e5d4962b515c7f420672ae129bf05b",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-sf-adaptable.md": {
+    "mtime": 1797153761.9776382,
+    "seen": 1797153783.840039,
+    "ast_hash": "232ad8f433fa2d585d020f261c77177f",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-sf-cupo-primero.md": {
+    "mtime": 1797153761.9780955,
+    "seen": 1797153783.8400424,
+    "ast_hash": "775754d7a84b42a24739cba73b07cc2a",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-sf-min200.md": {
+    "mtime": 1797153761.9780955,
+    "seen": 1797153783.8400452,
+    "ast_hash": "3547ff6802c3fc8557d7372c7c410658",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-sl-adaptable.md": {
+    "mtime": 1797153761.9780955,
+    "seen": 1797153783.8400483,
+    "ast_hash": "6fcedc5d8f453e14313587ed15c10975",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-sl-fijo2000.md": {
+    "mtime": 1797153761.9780955,
+    "seen": 1797153783.8400514,
+    "ast_hash": "c7e14f32ca324661011b07aae661d579",
+    "semantic_hash": ""
+  },
+  "bench/results/dia-de-matricula/tablas-sl-min200.md": {
+    "mtime": 1797153761.9780955,
+    "seen": 1797153783.8400545,
+    "ast_hash": "d0d08656aac1b5d31705db29777b2652",
+    "semantic_hash": ""
+  },
+  "docs/adr/0019-orden-por-defecto-mas-cupo-primero.md": {
+    "mtime": 1797153761.9797132,
+    "seen": 1797153783.843251,
+    "ast_hash": "2a156fd929502b86fac32706153b75aa",
     "semantic_hash": ""
   }
 }
