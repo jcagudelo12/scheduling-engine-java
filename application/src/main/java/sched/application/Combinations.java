@@ -22,6 +22,9 @@ import sched.domain.SectionId;
  *     mínimo de créditos pedido); {@code null} en los demás casos
  * @param seatsLeft cupo disponible, según el catálogo con que se calculó, de los grupos que aparecen en las
  *     combinaciones devueltas (calculado después de la búsqueda; no la influye); vacío si no hay combinaciones
+ * @param droppedCourses cursos que se quitaron de la solicitud por la prioridad del estudiante ({@code drop_order}), en
+ *     el orden en que los listó; vacía si no se quitó ninguno. Cuando no está vacía, {@code totalCredits} y las
+ *     combinaciones son las de los cursos que quedaron
  */
 public record Combinations(
         long catalogSeq,
@@ -32,7 +35,8 @@ public record Combinations(
         boolean complete,
         List<CourseId> coursesWithoutOptions,
         EmptyReason emptyReason,
-        Map<SectionId, Integer> seatsLeft) {
+        Map<SectionId, Integer> seatsLeft,
+        List<CourseId> droppedCourses) {
 
     /**
      * Copias defensivas: las listas del registro no cambian aunque quien lo creó siga con la suya. Una lista ya
@@ -43,6 +47,22 @@ public record Combinations(
         schedules = List.copyOf(schedules);
         coursesWithoutOptions = List.copyOf(coursesWithoutOptions);
         seatsLeft = Map.copyOf(seatsLeft);
+        droppedCourses = List.copyOf(droppedCourses);
+    }
+
+    /** Sin cursos quitados. */
+    public Combinations(
+            long catalogSeq,
+            boolean stale,
+            int totalCredits,
+            int maxCredits,
+            List<ScoredSchedule> schedules,
+            boolean complete,
+            List<CourseId> coursesWithoutOptions,
+            EmptyReason emptyReason,
+            Map<SectionId, Integer> seatsLeft) {
+        this(catalogSeq, stale, totalCredits, maxCredits, schedules, complete, coursesWithoutOptions, emptyReason,
+                seatsLeft, List.of());
     }
 
     /** Sin cupos por grupo. */
