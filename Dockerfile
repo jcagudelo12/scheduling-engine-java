@@ -13,7 +13,8 @@
 # Nota: dependency:go-offline no baja los ejecutables que usa el plugin de protobuf al generar el código (protoc y
 # protoc-gen-grpc-java, programas nativos según la arquitectura). Por eso el último RUN de esta etapa los baja a mano, con
 # reintentos (Maven Central a veces responde "absent" por un fallo pasajero) y dejándolos en la capa cacheada: así los
-# compiladores de abajo no los descargan. Las versiones se leen del pom.xml (protobuf.version y grpc.version), sin repetirlas.
+# compiladores de abajo no los descargan. Las versiones se leen del pom.xml (protobuf.version y grpc.version) con sed, sin repetirlas y sin
+# usar la red (help:evaluate necesitaría bajar un plugin más, y si fallaba se tragaba el error).
 FROM maven:3.9.16-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS deps
 WORKDIR /app
 COPY pom.xml ./
@@ -39,11 +40,12 @@ RUN set -eu; \
         aarch64) classifier=linux-aarch_64 ;; \
         *) echo "Arquitectura no soportada para protoc: $(uname -m)" >&2; exit 1 ;; \
     esac; \
-    protobuf_version="$(mvn -q -B help:evaluate -Dexpression=protobuf.version -DforceStdout)"; \
-    grpc_version="$(mvn -q -B help:evaluate -Dexpression=grpc.version -DforceStdout)"; \
+    protobuf_version="$(sed -n 's:.*<protobuf\.version>\(.*\)</protobuf\.version>.*:\1:p' pom.xml)"; \
+    grpc_version="$(sed -n 's:.*<grpc\.version>\(.*\)</grpc\.version>.*:\1:p' pom.xml)"; \
+    if [ -z "$protobuf_version" ] || [ -z "$grpc_version" ]; then echo "No se encontraron protobuf.version o grpc.version en pom.xml" >&2; exit 1; fi; \
     for artifact in "com.google.protobuf:protoc:${protobuf_version}" "io.grpc:protoc-gen-grpc-java:${grpc_version}"; do \
         attempt=1; \
-        until mvn -q -B -U dependency:get -Dartifact="${artifact}:exe:${classifier}"; do \
+        until mvn -B -U --no-transfer-progress dependency:get -Dartifact="${artifact}:exe:${classifier}"; do \
             if [ "$attempt" -ge 5 ]; then echo "No se pudo descargar ${artifact}" >&2; exit 1; fi; \
             echo "Reintento ${attempt} de ${artifact} en $((attempt * 10)) s" >&2; \
             sleep $((attempt * 10)); \
