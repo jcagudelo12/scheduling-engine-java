@@ -212,20 +212,31 @@ public final class FakeInstitution implements AutoCloseable {
 
         /** Espera las respuestas pendientes (hasta 10 s) y cierra el stream. Se puede llamar más de una vez. */
         @Override
-        public void close() throws InterruptedException {
+        public void close() {
             if (!closed.compareAndSet(false, true)) {
                 return;
             }
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (acks.get() + notAcked.get() < sent.get() && System.nanoTime() < deadline) {
-                Thread.sleep(20);
+            try {
+                while (acks.get() + notAcked.get() < sent.get() && System.nanoTime() < deadline) {
+                    Thread.sleep(20);
+                }
+            } catch (InterruptedException _) {
+                // Se deja de esperar las respuestas pendientes, pero se conserva la interrupción para quien llama.
+                Thread.currentThread().interrupt();
             }
             events.onCompleted();
         }
     }
 
     @Override
-    public void close() throws InterruptedException {
-        channel.shutdown().awaitTermination(5, TimeUnit.SECONDS);
+    public void close() {
+        channel.shutdown();
+        try {
+            channel.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (InterruptedException _) {
+            // Se conserva la interrupción para quien llama; el canal ya está en cierre.
+            Thread.currentThread().interrupt();
+        }
     }
 }

@@ -63,6 +63,62 @@ def limpiar(texto):
     return re.sub(r"\s+", " ", texto).strip()
 
 
+# Ruido que el PDF deja pegado a los nombres de materia. Cada regla sale de nombres reales de los 37 PDFs
+# (ver bench/itm/README.md, "Limpieza de los nombres").
+RE_CID = re.compile(r"\(cid:\d+\)\d*")                      # glifo sin texto: "Matematicas Basicas (cid:9)11"
+RE_PREFIJO = re.compile(r"^(?:[-?]\s*|\d+(?:\s*[-,]\s*-?\d+)*\s+)")  # prerrequisitos pegados: "28-29 Legislacion"
+RE_SUFIJO_PAGINA = re.compile(r"\s*\(\d+\)(?:\s+(?:T-P|T|P))?$")      # numero de caja y tipo: "(33) T-P"
+RE_SUFIJO_NIVEL = re.compile(r"\s+N[1-9]$")                        # marca de nivel (Diseno): "ANIMACION 3D N3"
+RE_SUFIJO_PRERREQUISITO = re.compile(r"\s+(?:X\d+\s+)?Prerrequisito$|\s+C[oó]digo(?:\s+Cr[eé]ditos)?$")
+RE_SUFIJO_CODIGO = re.compile(r"\s+[A-Z][A-Z0-9]*\d$")             # codigo de la materia: "APR93", "XRCI03", "X6"
+RE_SUFIJO_SIMBOLO = re.compile(r"\s*[●▪ϖϕσΔΣ*?]+$")  # iconos: ● ▪ ϖ ϕ σ Δ Σ * ?
+RE_SUFIJO_LETRA = re.compile(r"\s+[a-z]$")                         # icono suelto: "Calculo Integral p", "Electiva I n"
+RE_SUFIJO_X = re.compile(r"\s+X$")                                  # icono "X" (no es el numero romano si no sigue a uno)
+RE_SUFIJO_GUION = re.compile(r"\s+[-\u2013]$")                      # guion que quedo colgando al quitar el prerrequisito
+RE_PREFIJO_SIMBOLO = re.compile(r"^[●▪ϖϕσΔΣ*?]+\s*")
+RE_NOTA_AL_PIE = re.compile(r"(?:\*|\bse habilitan\b|\bluego de aprobar\b).*?\s((?:Optativa|Electiva) [IVX]+)$")
+# El PDF pierde la ligadura "ti" (y "fi") de algunas fuentes y deja un espacio en su lugar.
+LIGADURAS_ROTAS = (
+    ("Elec va", "Electiva"), ("Opta va", "Optativa"), ("Opta vo", "Optativo"), ("opta vo", "optativo"),
+    ("Ges on", "Gestión"), ("Ges ón", "Gestión"), ("Disposi vos", "Dispositivos"),
+    ("informá ca", "informática"), ("Inves gación", "Investigación"), ("comunica vas", "comunicativas"),
+    ("Prác ca", "Práctica"), ("grá fi cos", "gráficos"),
+)
+RE_ROMANO = re.compile(r"^[IVX]+$")
+
+
+def limpiar_nombre(texto):
+    """Quita el ruido que el PDF pega al nombre de una materia: espacios dobles, prerrequisitos y numeros de caja
+    delante o detras, codigos (`APR93`), iconos, marcas de nivel, ligaduras rotas, guiones mal espaciados.
+    Si no queda nada que parezca un nombre, devuelve el texto original (solo con espacios colapsados)."""
+    original = limpiar(texto)
+    nombre = RE_CID.sub("", original)
+    for roto, bueno in LIGADURAS_ROTAS:
+        nombre = nombre.replace(roto, bueno)
+    nota = RE_NOTA_AL_PIE.search(nombre)  # nota al pie pegada a la caja: "*Las Optativas ... Optativa I"
+    if nota:
+        nombre = nota.group(1)
+    nombre = limpiar(nombre)
+    anterior = None
+    while anterior != nombre:  # cada regla puede dejar al descubierto otra marca
+        anterior = nombre
+        nombre = RE_PREFIJO.sub("", nombre)
+        nombre = RE_PREFIJO_SIMBOLO.sub("", nombre)
+        for regla in (RE_SUFIJO_PAGINA, RE_SUFIJO_NIVEL, RE_SUFIJO_PRERREQUISITO, RE_SUFIJO_SIMBOLO, RE_SUFIJO_GUION):
+            nombre = regla.sub("", nombre)
+        partes = nombre.split(" ")
+        if len(partes) > 1 and RE_SUFIJO_CODIGO.search(nombre) and not RE_ROMANO.match(partes[-1]):
+            nombre = RE_SUFIJO_CODIGO.sub("", nombre)
+        elif len(partes) > 1 and RE_SUFIJO_LETRA.search(nombre):
+            nombre = RE_SUFIJO_LETRA.sub("", nombre)
+        elif len(partes) > 1 and RE_SUFIJO_X.search(nombre) and not RE_ROMANO.match(partes[-2]):
+            nombre = RE_SUFIJO_X.sub("", nombre)
+        nombre = limpiar(nombre)
+    nombre = re.sub(r"\s+\)", ")", re.sub(r"\(\s+", "(", nombre))
+    nombre = limpiar(re.sub(r"\s*[-\u2013]\s*", lambda m: " - " if " " in m.group(0) else "-", nombre))
+    return nombre if re.search(r"[^\W\d_]{2}", nombre) else original
+
+
 # ---------------------------------------------------------------------------------------------------------
 # Lectura del PDF: logica pura sobre palabras con coordenadas (diccionarios como los de pdfplumber)
 # Cada palabra: {"text", "x0", "x1", "top", "bottom", "fontname"}
@@ -295,7 +351,7 @@ def parsear_columna(palabras_col, tope_inferior):
         nombre = nombre_de(r["nombre"])
         valores = [int(e["text"]) for e in r["enteros"]]
         if not valores or not any(valores):
-            sin_creditos.append(nombre)
+            sin_creditos.append(limpiar_nombre(nombre))
             continue
         if len(valores) < 4:
             ignorados.append(f"{nombre} {valores}")
@@ -306,7 +362,8 @@ def parsear_columna(palabras_col, tope_inferior):
         if err:
             problemas.append(f"'{nombre}': {err}")
             continue
-        materias.append({"nombre": nombre, "nombre_normalizado": normalizar(nombre), **datos})
+        limpio = limpiar_nombre(nombre)
+        materias.append({"nombre": limpio, "nombre_normalizado": normalizar(limpio), **datos})
     return materias, sin_creditos, ignorados, problemas, avisos
 
 

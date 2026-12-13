@@ -20,12 +20,16 @@ public interface Motor extends AutoCloseable {
     void close();
 
     class MotorNoDisponible extends Exception {
+        private static final long serialVersionUID = 1L;
+
         public MotorNoDisponible(String mensaje, Throwable causa) {
             super(mensaje, causa);
         }
     }
 
     class CargaRechazada extends Exception {
+        private static final long serialVersionUID = 1L;
+
         public CargaRechazada(String mensaje, Throwable causa) {
             super(mensaje, causa);
         }

@@ -361,3 +361,82 @@ def test_pdf_real_fisica_se_valida_con_el_total_del_programa():
     assert r["validacion"] == "total_programa" and r["problemas"] == []
     assert r["creditos_totales_materias"] == r["creditos_total_programa_pdf"] == 144
     assert sum("se valido con el total del programa (144)" in a for a in r["avisos"]) == 4
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Limpieza de los nombres de materia (ruido del PDF). Los ejemplos son nombres reales de los 37 PDFs.
+# ---------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("crudo,esperado", [
+    # prerrequisitos pegados delante y numero de caja + tipo detras
+    ("28-29-32 Biotecnología de Alimentos (41) T-P", "Biotecnología de Alimentos"),
+    ("13-16 -18 Fundamentos de Fisicoquímica para la CTA (27) T-P", "Fundamentos de Fisicoquímica para la CTA"),
+    ("-23 Análisis Instrumental (29)", "Análisis Instrumental"),
+    ("8,15 Bioquímica de Alimentos (22) T-P", "Bioquímica de Alimentos"),
+    ("- Física Mecánica", "Física Mecánica"),
+    ("Ciencia Tecnología y Sociedad (65) T", "Ciencia Tecnología y Sociedad"),
+    ("Diplomado I (Empresarismo) (54)", "Diplomado I (Empresarismo)"),
+    # codigos de la materia, marcas de nivel y letras sueltas de iconos
+    ("Algoritmos y Programacion APR53", "Algoritmos y Programacion"),
+    ("Cálculo Integral XRCI03 p", "Cálculo Integral"),
+    ("Optativa III PC0P393", "Optativa III"),
+    ("Electiva III X6", "Electiva III"),
+    ("Electiva I ICEL132 n", "Electiva I"),
+    ("Economía II l", "Economía II"),
+    ("Ciencia, Tecnología y Sociedad X", "Ciencia, Tecnología y Sociedad"),
+    ("ANIMACIÓN 3D N3", "ANIMACIÓN 3D"),
+    ("Electiva I Código Créditos", "Electiva I"),
+    ("Ética del contador X2 Prerrequisito", "Ética del contador"),
+    ("Procedimiento y planeación tributaria I - X4 Prerrequisito", "Procedimiento y planeación tributaria I"),
+    # iconos y simbolos
+    ("Biofísica y Laboratorio ϖ", "Biofísica y Laboratorio"),
+    ("Lingüística I - Fonética y Fonología ●", "Lingüística I - Fonética y Fonología"),
+    ("Macroeconomía *", "Macroeconomía"),
+    ("Matemáticas Básicas (cid:9)11", "Matemáticas Básicas"),
+    # ligaduras rotas ("ti" perdida por la fuente)
+    ("Elec va I N3", "Electiva I"),
+    ("Opta va de fundamentación I N1", "Optativa de fundamentación I"),
+    ("Ges ón del proyecto de diseño N2", "Gestión del proyecto de diseño"),
+    ("Herramientas para el diseño de objetos grá fi cos N3", "Herramientas para el diseño de objetos gráficos"),
+    ("Introducción a la informá ca N4", "Introducción a la informática"),
+    # guiones y espacios
+    ("Fotografía- Teoría de la Imagen PCFTI23", "Fotografía - Teoría de la Imagen"),
+    ("Métodos y Técnicas de Investigación -Creación MICG82", "Métodos y Técnicas de Investigación - Creación"),
+    ("Trabajo de grado –Profesional u", "Trabajo de grado - Profesional"),
+    ("  Cálculo   Diferencial \n", "Cálculo Diferencial"),
+    # nota al pie pegada a la caja
+    ("*Las Optativas para la Línea Creación Artística se habilitan **Las Optativas para la Línea Historia y "
+     "Teoría del Arte ***Las Optativas para la Línea Gestión Cultural se habilitan Optativa I", "Optativa I"),
+])
+def test_limpiar_nombre(crudo, esperado):
+    assert ip.limpiar_nombre(crudo) == esperado
+
+
+@pytest.mark.parametrize("legitimo", [
+    "Inglés I", "Inglés VIII", "Optativa IV", "Electiva V", "Ciencia, Tecnología y Sociedad", "Representación CAD 2D",
+    "Diseño y Desarrollo de Producto (PLM)", "Internet de las Cosas (IoT)", "CEPA-LAB III", "Introducción a la GTI+C",
+    "Cinematografía I: Composición de la Imagen", "Trabajo de Grado - Ingeniería", "INTRODUCCIÓN A LA INFORMÁTICA",
+])
+def test_limpiar_nombre_no_toca_nombres_limpios(legitimo):
+    assert ip.limpiar_nombre(legitimo) == legitimo
+    assert ip.limpiar_nombre(ip.limpiar_nombre(legitimo)) == legitimo
+
+
+@pytest.mark.parametrize("sin_nombre", ["N1", "T-P", "ϕ", "l"])
+def test_limpiar_nombre_sin_nada_legible_devuelve_el_original(sin_nombre):
+    assert ip.limpiar_nombre(sin_nombre) == sin_nombre
+
+
+def test_limpiar_nombre_es_idempotente_sobre_los_nombres_versionados():
+    import json
+    datos = json.loads((ITM / "planes.json").read_text(encoding="utf-8"))
+    nombres = {m["nombre"] for p in datos["programas"] for n in p["niveles"] for m in n["materias"]}
+    assert nombres
+    assert {n for n in nombres if ip.limpiar_nombre(n) != n} == set()
+
+
+def test_parsear_columna_limpia_el_nombre_pero_no_los_numeros():
+    palabras = caja(50, 30, ["Calculo", "Integral", "XRCI03", "p"], 3, 6, 3)
+    materias, *_ = ip.parsear_columna(palabras, tope_inferior=500)
+    assert [(m["nombre"], m["nombre_normalizado"], m["creditos"], m["horas_presenciales"]) for m in materias] == [
+        ("Calculo Integral", "calculo integral", 3, 3)]

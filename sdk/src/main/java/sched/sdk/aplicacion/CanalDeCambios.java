@@ -42,6 +42,8 @@ public interface CanalDeCambios extends AutoCloseable {
 
     /** El stream falló, se cerró o el motor no respondió a tiempo. El canal ya no sirve. */
     class CanalCaido extends Exception {
+        private static final long serialVersionUID = 1L;
+
         public CanalCaido(String mensaje, Throwable causa) {
             super(mensaje, causa);
         }

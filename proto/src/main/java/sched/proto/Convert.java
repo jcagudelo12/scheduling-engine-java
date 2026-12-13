@@ -24,6 +24,8 @@ public final class Convert {
 
     /** Datos recibidos que no cumplen el contrato. */
     public static final class ConversionException extends Exception {
+        private static final long serialVersionUID = 1L;
+
         public ConversionException(String message) {
             super(message);
         }

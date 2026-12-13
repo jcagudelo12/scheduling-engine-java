@@ -154,7 +154,7 @@ class AlternativesControllerTest {
         var error = assertThrows(AppException.CreditLimitExceeded.class,
                 () -> controller.alternatives(request(Map.of("MAT", "MAT-02"))));
         var answer = new HttpExceptionHandler().handleCreditLimit(error);
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, answer.getStatusCode());
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, answer.getStatusCode());
         assertEquals(7, answer.getBody().totalCredits());
     }
 

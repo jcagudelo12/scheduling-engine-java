@@ -98,7 +98,7 @@ class CombinationsControllerTest {
         assertEquals(0, searches.get());
 
         var answer = new HttpExceptionHandler().handleCreditLimit(error);
-        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, answer.getStatusCode());
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, answer.getStatusCode());
         assertEquals(new CombinationsController.CreditLimitErrorDto("credit_limit_exceeded", 7, 6), answer.getBody());
     }
 
