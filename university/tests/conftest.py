@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import config as cfg_mod  # noqa: E402
 from app.migrar import migrar  # noqa: E402
 
-IMAGEN = "postgres:17.6-alpine"
+IMAGEN = "postgres:17.12-alpine"
 CLAVE_BD = "clave-de-prueba"
 
 
