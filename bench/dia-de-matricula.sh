@@ -37,6 +37,8 @@
 # Secretos: igual que scripts/e2e-universidad.sh. Si faltan deploy/certs, deploy/keys y deploy/.env se generan con deploy/setup-dev.sh y
 # SOLO si los generó esta ejecución se borran al terminar. Las claves de la universidad son temporales y se borran. Nada se imprime.
 set -euo pipefail
+# k6 fijado por versión exacta y huella (no "latest"): los resultados dependen de la versión de k6.
+K6_IMAGEN=${K6_IMAGEN:-grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276}
 
 REPO=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$REPO"
@@ -214,7 +216,7 @@ correr_k6() { # estudiantes etiqueta duración
   docker run --rm --name dm-k6 --network "${PROY_MOTOR}_default" --cpuset-cpus "$K6_CPUS" --user "$(id -u):$(id -g)" \
     -v "$REPO/bench:/bench:ro" -v "$CRUDOS:/out" -e CLAVE "${tok[@]}" \
     -e TARGET=http://lb -e ESTUDIANTES="$1" -e DURACION="$3" -e MAX_INTENTOS="$MAX_INTENTOS" -e PIENSA_MIN="$PIENSA_MIN" -e PIENSA_MAX="$PIENSA_MAX" \
-    grafana/k6 run --quiet --log-format raw /bench/load-matricula.js > /dev/null 2> "$CRUDOS/$2.k6.log" || true
+    "$K6_IMAGEN" run --quiet --log-format raw /bench/load-matricula.js > /dev/null 2> "$CRUDOS/$2.k6.log" || true
   rm -f "$CRUDOS/tokens.json"
   [ ! -f "$CRUDOS/k6-resumen.json" ] || mv "$CRUDOS/k6-resumen.json" "$CRUDOS/$2.k6-resumen.json"
 }

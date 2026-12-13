@@ -20,7 +20,7 @@ un despliegue real: NATS, una instancia de ingesta, tres de consulta y Traefik c
 ## De qué depende y quién lo usa
 
 - **Depende de:** la imagen del motor, que se construye con el [`Dockerfile`](../Dockerfile) de la raíz (`sched-engine-java:dev`),
-  y de las imágenes públicas `nats:2.15.0-alpine`, `traefik:v3.7.19`, `tecnativa/docker-socket-proxy:v0.5.0`, `prom/prometheus:v3.16.0`, `grafana/grafana:13.3.1` y
+  y de las imágenes públicas `nats:2.15.3-alpine`, `traefik:v3.8.2`, `tecnativa/docker-socket-proxy:v0.5.0`, `prom/prometheus:v3.13.7` (LTS), `grafana/grafana:13.4.0` y
   `ghcr.io/google/cadvisor:v0.61.1` (las tres últimas solo con el perfil `observability`).
 - **Lo usa:** la persona que desarrolla (camino B del [inicio rápido](../docs/inicio-rapido.md#b-sistema-completo-con-docker)).
 
@@ -158,6 +158,23 @@ lleva para que `lb` la vea. Es HTTP sin cifrar.
 [`scripts/e2e-universidad.sh`](../README.md#prueba-de-punta-a-punta-universidad--sdk--motor) usa este mismo `docker-compose.yml`
 (con [`scripts/e2e/motor.yml`](../scripts/e2e/motor.yml): puerto local propio y 2 réplicas) junto con la universidad y el SDK, en
 proyectos de Compose aparte (`e2e-*`), y lo apaga y borra todo al terminar. No toca la demo.
+
+## Llevar a producción
+
+Este directorio levanta el sistema completo **para desarrollo y demostración**. Las versiones de todo lo que usa ya están listas para producción (versiones
+estables, líneas con soporte, imágenes fijadas por etiqueta y huella, sin condiciones de licencia en lo que distribuimos), pero **para un despliegue real todavía falta**:
+
+- **Publicar las imágenes en un registro.** La CI las construye pero no las publica (`push: false`), y este `docker-compose.yml` usa la etiqueta local `:dev`
+  (`sched-engine-java:dev`, `sched-simulator-java:dev`). Hay que decidir el registro (GHCR, ECR, uno propio...), publicar con una etiqueta de versión (no `:dev`), **firmar** las imágenes
+  (por ejemplo con cosign) y adjuntarles su lista de componentes (SBOM). Las imágenes públicas (NATS, Traefik, Prometheus...) ya van fijadas por huella.
+- **Un certificado TLS de verdad en Traefik.** Hoy el punto de entrada es HTTP (`web`, puerto 80). En producción debe terminar TLS con un certificado válido (Let's Encrypt desde Traefik, o el de la universidad)
+  y redirigir de HTTP a HTTPS; o ponerse detrás del *ingress* de la institución (y entonces ajustar `ipstrategy.depth`, ver [Comprobar la IP del cliente](#comprobar-la-ip-del-cliente)).
+- **Gestión de secretos.** `.env`, `keys/` y `certs/` los genera `setup-dev.sh` para desarrollo. En producción las claves (de NATS, de firma del token, mTLS del SDK) deben salir de un gestor de secretos
+  (Vault, el de la nube, Docker/Kubernetes secrets), con rotación, y no vivir en archivos del repositorio ni del equipo.
+- **Operación y respaldo.** Dónde corre (un solo servidor con Compose o un orquestador), copias del volumen de NATS JetStream, alertas de Prometheus hacia una persona (hoy solo hay reglas y un panel en Grafana),
+  y un plan de actualización de imágenes (Dependabot propone los cambios; alguien debe revisarlos y probarlos).
+- **Revisiones de seguridad que hoy solo informan.** Trivy (dependencias, secretos, Dockerfile y la imagen) y CodeQL no bloquean la integración; conviene revisarlos antes de cada versión.
+- **Licencias del SDK en la universidad.** Si usa MySQL, MariaDB u Oracle, el controlador viaja aparte ([ADR 0018](../docs/adr/0018-controladores-jdbc-aparte.md)): conserve el texto de su licencia junto al jar.
 
 ## Si algo falla
 

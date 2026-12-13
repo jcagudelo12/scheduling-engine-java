@@ -4,7 +4,7 @@ name: universidad
 
 services:
   db:
-    image: postgres:17.6-alpine
+    image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     # pg_stat_statements: estadísticas por consulta (cuánto tiempo gasta cada una). Es barato y sirve para medir
     # cuánto le cuesta el SDK a la base (sdk/medidas/). Se activa con CREATE EXTENSION al medir (ver university/README.md).
     command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=all"]

@@ -14,6 +14,8 @@
 # VARIANTS: "etiqueta|imagen|VAR=valor+VAR=valor" separadas por espacios (el tercer campo puede ir vacío; use "-" para vacío si hay
 # espacios). Resultado: $OUT/runs.tsv (una fila por corrida) y, al final, el resumen de bench/aot-summary.py.
 set -euo pipefail
+# k6 fijado por versión exacta y huella (no "latest"): los resultados dependen de la versión de k6.
+K6_IMAGEN=${K6_IMAGEN:-grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276}
 cd "$(dirname "$0")/.."
 DATA=${DATA:?indique DATA=<carpeta con scenario.json, students.json y alternatives.json>}
 REPS=${REPS:-5}
@@ -37,7 +39,7 @@ cleanup() { docker rm -f aotcmp-engine aotcmp-ingest aotcmp-nats >/dev/null 2>&1
 trap cleanup EXIT
 cleanup
 docker network create "$NET" >/dev/null
-docker run -d --name aotcmp-nats --network "$NET" --network-alias nats --cpuset-cpus "$NATS_CPUS" nats:2 -js >/dev/null
+docker run -d --name aotcmp-nats --network "$NET" --network-alias nats --cpuset-cpus "$NATS_CPUS" nats:2.15.3@sha256:6d7d130826bfe0aab94096ad635de3475b963b128e0a5788ba84fe9f76c51961 -js >/dev/null
 docker run -d --name aotcmp-ingest --network "$NET" --cpuset-cpus "$NATS_CPUS" -m 1g -p "127.0.0.1:$GRPC_PORT:50051" \
   -e SCHED_ROLE=ingest -e SCHED_NATS_URL=nats://nats:4222 -e SCHED_AUTH=none -e SCHED_GRPC_TLS=disabled \
   -e LOGGING_LEVEL_ROOT=warn "$INGEST_IMAGE" >/dev/null
@@ -73,7 +75,7 @@ run_one() { # etiqueta imagen env n
   # k6 empieza ya: es lo que hace el balanceador al ver la réplica sana.
   docker run --rm --network "$NET" --cpuset-cpus "$K6_CPUS" -u "$(id -u):$(id -g)" -v "$DATA:/data" -v "$PWD/bench:/bench:ro" -v "$OUT:/out" -w /data \
     -e TARGET=http://aotcmp-engine:8080 -e RATE="$RATE" -e TOTAL="$TOTAL" -e FIRST="$FIRST" -e OUT="/out/$label-$n.json" \
-    grafana/k6 run --quiet /bench/first-requests.js >"$OUT/$label-$n.k6.txt" 2>&1 || true
+    "$K6_IMAGEN" run --quiet /bench/first-requests.js >"$OUT/$label-$n.k6.txt" 2>&1 || true
   local started warm
   started=$(ts_of "Started SchedServer")
   warm=$(ts_of "calentamiento terminado")

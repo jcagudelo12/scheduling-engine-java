@@ -67,7 +67,7 @@ class WarmupEndToEndTest {
     private static final TestJwt JWT = new TestJwt();
 
     @Container
-    static final GenericContainer<?> NATS = new GenericContainer<>("nats:2")
+    static final GenericContainer<?> NATS = new GenericContainer<>("nats:2.15.3-alpine")
             .withCommand("-js")
             .withExposedPorts(4222)
             .waitingFor(Wait.forLogMessage(".*Server is ready.*", 1));

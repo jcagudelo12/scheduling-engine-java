@@ -264,6 +264,15 @@ de la transacción, el tiempo máximo por consulta y qué errores significan "se
 La huella de la lectura incremental la calcula el SDK en Java (suma de hashes de 64 bits, sin depender de funciones de la base) salvo en PostgreSQL, donde sigue siendo
 la vista `sdk_huellas`. Guía por base, esquemas de referencia y diferencias: [`sdk/README.md`](../sdk/README.md#usar-otra-base-de-datos).
 
+**Controladores JDBC: qué viene dentro del jar y qué no** ([ADR 0018](adr/0018-controladores-jdbc-aparte.md)). Para hablar con cada base el SDK necesita su *controlador JDBC*
+(el programa que conoce el protocolo de esa base). Los de **PostgreSQL** (BSD-2) y **SQL Server** (MIT) vienen dentro de `sched-sdk.jar`, igual que gRPC y el resto de lo que usa el SDK:
+todo con licencias permisivas, así que el jar se puede usar en producción sin condiciones. Los de **MySQL** (GPL-2.0 con excepción FOSS), **MariaDB** (LGPL-2.1) y **Oracle**
+(licencia propia, FUTC) van **aparte**, en una carpeta `drivers/` con los jar originales sin modificar y el texto de cada licencia: sus licencias no son permisivas y por eso no se
+mezclan con nuestro código. La universidad solo usa el de su base: para **agregarlo**, pone su jar en `drivers/` y arranca con
+`java --enable-native-access=ALL-UNNAMED -cp "sched-sdk.jar:drivers/*" sched.sdk.Main` en lugar de `java -jar sched-sdk.jar`; para **quitar** uno, borra su jar (la imagen Docker del SDK trae los tres,
+y se pueden quitar con una imagen derivada). **El comportamiento del SDK no cambia**: mismas variables, mismas consultas, mismo dialecto elegido por la URL. Pasos y comandos en
+[`sdk/README.md`](../sdk/README.md#el-jar-y-los-controladores).
+
 Una universidad real reemplaza estas tres consultas (`SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS`)
 por las suyas, manteniendo los **nombres de las columnas**; para la lectura incremental, además `SDK_SQL_CAMBIOS`
 (las mismas columnas de grupos más `updated_at`, filtrando `updated_at > ?`) y `SDK_SQL_HUELLAS`

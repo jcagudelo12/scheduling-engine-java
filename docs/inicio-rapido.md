@@ -264,7 +264,7 @@ el log al arrancar. No lo use fuera de su máquina. Para probar con la seguridad
 
 ```sh
 # 1. NATS con JetStream (sin autenticación; solo en localhost)
-docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2 -js
+docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2.15.3 -js
 
 # 2. Compilar y arrancar el motor (HTTP :8080, gRPC :50051)
 ./mvnw -q package -DskipTests
@@ -346,7 +346,7 @@ sigue exigiéndolo.
 
 ```sh
 # 1. Levantar el motor: desarrollo local sin token (camino C, pasos 1 y 2) o el compose (camino B)
-docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2 -js
+docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2.15.3 -js
 ./mvnw -q package -DskipTests
 SCHED_AUTH=none SCHED_GRPC_TLS=disabled java -jar server/target/sched-server-exec.jar
 

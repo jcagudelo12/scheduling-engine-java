@@ -9,7 +9,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class FuenteJdbcMariadbTest extends FuenteJdbcMysqlFamiliaTest {
     @Override
     String imagen() {
-        return "mariadb:11.4";
+        return "mariadb:11.4.14";   // LTS; exacta, sin etiqueta flotante
     }
 
     @Override

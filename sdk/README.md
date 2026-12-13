@@ -101,7 +101,8 @@ La contraseña **nunca se imprime** en el registro ni se guarda en la imagen de 
 
 ## Usar otra base de datos
 
-El SDK trae los controladores JDBC de **PostgreSQL, MySQL, MariaDB, SQL Server y Oracle** dentro de su jar y elige el dialecto por el prefijo
+El SDK sabe leer **PostgreSQL, MySQL, MariaDB, SQL Server y Oracle** (los controladores de PostgreSQL y SQL Server vienen dentro de su jar; los de MySQL,
+MariaDB y Oracle van aparte: ver [El jar y los controladores](#el-jar-y-los-controladores)) y elige el dialecto por el prefijo
 de la URL: para cambiar de base solo se cambian `SDK_DB_URL`, el usuario y la clave. Lo único que la universidad debe tener, en cualquiera de las cuatro bases, son
 **las mismas vistas** (`sdk_grupos`, `sdk_asignaturas`, `sdk_reglas` y `sdk_grupos_cambios`) y un usuario que solo pueda hacer `SELECT` sobre ellas. Por cada base
 hay un **esquema de referencia** para que el área de TI se guíe ([`esquemas/`](esquemas/README.md)); el esquema real de la universidad no tiene que parecerse: solo importan las vistas.
@@ -170,9 +171,54 @@ la marca de PostgreSQL es la hora de *inicio* de la transacción que cambió el 
 
 ### El jar y los controladores
 
-Los controladores JDBC de las cuatro bases van **todos dentro de `sched-sdk.jar`**: no hay que descargar ni poner nada en el classpath, y `java -jar` sigue igual. Cuesta tamaño: el jar pasó de 22,3 MB (solo PostgreSQL) a
-**35,0 MB** (+12,7 MB: Oracle 7,8 MB comprimido, MySQL 2,6, SQL Server 1,5, MariaDB 0,8). Se eligió así por simpleza para quien instala (cero pasos extra, una sola imagen Docker para todas las
-universidades) y porque 13 MB no importan en un agente que se instala una vez; alternativa descartada y razones en el [ADR 0016](../docs/adr/0016-sdk-para-cualquier-base-sql.md).
+Para hablar con una base, Java necesita su **controlador JDBC** (un programa pequeño que conoce el protocolo de esa base). El SDK los reparte así
+([ADR 0018](../docs/adr/0018-controladores-jdbc-aparte.md)):
+
+| Base | Controlador | Licencia | Dónde está |
+|---|---|---|---|
+| PostgreSQL | PostgreSQL JDBC | BSD-2 | **dentro** de `sched-sdk.jar` |
+| SQL Server | `mssql-jdbc` | MIT | **dentro** de `sched-sdk.jar` |
+| MySQL | MySQL Connector/J | GPL-2.0 con excepción FOSS | **aparte**: `drivers/mysql-connector-j-*.jar` |
+| MariaDB | MariaDB Connector/J | LGPL-2.1 | **aparte**: `drivers/mariadb-java-client-*.jar` |
+| Oracle | `ojdbc11` | Oracle FUTC | **aparte**: `drivers/ojdbc11-*.jar` |
+
+**Por qué aparte.** Las licencias de los tres últimos no son permisivas (copyleft o licencia propia), y no queremos mezclarlas con nuestro código en un solo archivo:
+así `sched-sdk.jar` queda solo con licencias permisivas (Apache-2.0, BSD, MIT) y se puede usar en producción sin condiciones. Los tres jar de `drivers/` son los
+**originales de Maven Central, sin modificar**, cada uno con el texto de su licencia al lado (`LICENSE-*.txt`). La lista completa de lo que lleva el jar, con su
+licencia, está dentro de él: `THIRD-PARTY.txt` y `THIRD-PARTY-EMBEBIDOS.txt`.
+
+**Qué no cambia.** El SDK se comporta igual: las mismas variables `SDK_*`, las mismas consultas, el dialecto se sigue deduciendo del prefijo de la URL. Con PostgreSQL o SQL Server
+no hay que hacer nada nuevo: `java -jar sched-sdk.jar` funciona como siempre.
+
+**De dónde salen los jar de `drivers/`.** `./mvnw package` los deja en `sdk/target/drivers/` junto a `sdk/target/sched-sdk.jar`; la imagen Docker del SDK los trae en `/app/drivers`.
+
+#### Agregar un controlador (MySQL, MariaDB u Oracle)
+
+1. Ponga el jar de su base (y su `LICENSE-*.txt`) en una carpeta `drivers/` al lado de `sched-sdk.jar`.
+2. Arranque con `-cp` en lugar de `-jar`; el comodín `drivers/*` carga todos los jar de la carpeta:
+
+```sh
+# Linux / macOS
+java --enable-native-access=ALL-UNNAMED -cp "sched-sdk.jar:drivers/*" sched.sdk.Main
+# Windows (el separador es ;)
+java --enable-native-access=ALL-UNNAMED -cp "sched-sdk.jar;drivers/*" sched.sdk.Main
+```
+
+Para usar **otra versión** del controlador, cambie el jar de la carpeta por el nuevo. Si falta el controlador de la base de `SDK_DB_URL`, el SDK no arranca y lo dice
+con ese mismo comando (código de salida 2).
+
+#### Quitar un controlador
+
+Borre su jar y su `LICENSE-*.txt` de `drivers/`. Con la imagen Docker, que trae los tres, haga una imagen derivada:
+
+```dockerfile
+FROM sched-sdk-java:dev
+USER root
+RUN rm /app/drivers/ojdbc11-*.jar /app/drivers/LICENSE-ojdbc11.txt /app/drivers/mariadb-java-client-*.jar /app/drivers/LICENSE-mariadb-java-client.txt
+USER sched
+```
+
+(Usar la imagen tal cual, con los tres, también es válido: son jar originales con su licencia.)
 
 ### Probar cada base
 
@@ -230,6 +276,8 @@ SDK_DB_CLAVE_ARCHIVO=/ruta/a/un/archivo/con/la/clave \
 SDK_MOTOR=localhost:50051 \
 SDK_TLS_CERT=deploy/certs/client/client.crt SDK_TLS_KEY=deploy/certs/client/client.key SDK_TLS_CA=deploy/certs/client/ca.crt \
 java -jar sdk/target/sched-sdk.jar
+# Con MySQL, MariaDB u Oracle, agregue su controlador (sdk/target/drivers/) al classpath:
+#   java --enable-native-access=ALL-UNNAMED -cp "sdk/target/sched-sdk.jar:sdk/target/drivers/*" sched.sdk.Main
 ```
 
 (El puerto de la base, `5433`, y el del motor, `50051`, son los que publican la universidad simulada y la demo en

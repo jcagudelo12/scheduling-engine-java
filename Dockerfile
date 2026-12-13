@@ -4,11 +4,14 @@
 #   docker build --target simulator -t sched-simulator-java .
 # Imagen del SDK de integración, el agente que instala la universidad (ver sdk/README.md):
 #   docker build --target sdk -t sched-sdk-java .
+# Imágenes base fijadas por versión EXACTA y por huella (digest): la misma construcción da siempre la misma base, y Dependabot sigue
+# proponiendo las versiones nuevas (mira la etiqueta; la huella se actualiza con ella). La del JRE debe ser igual a la del JDK de lab/Dockerfile.
+# Maven no publica etiquetas con el parche del JDK ("3.9.16-eclipse-temurin-25"); la huella fija el contenido exacto. Solo Java LTS (25).
 # Dependencias de Maven: se resuelven primero, con SOLO los pom (sin el código), para que queden en una capa que solo se
 # invalida cuando cambia un pom. Los tres compiladores de abajo parten de esta capa: cambiar una clase no vuelve a bajar
 # nada. Si agrega un módulo a pom.xml, agregue aquí su "COPY <módulo>/pom.xml" (si falta, el build falla al leer el reactor).
 # Nota: dependency:go-offline no baja el ejecutable protoc (lo resuelve el plugin al generar): lo baja cada compilador.
-FROM maven:3.9.16-eclipse-temurin-25 AS deps
+FROM maven:3.9.16-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS deps
 WORKDIR /app
 COPY pom.xml ./
 COPY .mvn .mvn
@@ -36,7 +39,7 @@ FROM deps AS simulator-builder
 COPY . .
 RUN mvn -q -B package -DskipTests -pl simulation -am
 
-FROM eclipse-temurin:25-jre AS simulator
+FROM eclipse-temurin:25.0.5.1_2-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a AS simulator
 RUN useradd --system --no-create-home sched
 WORKDIR /app
 COPY --from=simulator-builder /app/simulation/target/sched-simulation.jar /app/sched-simulation.jar
@@ -49,10 +52,15 @@ FROM deps AS sdk-builder
 COPY . .
 RUN mvn -q -B package -DskipTests -pl sdk -am
 
-FROM eclipse-temurin:25-jre AS sdk
+FROM eclipse-temurin:25.0.5.1_2-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a AS sdk
 RUN useradd --system --no-create-home sched \
     && mkdir -p /var/lib/sched-sdk && chown sched /var/lib/sched-sdk
 COPY --from=sdk-builder /app/sdk/target/sched-sdk.jar /app/sched-sdk.jar
+# Controladores JDBC que NO van dentro del jar por su licencia (MySQL, MariaDB, Oracle; ADR 0018): jar originales sin modificar,
+# cada uno con el texto de su licencia (LICENSE-*.txt), más LEEME.txt. La universidad puede borrar los de las bases que no usa:
+# basta una imagen derivada (FROM esta imagen + RUN rm /app/drivers/<jar>) o no montar/copiar esa carpeta. PostgreSQL y SQL Server
+# ya van dentro de sched-sdk.jar.
+COPY --from=sdk-builder /app/sdk/target/drivers /app/drivers
 # El estado (último seq confirmado) va en un volumen. Las claves y direcciones llegan por variables de entorno
 # (SDK_*): nunca se guardan en la imagen.
 ENV SDK_ESTADO=/var/lib/sched-sdk/estado.json
@@ -60,18 +68,20 @@ ENV SDK_ESTADO=/var/lib/sched-sdk/estado.json
 EXPOSE 9464
 VOLUME /var/lib/sched-sdk
 USER sched
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/sched-sdk.jar"]
+# Se arranca con -cp (no -jar) para que /app/drivers/* entre en el classpath; --enable-native-access sustituye al atributo del
+# manifiesto, que solo se lee con -jar.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAMED", "-cp", "/app/sched-sdk.jar:/app/drivers/*", "sched.sdk.Main"]
 
 # Llaves desechables SOLO para el entrenamiento de la caché AOT (ver el final): se crean aquí, se montan durante un único
 # RUN del build y no quedan en ninguna capa de la imagen final. No son las de ningún servicio real.
-FROM maven:3.9.16-eclipse-temurin-25 AS aot-keys
+FROM maven:3.9.16-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS aot-keys
 RUN mkdir -p /aot-keys/public \
     && openssl genpkey -algorithm ED25519 -out /aot-keys/private.pem \
     && openssl pkey -in /aot-keys/private.pem -pubout -out /aot-keys/public/aot-training.pem \
     && chmod -R a+rX /aot-keys && chmod 644 /aot-keys/private.pem
 
 # La imagen del motor va al final: es la que se construye cuando no se indica --target.
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:25.0.5.1_2-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \

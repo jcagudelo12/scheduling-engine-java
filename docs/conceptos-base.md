@@ -591,7 +591,7 @@ necesita un NATS con JetStream (`-js`), aun en un solo proceso.
 **Dónde aparece.** `adapters/nats-bus/` (`JetStreamCatalogLog` escribe, `CatalogFollower` lee),
 `deploy/nats/nats.conf` (dos usuarios, `ingest` y `query`, TLS y permisos mínimos), variables `SCHED_NATS_*`.
 
-**Cómo verlo.** Para desarrollo local: `docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2 -js` (sin usuarios; en `deploy/` hay uno que publica, `ingest`, y otro que solo lee, `query`). La métrica
+**Cómo verlo.** Para desarrollo local: `docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2.15.3 -js` (sin usuarios; en `deploy/` hay uno que publica, `ingest`, y otro que solo lee, `query`). La métrica
 `sched_follower_lag` (en el [puerto de administración](#actuator)) indica cuántos mensajes del historial
 le faltan por leer a una instancia (`0` = al día). La prueba `JetStreamIntegrationTest` levanta un NATS
 real y muestra todo el flujo.
@@ -849,7 +849,7 @@ el solver rápido tiene que dar lo mismo que el simple, para cualquier catálogo
 **Qué es.** Una librería que **levanta contenedores Docker desde las propias pruebas** y los apaga al
 terminar, para probar contra el servicio real en vez de un doble.
 
-**Para qué lo usamos.** `JetStreamIntegrationTest` y `EngineEndToEndTest` arrancan un `nats:2` real. Si no
+**Para qué lo usamos.** `JetStreamIntegrationTest` y `EngineEndToEndTest` arrancan un `nats:2.15.3-alpine` real. Si no
 hay Docker, esas pruebas se **saltan** (`disabledWithoutDocker = true`) y las demás pasan; en la CI siempre
 corren.
 

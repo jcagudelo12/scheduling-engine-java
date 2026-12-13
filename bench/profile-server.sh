@@ -18,6 +18,8 @@
 # Salida en $WORK: <auth>_cpu.collapsed / .html, <auth>_alloc.collapsed / .html, <auth>_wall.*, <auth>_ventanas.txt, k6.
 # Después: python3 bench/profile-breakdown.py $WORK/<auth>_cpu.collapsed ... (ver bench/results/profile-server.md).
 set -euo pipefail
+# k6 fijado por versión exacta y huella (no "latest"): los resultados dependen de la versión de k6.
+K6_IMAGEN=${K6_IMAGEN:-grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276}
 export LC_ALL=C   # awk y sleep con punto decimal
 cd "$(dirname "$0")/.."
 
@@ -83,7 +85,7 @@ wait_until() { local what=$1; shift; local deadline=$(( $(date +%s) + 120 ))
 
 echo "==> NATS e ingesta"
 docker rm -f perfil-nats >/dev/null 2>&1 || true
-docker run -d --name perfil-nats --cpuset-cpus "$NATS_CPUS" -p 127.0.0.1:4222:4222 nats:2 -js >/dev/null
+docker run -d --name perfil-nats --cpuset-cpus "$NATS_CPUS" -p 127.0.0.1:4222:4222 nats:2.15.3@sha256:6d7d130826bfe0aab94096ad635de3475b963b128e0a5788ba84fe9f76c51961 -js >/dev/null
 wait_until nats bash -c 'exec 3<>/dev/tcp/127.0.0.1/4222'
 SCHED_ROLE=ingest SCHED_NATS_URL=nats://127.0.0.1:4222 SCHED_AUTH=none SCHED_GRPC_TLS=disabled \
   SCHED_HTTP_PORT=8082 SCHED_MANAGEMENT_PORT=8083 LOGGING_LEVEL_ROOT=warn \
@@ -137,7 +139,7 @@ docker run --rm --name perfil-k6 --network host --cpuset-cpus "$K6_CPUS" -u "$(i
   -e TARGET=http://localhost:8080 -e START_MS="$start_ms" -e RATE="$RATE" -e RAMP="$RAMP" -e HOLD="$HOLD" -e DOWN=5 \
   -e ALT_SHARE=0.2 -e COMBOS_FILE="${DATA_REL:+$DATA_REL/}students.json" -e ALTS_FILE="${DATA_REL:+$DATA_REL/}alternatives.json" -e DRAIN_FILE="${DATA_REL:+$DATA_REL/}drain.txt" -e STORM_AT_MS="$hold_start_ms" -e STORM_RATE="$STORM_RATE" \
   -e E1_SAMPLE=3 -e OUT="/out/${tag}_k6.json" \
-  grafana/k6 run --quiet load-pico.js > "$WORK/${tag}_k6.txt" 2>&1 &
+  "$K6_IMAGEN" run --quiet load-pico.js > "$WORK/${tag}_k6.txt" 2>&1 &
 k6=$!; pids+=($k6)
 
 # --- Ventanas de medición dentro de la meseta -------------------------------------------------------

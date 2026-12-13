@@ -29,13 +29,14 @@
             </exclusions>
         </dependency>
         <dependency><groupId>io.grpc</groupId><artifactId>grpc-netty-shaded</artifactId></dependency>
-        <!-- Controladores JDBC de las cuatro bases que el SDK sabe leer (ADR 0016). Van todos dentro del jar sombreado:
-             el usuario no instala nada aparte y elige la base solo con la URL (o SDK_DB_DIALECTO). Versiones: las de Spring Boot. -->
+        <!--
+          Controladores JDBC (ADR 0016 y 0018). Van DENTRO del jar sombreado solo los de licencia permisiva: PostgreSQL
+          (BSD-2) y SQL Server (MIT). MySQL (GPL-2.0 con excepción FOSS), MariaDB (LGPL-2.1) y Oracle (FUTC) NO se mezclan
+          con el jar: se copian sin tocar a target/drivers/ (ver maven-dependency-plugin abajo) y se ponen en el classpath.
+          Versiones: las de Spring Boot.
+        -->
         <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></dependency>
-        <dependency><groupId>com.mysql</groupId><artifactId>mysql-connector-j</artifactId></dependency>
-        <dependency><groupId>org.mariadb.jdbc</groupId><artifactId>mariadb-java-client</artifactId></dependency>
         <dependency><groupId>com.microsoft.sqlserver</groupId><artifactId>mssql-jdbc</artifactId></dependency>
-        <dependency><groupId>com.oracle.database.jdbc</groupId><artifactId>ojdbc11</artifactId></dependency>
         <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId></dependency>
         <!-- Métricas para Prometheus (cliente oficial, sin Micrometer): solo el núcleo y el formato de texto; el
              servidor HTTP de /metrics es el del JDK (adaptadores/metricas/ServidorMetricas). -->
@@ -56,6 +57,14 @@
             <scope>test</scope>
         </dependency>
         <dependency><groupId>io.grpc</groupId><artifactId>grpc-inprocess</artifactId><scope>test</scope></dependency>
+        <!--
+          Los tres controladores que NO van en el jar sombreado. Alcance "test": las pruebas multibase los necesitan en el
+          classpath, y maven-dependency-plugin los copia desde aquí a target/drivers/ al empaquetar. Al ser "test", no
+          entran en el jar sombreado (shade solo empaqueta compile y runtime).
+        -->
+        <dependency><groupId>com.mysql</groupId><artifactId>mysql-connector-j</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>org.mariadb.jdbc</groupId><artifactId>mariadb-java-client</artifactId><scope>test</scope></dependency>
+        <dependency><groupId>com.oracle.database.jdbc</groupId><artifactId>ojdbc11</artifactId><scope>test</scope></dependency>
         <!-- PostgreSQL real en un contenedor; las pruebas se saltan si no hay Docker. -->
         <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers</artifactId><scope>test</scope></dependency>
         <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-junit-jupiter</artifactId><scope>test</scope></dependency>
@@ -66,6 +75,7 @@
              grandes). El perfil sdk-multibase las activa; ver sdk/README.md. -->
         <sdk.excludedGroups>multibase,medida</sdk.excludedGroups>
         <sdk.groups></sdk.groups>
+        <license-maven-plugin.version>2.10.1</license-maven-plugin.version>
     </properties>
 
     <profiles>
@@ -95,6 +105,76 @@
                     <groups>${sdk.groups}</groups>
                 </configuration>
             </plugin>
+            <!--
+              Licencias de lo que SÍ va en el jar sombreado: genera THIRD-PARTY.txt (en la raíz del jar) con cada componente
+              (compile y runtime) y su licencia. Los controladores MySQL, MariaDB y Oracle son "test" y no aparecen: viajan aparte.
+              Las licencias que los componentes declaran de forma ambigua se unifican en sdk/src/license/THIRD-PARTY.properties.
+            -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>license-maven-plugin</artifactId>
+                <version>${license-maven-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>licencias-de-terceros</id>
+                        <phase>generate-resources</phase>
+                        <goals><goal>add-third-party</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/generated-resources/licencias</outputDirectory>
+                            <thirdPartyFilename>THIRD-PARTY.txt</thirdPartyFilename>
+                            <includedScopes>compile,runtime</includedScopes>
+                            <excludedGroups>sched</excludedGroups>
+                            <failOnMissing>true</failOnMissing>
+                            <useMissingFile>true</useMissingFile>
+                            <missingFile>${project.basedir}/src/license/THIRD-PARTY.properties</missingFile>
+                            <licenseMerges>
+                                <licenseMerge>Apache-2.0|Apache License, Version 2.0|The Apache Software License, Version 2.0|Apache License 2.0|Apache 2.0|Apache-2.0 License</licenseMerge>
+                                <licenseMerge>BSD-2-Clause|BSD-2-Clause License|The BSD 2-Clause License</licenseMerge>
+                                <licenseMerge>BSD-3-Clause|BSD 3-Clause|BSD-3-Clause License|The BSD 3-Clause License|BSD License 3</licenseMerge>
+                                <licenseMerge>MIT|The MIT License|MIT License</licenseMerge>
+                            </licenseMerges>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!--
+              Los controladores que no se mezclan con el jar (ADR 0018): se copian SIN modificar a target/drivers/, con el nombre
+              y la versión originales. Es lo que se distribuye junto a sched-sdk.jar (y lo que la imagen Docker pone en /app/drivers).
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copiar-controladores-aparte</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>copy-dependencies</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/drivers</outputDirectory>
+                            <includeArtifactIds>mysql-connector-j,mariadb-java-client,ojdbc11</includeArtifactIds>
+                            <excludeTransitive>true</excludeTransitive>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- El texto de la licencia de cada controlador va al lado de su jar (sdk/src/drivers-licencias -> target/drivers). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>licencias-de-los-controladores</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>copy-resources</goal></goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/drivers</outputDirectory>
+                            <resources>
+                                <resource><directory>${project.basedir}/src/drivers-licencias</directory></resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
@@ -116,6 +196,13 @@
                                 </transformer>
                                 <!-- gRPC registra sus transportes y resolutores, y JDBC su driver, en META-INF/services. -->
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                                <!-- Cumplimiento de licencias (ADR 0018): un solo META-INF/LICENSE sin duplicados y un NOTICE que
+                                     junta los de todos los componentes Apache; THIRD-PARTY.txt (abajo) lista cada componente
+                                     incluido con su licencia. -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheLicenseResourceTransformer"/>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer">
+                                    <addHeader>false</addHeader>
+                                </transformer>
                             </transformers>
                             <filters>
                                 <filter>

@@ -1,0 +1,23 @@
+Componentes que viajan DENTRO de otros jar incluidos en sched-sdk.jar
+=====================================================================
+
+THIRD-PARTY.txt (generado por Maven) lista cada jar que el SDK incluye. Algunos de esos jar traen a su vez componentes
+empaquetados que Maven no ve. Este archivo (escrito a mano; revisarlo al subir versiones) los nombra. Los textos de licencia
+de cada uno viajan en este mismo jar, en META-INF/license/ y META-INF/licenses/.
+
+Dentro de io.grpc:grpc-netty-shaded
+  - Netty 4.2.x, con las clases bajo io/grpc/netty/shaded/ ................ Apache-2.0  (ver META-INF/NOTICE)
+  - netty-tcnative (fork de Tomcat Native) y BoringSSL (librerías nativas) .. Apache-2.0 / OpenSSL+ISC
+        META-INF/license/LICENSE.tomcat-native.txt, META-INF/license/LICENSE.boringssl.txt
+  - mvn-wrapper (script de Maven Wrapper) ................................... Apache-2.0
+        META-INF/license/LICENSE.mvn-wrapper.txt
+
+Dentro de org.postgresql:postgresql (controlador de PostgreSQL)
+  - com.ongres.scram:scram-client y scram-common 3.2 ........................ BSD-2-Clause
+  - com.ongres.stringprep:stringprep y saslprep 2.2 .......................... BSD-2-Clause
+        META-INF/licenses/com.ongres.*/**/META-INF/LICENSE
+
+NO se incluyen (se distribuyen aparte, sin modificar, en la carpeta drivers/; ver sdk/README.md y ADR 0018):
+  - MySQL Connector/J ... GPL-2.0 con la excepción FOSS de Oracle
+  - MariaDB Connector/J ... LGPL-2.1
+  - Oracle JDBC (ojdbc11) ... Oracle Free Use Terms and Conditions (FUTC)

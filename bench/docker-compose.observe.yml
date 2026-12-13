@@ -20,7 +20,7 @@
 
 services:
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
     container_name: obs-prometheus
     cpuset: ${OBSERVE_CPUS:-2,3}
     command:
@@ -33,7 +33,7 @@ services:
     depends_on: [cadvisor]
 
   grafana:
-    image: grafana/grafana:13.3.1
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
     container_name: obs-grafana
     cpuset: ${OBSERVE_CPUS:-2,3}
     # Se niega a arrancar sin contraseña: con la variable vacía Grafana usaría admin/admin.
@@ -64,7 +64,7 @@ services:
     depends_on: [prometheus]
 
   cadvisor:
-    image: ghcr.io/google/cadvisor:v0.61.1
+    image: ghcr.io/google/cadvisor:v0.61.1@sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916
     container_name: obs-cadvisor
     cpuset: ${OBSERVE_CPUS:-2,3}
     command:

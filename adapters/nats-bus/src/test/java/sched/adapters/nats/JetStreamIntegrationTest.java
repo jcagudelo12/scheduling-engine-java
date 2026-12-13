@@ -38,7 +38,7 @@ import sched.domain.TimeSlot;
 import sched.domain.Weekday;
 
 /**
- * El historial compartido contra un NATS JetStream real (contenedor {@code nats:2 -js}): la carga
+ * El historial compartido contra un NATS JetStream real (contenedor {@code nats:2.15.3-alpine -js}): la carga
  * completa troceada, los cambios, el seguimiento de la réplica, el hueco que la deja desactualizada
  * y la reconexión. Se salta limpiamente si no hay Docker.
  */
@@ -61,7 +61,7 @@ class JetStreamIntegrationTest {
             port = socket.getLocalPort();
         }
         // Puerto fijo en el host: tras reiniciar el contenedor el cliente se reconecta a la misma dirección.
-        nats = new GenericContainer<>("nats:2")
+        nats = new GenericContainer<>("nats:2.15.3-alpine")
                 .withCommand("-js")
                 .withExposedPorts(4222)
                 .waitingFor(Wait.forLogMessage(".*Server is ready.*", 1));

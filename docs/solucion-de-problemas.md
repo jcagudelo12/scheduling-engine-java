@@ -46,7 +46,7 @@ Lo necesitan el camino B, la imagen del motor y las pruebas de integración con 
 El motor siempre necesita NATS, incluso con `SCHED_ROLE=all`. Levántalo:
 
 ```sh
-docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2 -js
+docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2.15.3 -js
 ```
 
 Si NATS está en otra dirección, indícala con `SCHED_NATS_URL`. El `-js` es obligatorio: sin

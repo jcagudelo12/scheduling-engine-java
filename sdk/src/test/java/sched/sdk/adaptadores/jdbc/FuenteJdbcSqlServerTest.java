@@ -31,8 +31,11 @@ class FuenteJdbcSqlServerTest extends FuenteJdbcContratoTest {
 
     @Override
     void crearBase() throws Exception {
-        contenedor = new GenericContainer<>("mcr.microsoft.com/mssql/server:2022-latest")
+        // Solo para pruebas: la imagen de SQL Server no se distribuye ni se usa en producción. Versión exacta (2022-latest flota)
+        // y edición Developer explícita: es gratuita para desarrollo y pruebas, y no es la de producción (esa exige licencia).
+        contenedor = new GenericContainer<>("mcr.microsoft.com/mssql/server:2022-CU28-GDR1-ubuntu-22.04")
                 .withEnv("ACCEPT_EULA", "Y")
+                .withEnv("MSSQL_PID", "Developer")
                 .withEnv("MSSQL_SA_PASSWORD", "Admin-Clave-1")
                 .withExposedPorts(1433)
                 .waitingFor(Wait.forLogMessage(".*SQL Server is now ready for client connections.*\\n", 1).withStartupTimeout(java.time.Duration.ofMinutes(4)));
