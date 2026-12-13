@@ -43,8 +43,8 @@ def test_login_token_y_claves(api):
 
 def test_login_no_retiene_una_conexion_mientras_verifica_la_clave(mini, monkeypatch):
     """Antes el inicio de sesión mantenía una conexión del pool durante bcrypt (~0,25 s): 10 inicios a la vez lo agotaban."""
-    from app import main as principal
-    real = principal.bcrypt.checkpw
+    import bcrypt
+    real = bcrypt.checkpw
     en_uso = []
 
     with TestClient(crear_app(mini)) as api:
@@ -53,7 +53,7 @@ def test_login_no_retiene_una_conexion_mientras_verifica_la_clave(mini, monkeypa
             en_uso.append(st["pool_size"] - st["pool_available"])
             return real(clave, hash_)
 
-        monkeypatch.setattr(principal.bcrypt, "checkpw", espia)
+        monkeypatch.setattr(bcrypt, "checkpw", espia)
         assert api.post("/auth/login", json={"codigo": "E000001", "clave": "clave-demo-prueba"}).status_code == 200
     assert en_uso == [0]
 
@@ -63,8 +63,8 @@ def test_una_avalancha_de_inicios_de_sesion_no_bloquea_el_resto(mini, monkeypatc
     verificaciones simultáneas que el límite configurado."""
     import dataclasses
     import time as reloj
-    from app import main as principal
-    real = principal.bcrypt.checkpw
+    import bcrypt
+    real = bcrypt.checkpw
     candado, ahora, maximo = threading.Lock(), [0], [0]
 
     def lento(clave, hash_):
@@ -76,7 +76,7 @@ def test_una_avalancha_de_inicios_de_sesion_no_bloquea_el_resto(mini, monkeypatc
             ahora[0] -= 1
         return real(clave, hash_)
 
-    monkeypatch.setattr(principal.bcrypt, "checkpw", lento)
+    monkeypatch.setattr(bcrypt, "checkpw", lento)
     estados = []
     with TestClient(crear_app(dataclasses.replace(mini, login_simultaneos=3))) as api:
         hilos = [threading.Thread(target=lambda: estados.append(
@@ -175,7 +175,7 @@ def test_ultimo_cupo_con_concurrencia(mini):
                 reglas.inscribir(con, est, "mat-a")
                 resultados.append("ok")
             except reglas.ErrorNegocio as e:
-                resultados.append(e.estado)
+                resultados.append(e.motivo.value)
 
     hilos = [threading.Thread(target=intentar, args=(e,)) for e in ("E000001", "E000002", "E000003")]
     for t in hilos:
@@ -183,7 +183,7 @@ def test_ultimo_cupo_con_concurrencia(mini):
     barrera.wait()
     for t in hilos:
         t.join()
-    assert sorted(map(str, resultados)) == ["409", "409", "ok"]
+    assert sorted(map(str, resultados)) == ["conflicto", "conflicto", "ok"]
     assert libre(mini, "mat-a") == 0
     with psycopg.connect(mini.conninfo) as con:
         assert con.execute("SELECT count(*) FROM inscripciones WHERE grupo = 'mat-a'").fetchone()[0] == 1
@@ -200,7 +200,7 @@ def test_mismo_estudiante_en_paralelo_no_rompe_choques(mini):
                 reglas.inscribir(con, "E000001", grupo)
                 resultados.append("ok")
             except reglas.ErrorNegocio as e:
-                resultados.append(e.estado)
+                resultados.append(e.motivo.value)
 
     hilos = [threading.Thread(target=intentar, args=(g,)) for g in ("mat-a", "fis-a")]
     for t in hilos:
@@ -208,7 +208,7 @@ def test_mismo_estudiante_en_paralelo_no_rompe_choques(mini):
     barrera.wait()
     for t in hilos:
         t.join()
-    assert sorted(map(str, resultados)) == ["409", "ok"]
+    assert sorted(map(str, resultados)) == ["conflicto", "ok"]
 
 
 def test_administracion(api, mini):

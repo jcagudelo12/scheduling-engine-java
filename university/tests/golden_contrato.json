@@ -298,7 +298,21 @@
   "paso": "lote id malo",
   "estado": 422,
   "cuerpo": {
-   "detail": "Código de grupo no válido: 'mal codigo'."
+   "detail": [
+    {
+     "type": "string_pattern_mismatch",
+     "loc": [
+      "body",
+      "grupos",
+      0
+     ],
+     "msg": "String should match pattern '^[A-Za-z0-9._-]{1,64}$'",
+     "input": "mal codigo",
+     "ctx": {
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+     }
+    }
+   ]
   }
  },
  {
