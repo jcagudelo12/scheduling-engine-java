@@ -392,6 +392,8 @@ El éxito no sube (el límite es la cantidad de cupos de las asignaturas popular
 
 ### 4. Qué cambio de producto recomiendo (y qué le pasa al camino caliente del motor)
 
+> **Actualización (2026-12-13).** Las recomendaciones 1 a 4 se implementaron y se midieron juntas: ver la sección "Orden por defecto «más cupo primero», piso de 200 ms y envío en ventana (2026-12-13)" al final.
+
 Orden recomendado, de más a menos efecto por esfuerzo y riesgo. Cifras de reducción de sugerencias viejas sobre `cl-adaptable` (1.798 viejas, 24 %), una corrida por configuración:
 
 1. **Subir a "más cupo primero" por defecto cuando el estudiante no elige criterios** (o, equivalente y más barato, penalizar/dejar para el final las combinaciones cuyo menor cupo sea ≤ 2 o ≤ 3; el experimento usó `seats` completo). Efecto medido: **−75 % viejas, −66 % `sin_cupo`, −33 % intentos, −31 % CPU de la base y −27 % de la API**, mismo éxito. **Costo en el camino caliente: sí, hay que medirlo.** El criterio `seats` sube el tiempo del solver de ~17 µs a ~122 µs de media y de 65 µs a 917 µs de p99 en el escenario real ([`criterios-de-orden.md`](criterios-de-orden.md#2-costo-con-criterios-searcheffort-150-ms-3-pasadas-una-jvm-y-un-hilo), ~7 veces; 1 solicitud de 34.349 llega al tope de 150 ms); en la corrida de punta a punta casi no se ve (servidor 0,87 → 0,94 ms de media, p95 del cliente 3 ms; el 30 % de los estudiantes ya pedía criterios propios). Por lo tanto: o se acepta el costo (sigue por debajo del milisegundo), o se implementa **sin tocar la búsqueda**: antes de buscar, apartar los grupos con cupo ≤ N de cada asignatura **siempre que haya otro grupo con más cupo** (si todos son escasos se mantienen). Esa variante **achica** el espacio de búsqueda en vez de agrandar su costo, no cambia el solver y no se midió (hay que probarla: lo que está medido es `seats` completo).
@@ -431,3 +433,152 @@ Corridas (todas con `DM_LOGIN=omitir DM_POBLACION=8000 DM_NIVELES=8000`; etiquet
 - Los estudiantes de k6 eligen la primera combinación el 60 % de las veces y piensan 1 a 3 s: las "carreras" y el efecto manada dependen de eso. La CPU de las réplicas del motor salió de ~28 a 33 % por réplica en las corridas nuevas frente a 14 % en `cs-sesion` con las mismas latencias del cliente (causa no investigada; no cambia la conclusión).
 - La sonda y las ráfagas se hicieron con el SDK en reposo (el adaptable vuelve a 2 s: por eso en esas mediciones el "piso" no se nota).
 - Todo sigue valiendo solo para esta máquina de 16 hilos y esta configuración de núcleos.
+
+## Orden por defecto "más cupo primero", piso de 200 ms y envío en ventana (2026-12-13)
+
+**Para quien llega nuevo.** La sección anterior ("Sugerencias viejas") midió de dónde viene el retraso con que el motor se entera de un cupo agotado y qué lo reduce. Aquí se **implementaron** las cuatro mejoras que esa sección recomendaba y se repitió la prueba de 8.000 estudiantes **con todos los valores por defecto** (sin `DM_SDK_INTERVALO_*`, sin `DM_FORZAR_CRITERIOS`, sin `DM_SDK_ENVIOS_EN_VUELO`): lo que se mide es lo que haría un despliegue nuevo. Rama `feat/sugerencias-frescas`.
+
+### Qué cambió
+
+1. **Orden por defecto "más cupo primero"** ([ADR 0019](../../docs/adr/0019-orden-por-defecto-mas-cupo-primero.md)). Sin `criteria`, `/combinations` y `/alternatives` ordenan por `seats` (con `avoid` antes si el estudiante lo pidió). Configurable con `SCHED_DEFAULT_CRITERIA` (vacío = el orden anterior); un `criteria` explícito, incluida `[]`, siempre gana.
+2. **Piso del intervalo adaptable del SDK: de 500 a 200 ms.** En reposo sigue subiendo a 2 s.
+3. **Envío en ventana en el SDK** (`SDK_ENVIOS_EN_VUELO`, 32 por defecto): hasta 32 cambios enviados sin confirmar por el mismo stream, en orden de `seq`. Con el envío en ventana, lo confirmado se vuelca a `anterior` y al archivo de estado por lotes (ver "Lo que se aprendió con la ventana").
+4. **Cada grupo de la respuesta trae `seats_left` y `almost_full`** (`SCHED_ALMOST_FULL_SEATS`, 2 por defecto). Solo informa: no cambia el orden.
+
+Además, la métrica nueva `sdk_envio_duracion_seconds` (y `sdk_envio_cambios_por_ciclo`) mide cuánto tarda el envío de cada ciclo con cambios: antes había que deducirlo restando.
+
+### Las respuestas: los volcados de referencia
+
+`SearchEffort`, 34.755 respuestas por escenario, tiempo máximo 5 s, 2 pasadas, con la rama construida (jar final). `DEFAULT_CRITERIA` vacío reproduce el orden anterior; `DEFAULT_CRITERIA=seats` es el orden por defecto nuevo:
+
+| Escenario | Orden anterior (`DEFAULT_CRITERIA` vacío): **coincide con los de siempre** | Orden por defecto nuevo (`DEFAULT_CRITERIA=seats`): sha256 nuevo |
+|---|---|---|
+| Sintético | `d65a7c6b9c66789486c02e71fd52165ff3ed4cb88befc7dbe2084a15e6da9514` | `b06473e310921c1c3e0fd8531b7c1342bc8094268f69cd457a91a85a798fe9bc` |
+| Real | `4a44b28fadd5e826ee4d2d2756f3b5f64086ca8d7892dd49e4b5b480b64f9dd9` | `e45586be6ccaa949b7074e1f74552d026849ed9d6390be3dbc7de5bc7455265c` |
+| Jornada y sede | `a14f90d8f059f6cdaed88cadf78414d1f0ac3fad7338dfd7c3b03a76dd28065d` | `d93689a7f54a99a2f761c68725271c31b9be6895abcf7cc9655a8f1a5ccff830` |
+
+(Cómo se producen: [cola-de-busqueda.md](cola-de-busqueda.md#3-evidencia-de-que-no-cambia-ninguna-respuesta), con `DEFAULT_CRITERIA=seats java -cp simulation/target/sched-simulation.jar sched.simulation.SearchEffort <carpeta> salida.tsv 5000 2 5 5 volcado.txt`.)
+
+**El HTTP, caso por caso.** `ExportRequestCasesTest` (829 solicitudes HTTP reales contra el motor con Spring, Tomcat y los filtros de producción; es la herramienta de equivalencia que escribió el puerto en Rust, ya detenido) se corrió con la base `aef546a`, con la rama y `SCHED_DEFAULT_CRITERIA` vacío, y con la rama y el valor por defecto:
+
+- **Base contra rama con el valor vacío:** 816 de 829 casos son idénticos byte a byte una vez quitados los dos campos nuevos de cada grupo (`seats_left`, `almost_full`) y el `Content-Length` que ellos agregan. Los 13 restantes son los archivos estáticos del cliente web (`/app/`, su JS y su CSS) que cambiaron a propósito.
+- **Rama con el valor vacío contra la rama con `seats`:** difieren 424 casos y **todos** son solicitudes a `/combinations` (257) o `/alternatives` (167) **sin `criteria`**: cambia el orden (y cuáles combinaciones entran en las 5). Ninguna solicitud con `criteria` explícito cambia.
+
+**Pruebas que codificaban el orden anterior:** ninguna del gateway, del servidor ni de las pruebas de punta a punta lo daba por supuesto del motor completo, así que no hubo que reescribir ninguna. Los constructores de los controladores sin `QueryDefaults` conservan el orden anterior (las pruebas del gateway, que arman los controladores a mano, siguen en él) y el orden nuevo tiene sus propias pruebas (`DefaultCriteriaHttpTest`, 9). Las pruebas integrales del servidor y `scripts/e2e-universidad.sh` ya corren con el valor por defecto nuevo (`seats`) y pasan sin cambios.
+
+### Costo por solicitud del orden por defecto
+
+`seats` manda las solicitudes por `RankedSearch` (la búsqueda con criterios), que cuesta más que la de un solo costo. Medido en silencio con `SearchEffort` (una JVM a la vez, 150 ms, 3 pasadas, dos rondas alternando las variantes; 34.349 solicitudes con resultado en el real y en jornada y sede, 34.635 en el sintético; **us por solicitud**, valores de las dos rondas). "Solver" es el tiempo de `solver.search`; "solicitud" es todo el caso de uso (leer el catálogo, armar el problema, buscar, armar la respuesta):
+
+| Escenario | Variante | Solver: medio / p50 / p99 | Solicitud: medio / p50 / p99 | Nodos medios | Incompletas (150 ms) |
+|---|---|---|---|---|---|
+| **Real (ITM)** | antes (`aef546a`) | 17,7-17,4 / 13-12 / 69-67 | 28,4-27,9 / 21 / 114-109 | 11,4 | 0 |
+| | rama, valor vacío (orden anterior) | 17,8-17,6 / 13 / 71-68 | 33,1-33,2 / 25 / 134-124 | 11,4 | 0 |
+| | **rama, `seats` (nuevo defecto)** | **133,0-131,1 / 45-44 / 985-972** | **149,7-147,0 / 58-57 / 1.034-1.023** | 126,3 | 1 |
+| | antes con `CRITERIA=seats` (lo que midió el experimento) | 120,4-121,4 / 42 / 956-965 | 134,3-135,5 / 53 / 995-1.019 | 129,5 | 1 |
+| **Jornada y sede** | antes | 11,9-12,1 / 7-8 / 59-61 | 25,1-25,6 / 19 / 97-100 | 14,0 | 0 |
+| | rama, valor vacío | 12,1 / 8 / 61 | 28,6-28,5 / 21 / 111-110 | 14,0 | 0 |
+| | **rama, `seats`** | **50,0-49,7 / 18 / 400-397** | **67,8-66,7 / 34-33 / 445-440** | 52,4 | 0 |
+| **Sintético** | antes | 7,1-7,4 / 6-7 / 20-21 | 11,5-11,7 / 10 / 32 | 13,1 | 0 |
+| | rama, valor vacío | 6,9-6,8 / 6 / 20-19 | 13,3-13,5 / 12 / 37-38 | 13,1 | 0 |
+| | **rama, `seats`** | **20,3-20,1 / 17 / 75** | **27,6-28,1 / 24 / 88-89** | 30,8 | 0 |
+
+Lectura:
+
+- **El orden por defecto cuesta ~6 veces más en el solver** (real: 17,7 a ~132 us de media; p99 de 69 a ~980 us) y **~5 veces más en la solicitud entera** (28 a ~148 us; p99 de 0,11 a 1,03 ms). Sigue en décimas de milisegundo de media y alrededor de 1 ms en el p99, pero no es gratis. Una solicitud de 34.349 llega al tope de 150 ms (`complete=false`) en el real, la misma que ya llegaba con `CRITERIA=seats`.
+- **Leer el cupo de los grupos para marcarlos (`seats_left`) cuesta ~5 us por solicitud** cuando no se ordena por cupo (real: 28,4 a 33,1 us; la misma diferencia en las demás): armar el mapa de cupos de los ~110 candidatos. Con `seats` el mismo mapa sirve para ordenar y no hay costo extra.
+- **No se aplicó ninguna optimización a la ruta `seats`** (el recorte sin tocar la búsqueda que sugería la sección anterior: apartar los grupos casi llenos antes de buscar). Cambiaría respuestas y no es barato de probar; con ~0,15 ms de media y el efecto medido abajo no se justificó. Queda anotado en el ADR 0019.
+- En la prueba de punta a punta el costo casi no se ve: `/combinations` tarda en el servidor 0,87 ms de media antes y 0,96 ms ahora, y el cliente (que incluye la red y el balanceador) ve 2 / 3 / 5 ms en los tres percentiles, igual que antes.
+- **Microbenchmarks (`SolverComparisonBenchmark`, JMH, 1 bifurcación, 3 calentamientos y 5 mediciones de 1 s, 2 rondas, base `aef546a` contra la rama):** los 16 casos (backtracking y forward-checking) quedan dentro del ruido, como se esperaba (**el solver no cambió**: `git diff aef546a -- solver` está vacío; los casos sin criterios usan el mismo camino). Por ejemplo `regular6x5` con forward-checking: 70,9 y 71,5 us contra 70,0 y 70,9 us; `enrollment500`: 139,9 y 139,4 contra 138,8 y 139,1; `enrollmentCost500`: 542,4 y 546,4 contra 544,1 y 548,3; `noSolution7x8`: 8,71 y 8,81 contra 8,79 y 8,79. La mayor diferencia entre la base y la rama (promedio de las dos rondas) es de +3,0 % y -3,4 %, y entre las dos rondas de un mismo lado llega a 6 %: ruido, sin sesgo en un sentido.
+
+### La prueba de 8.000 estudiantes con todos los valores por defecto
+
+Misma configuración que `cs-sesion` y que las corridas de la sección anterior (`DM_LOGIN=omitir DM_POBLACION=8000 DM_NIVELES=8000`, ventana de 100 s, factor de cupo 0,5, 2 réplicas, núcleos fijos), salvo `DM_ETIQUETA=pf-defectos` y `DM_CONSTRUIR=1` (imágenes reconstruidas con la rama). Una corrida por columna.
+
+| | `cl-adaptable` (antes: SDK 0,5 a 2 s, sin orden por defecto) | `cl-min200-cupo-primero` (piso de 200 ms + cupo primero forzado por el cliente) | **`pf-defectos` (todo por defecto, esta rama)** |
+|---|---|---|---|
+| `sin_cupo` | 7.463 | 2.036 | **1.755 (−76 % frente a `cl-adaptable`)** |
+| Sugerencias viejas (% de los `sin_cupo`) | 1.798 (24,1 %) | 248 (12,2 %) | **121 (6,9 %) (−93 %)** |
+| Éxito de los estudiantes / inscritos | 54,5 % / 4.228 | 54,1 % / 4.290 | 53,9 % / 4.298 |
+| Intentos por estudiante (media) / intentos totales | 1,99 / 11.691 | 1,26 / 6.326 | **1,22 / 6.053** |
+| Llamadas a `/alternatives` | 6.214 | 1.845 | 1.608 |
+| Inscripción p50 / p95 / p99 (ms) | 18 / 55 / 248,5 | 17 / 39 / 441 | 17 / 34 / 43 |
+| `/combinations` visto por el cliente p50 / p95 / p99 (ms) | 2 / 3 / 5 | 2 / 3 / 5 | 2 / 3 / 5 |
+| `/combinations` tiempo medio en el servidor (ms) | 0,87 | 0,86 | 0,96 |
+| Retraso del SDK p50 / p95 / p99 (s) | 0,71 / 1,86 / 2,41 | 0,52 / 1,78 / 2,53 | **0,29 / 0,87 / 1,57** |
+| **Envío del SDK por ciclo** p50 / p95 / p99 (s); cambios por ciclo (media) | no se medía | no se medía | **0,025 / 0,225 / 0,428**; 73 |
+| Lecturas del SDK / intervalo medio con carga (s) | 165 / 0,63 | 335 / 0,36 | 403 / 0,37 |
+| CPU de PostgreSQL media / p95 (%) | 56,8 / 100,7 | 39,5 / 75,9 | 40,6 / 78,4 |
+| CPU de la API media (%) | 68,8 | 49,6 | 48,5 |
+| CPU de cada réplica del motor media / p95 (%) | 29,8 / 74,0 y 30,8 / 74,5 | 31,4 / 83,8 y 27,2 / 62,6 | 27,3 / 76,2 y 26,8 / 75,9 |
+| CPU del SDK media / p95 (%) | 22,5 / 54,0 | 28,1 / 71,1 | **14,5 / 39,1** |
+| Edad de la sugerencia vieja p50 / p95 (ms) | 388 / 1.165 | 204 / 1.095 | 110 / 290 |
+| Grupos llenos al final | 663 | 515 | 529 |
+
+Consistencia de la corrida (`pf-defectos`): 0 sobreinscritos, 0 cupos que no cuadran, 0 inscripciones a medias, 0 choques, 0 diferencias entre el motor y la base (0 de 2.183 grupos), 0 deadlocks, 0 errores del SDK, 0 errores 5xx del motor, y los mensajes pendientes del seguidor de las réplicas siempre en 0. Los resultados completos están en `bench/results/dia-de-matricula/nivel-pf-defectos-8000.json` y `tablas-pf-defectos.md`.
+
+**Qué dice.**
+
+- **Las sugerencias viejas bajan de 24,1 % a 6,9 %** (de 1.798 a 121, −93 %) y los `sin_cupo` totales de 7.463 a 1.755 (−76 %), con el mismo éxito (53,9 % frente a 54,5 %: la diferencia de 0,6 puntos entra en el ruido entre corridas; los inscritos son 4.298 frente a 4.228). Sobre "piso de 200 ms + cupo primero" (la combinación de dos cambios que ya se había medido), el envío en ventana quita otro 51 % de las viejas (248 a 121).
+- **Los estudiantes necesitan bastante menos intentos:** 1,22 intentos por estudiante frente a 1,99 (−39 %) y 1.608 llamadas a `/alternatives` frente a 6.214 (−74 %). La CPU de PostgreSQL baja de 57 a 41 % y la de la API de 69 a 49 %.
+- **El retraso del SDK baja en todos los percentiles:** p50 de 0,71 a 0,29 s (−59 %), p95 de 1,86 a 0,87 s y p99 de 2,41 a 1,57 s. Lo que queda de retraso es sobre todo esperar a la próxima lectura (el intervalo medio con carga es 0,37 s, así que la espera media es ~0,19 s) más el envío (mediana 25 ms por ciclo con cambios, ~73 cambios por ciclo).
+- **Enviar en ventana:** el envío de un ciclo tarda **0,82 ms por cambio** (con la ventana de 1, 1,62 ms). El p99 de la inscripción vuelve a 43 ms (en las otras columnas hubo valores atípicos de 248 y 441 ms; ver "ruido").
+- **Costo en el motor:** la CPU de las réplicas no sube (27 % de media cada una; los 8.000 estudiantes piden ~9.400 `/combinations` y ~1.600 `/alternatives` en 100 s) y la latencia de `/combinations` que ve el cliente no cambia (2 / 3 / 5 ms).
+- **Ruido.** Cada columna es una sola corrida. Sin el envío en ventana, repeticiones de la misma configuración daban viejas dentro de ±1 a 2 puntos (ver la sección anterior); y el **p99 de la inscripción salta sin patrón** entre corridas (43 a 497 ms con configuraciones casi iguales, ver la tabla siguiente): no es un efecto de estos cambios.
+
+### Con 5.000 estudiantes
+
+El mismo catálogo y la misma población que `cl-adaptable-5000` (`DM_POBLACION=8000 DM_NIVELES=5000`), `DM_ETIQUETA=pf-defectos-5000`:
+
+| | `cl-adaptable-5000` | **`pf-defectos-5000`** |
+|---|---|---|
+| `sin_cupo` | 4.088 | **866** |
+| Sugerencias viejas | 813 (19,9 %) | **53 (6,1 %)** |
+| Éxito de los estudiantes / inscritos | 75,4 % / 3.760 | 79,2 % / 3.957 |
+| Intentos por estudiante / totales | 1,75 / 7.848 | 1,14 / 4.823 |
+| Llamadas a `/alternatives` | 3.497 | 797 |
+| Inscripción p50 / p95 / p99 (ms) | 17 / 33 / 42 | 17 / 31 / 107 |
+| `/combinations` cliente p50 / p95 / p99 (ms); servidor medio (ms) | 2 / 3 / 5; 0,99 | 2 / 4 / 6; 1,17 |
+| Retraso del SDK p50 / p95 / p99 (s) | 0,58 / 1,61 / 2,12 | 0,24 / 0,58 / 1,77 |
+| Envío del SDK por ciclo p50 / p95 / p99 (s); cambios por ciclo | no se medía | 0,043 / 0,192 / 0,250; 68 |
+| CPU de PostgreSQL media / p95 (%) | 47,2 / 75,0 | 37,8 / 63,0 |
+| CPU de la API media (%) | 55,2 | 43,6 |
+| CPU de cada réplica del motor media (%) | 23,2 y 23,5 | 20,9 y 20,9 |
+| CPU del SDK media / p95 (%) | 21,2 / 50,4 | 14,1 / 26,7 |
+
+A 5.000 el éxito sube 3,8 puntos (con menos `sin_cupo`, menos estudiantes agotan sus 4 intentos: 591 antes y 69 ahora) y las sugerencias viejas bajan de 19,9 % a 6,1 %. Una sola corrida.
+
+### Qué ventana por defecto: 1, 8, 32 y 64
+
+`DM_SDK_ENVIOS_EN_VUELO` con el resto por defecto (8.000 estudiantes, una corrida por valor):
+
+| Envíos en vuelo | 1 (de uno en uno, como antes) | 8 | **32 (defecto)** | 64 |
+|---|---|---|---|---|
+| Sugerencias viejas (`sin_cupo`) | 234 (12,8 %) (1.830) | 152 (8,8 %) (1.727) | **121 (6,9 %) (1.755)** | 118 (6,6 %) (1.783) |
+| Retraso del SDK p50 / p95 / p99 (s) | 0,46 / 1,64 / 2,17 | 0,28 / 0,83 / 1,60 | 0,29 / 0,87 / 1,57 | 0,27 / 0,87 / 1,81 |
+| Envío por ciclo p50 / p95 / p99 (s) | 0,047 / 0,548 / 0,982 | 0,027 / 0,233 / 0,460 | 0,025 / 0,225 / 0,428 | 0,029 / 0,226 / 0,429 |
+| Envío, ms por cambio (total / cambios publicados) | 1,62 | 0,90 | 0,82 | 0,86 |
+| CPU del SDK media / p95 (%) | 26,7 / 68,6 | 14,5 / 33,1 | 14,5 / 39,1 | 15,4 / 44,2 |
+| Éxito de los estudiantes | 53,7 % | 53,8 % | 53,9 % | 53,8 % |
+
+**La ganancia está en pasar de 1 a 8; de 8 a 64 las diferencias entran en el ruido** (la edad de las viejas y el retraso p50 apenas se mueven). Se dejó **32**: sobra para los ~75 cambios por ciclo de esta carga, cuesta unas decenas de eventos en la memoria del stream y deja margen a ráfagas mayores. El techo estimado de 400 a 650 cambios por segundo del envío en serie ya no es el límite: con ventana se envía a ~1,2 mil cambios por segundo medidos dentro de un ciclo (0,82 ms por cambio, de los cuales casi todo es trabajo local, no la espera del motor).
+
+### Lo que se aprendió con la ventana
+
+La primera versión del envío en ventana (confirmando cada `Ack` igual que antes: copiar la foto de ~2.000 grupos y reescribir el archivo de estado por cada cambio) solo bajó el envío de **1,62 a 1,20 ms por cambio** (`pf-ventana32-sinlote`: viejas 169 en vez de 121; retraso p50 0,36 s en vez de 0,29 s; CPU del SDK 24,7 % en vez de 14,5 %; envío p50 0,037 s en vez de 0,025 s). El costo no era la ida y vuelta sino el trabajo por confirmación del lado del SDK: con la ventana, `anterior` y el estado se actualizan ahora cada `SDK_ENVIOS_EN_VUELO` confirmaciones, al vaciarse la ventana, al caer el stream y al terminar, siempre sobre confirmaciones contiguas (el último `seq` en memoria avanza en cada `Ack`). Eso bajó el envío a 0,82 ms por cambio y la CPU del SDK a casi la mitad de la del envío de uno en uno. Las dos corridas intermedias se conservan (`nivel-pf-ventana32-sinlote-8000.json`; en esa corrida hubo además un 502 de la API de la universidad, que no es del motor ni del SDK).
+
+### Qué no se verificó
+
+- **Una sola corrida por configuración.** El ruido entre corridas de las sugerencias viejas es de ±1 a 2 puntos y el p99 de la inscripción salta sin patrón; las diferencias grandes (24,1 a 6,9 %, retraso p50 de 0,71 a 0,29 s) son bastante mayores que eso, pero las pequeñas entre las ventanas de 8, 32 y 64 no son concluyentes.
+- **Con 10.000 estudiantes o más no se probó.** Con la ventana, el envío ya no satura a 8.000, pero no se midió el techo.
+- **El costo del orden por defecto con catálogos más grandes que el del ITM** (2.183 grupos en la prueba, ~110 candidatos por solicitud) no se midió; `RankedSearch` crece con los candidatos por curso, y en el catálogo real una solicitud de 34.349 llega al tope de 150 ms.
+- **Las pruebas de 5.000 y 8.000 usan una sola base PostgreSQL y un solo SDK** en una máquina de 16 núcleos con los núcleos repartidos; no son una medición de producción.
+
+Corridas de esta sección (todas con `DM_LOGIN=omitir DM_POBLACION=8000`, resultados en `bench/results/dia-de-matricula/nivel-<etiqueta>-<nivel>.json` y `tablas-<etiqueta>.md`):
+
+| Etiqueta | Qué cambia | Para qué |
+|---|---|---|
+| `pf-defectos` (8.000) | nada (todos los valores por defecto), `DM_CONSTRUIR=1` | la corrida principal |
+| `pf-defectos-5000` | `DM_NIVELES=5000` | 5.000 estudiantes |
+| `pf-ventana1`, `pf-ventana8`, `pf-ventana64` | `DM_SDK_ENVIOS_EN_VUELO=1`, `8`, `64` | elegir la ventana por defecto |
+| `pf-ventana32-sinlote` | la rama antes de volcar por lotes (ventana 32) | lo que se aprendió con la ventana |

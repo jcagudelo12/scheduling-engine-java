@@ -412,6 +412,16 @@ def metricas_prometheus(url, t0, t1):
     out["sdk_reconexiones_jdbc"] = un_valor(prom(url, f"sum(increase(sdk_reconexiones_jdbc_total[{ventana}s]))", t1), 0)
     out["sdk_lectura_p95_s"] = un_valor(prom(
         url, f"histogram_quantile(0.95, sum(increase(sdk_lectura_duracion_seconds_bucket[{ventana}s])) by (le))", t1))
+    # Envío de los cambios de cada ciclo (métrica sdk_envio_duracion_seconds, desde el 2026-12-13): del primero escrito a la confirmación del último.
+    out["sdk_envio_ciclos"] = un_valor(prom(url, f"sum(increase(sdk_envio_duracion_seconds_count[{ventana}s]))", t1))
+    out["sdk_envio_medio_s"] = un_valor(prom(
+        url, f"sum(increase(sdk_envio_duracion_seconds_sum[{ventana}s])) / sum(increase(sdk_envio_duracion_seconds_count[{ventana}s]))", t1))
+    out["sdk_envio_total_s"] = un_valor(prom(url, f"sum(increase(sdk_envio_duracion_seconds_sum[{ventana}s]))", t1))
+    for q in (0.5, 0.95, 0.99):
+        out[f"sdk_envio_p{int(q * 100)}_s"] = un_valor(prom(
+            url, f"histogram_quantile({q}, sum(increase(sdk_envio_duracion_seconds_bucket[{ventana}s])) by (le))", t1))
+    out["sdk_envio_cambios_por_ciclo_medio"] = un_valor(prom(
+        url, f"sum(increase(sdk_envio_cambios_por_ciclo_sum[{ventana}s])) / sum(increase(sdk_envio_cambios_por_ciclo_count[{ventana}s]))", t1))
     for uri in ("/combinations", "/alternatives"):
         sel = f'job="sched-engine",uri="{uri}"'
         out[f"motor_{uri.strip('/')}_servidor_p95_s"] = un_valor(prom(
@@ -805,6 +815,16 @@ def cmd_tabla(a):
         L.append(f"| {n['nivel']} | {f(m.get('sdk_retraso_p50_s'), 2)} / {f(m.get('sdk_retraso_p95_s'), 2)} / {f(m.get('sdk_retraso_p99_s'), 2)} | "
                  f"{f(m.get('sdk_cambios_publicados'))} | {f(m.get('sdk_lectura_p95_s'), 3)} | {f(m.get('sdk_errores'))} | {f(n.get('segundos_de_cola_en_la_api'), 1)} | "
                  f"{ms('motor_combinations_servidor_medio_s')} | {ms('motor_alternatives_servidor_medio_s')} | {f(n.get('segundos_hasta_catalogo_consistente'), 1)} |")
+    L.append("")
+    L.append("**Envío de los cambios del SDK al motor** (por ciclo con cambios; `sdk_envio_duracion_seconds`, solo desde el 2026-12-13)")
+    L.append("")
+    L.append("| Nivel | Ciclos con cambios | Cambios por ciclo (media) | Duración del envío p50 / p95 / p99 (s) | Media (s) | Total (s) |")
+    L.append("|---|---:|---:|---|---:|---:|")
+    for n in niveles:
+        m = n["prometheus"]
+        L.append(f"| {n['nivel']} | {f(m.get('sdk_envio_ciclos'))} | {f(m.get('sdk_envio_cambios_por_ciclo_medio'), 1)} | "
+                 f"{f(m.get('sdk_envio_p50_s'), 3)} / {f(m.get('sdk_envio_p95_s'), 3)} / {f(m.get('sdk_envio_p99_s'), 3)} | "
+                 f"{f(m.get('sdk_envio_medio_s'), 3)} | {f(m.get('sdk_envio_total_s'), 1)} |")
     L.append("")
     L.append("**CPU por contenedor** (media / p95 durante la prueba; 100 % = un hilo) y memoria máxima")
     L.append("")

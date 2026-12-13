@@ -6,6 +6,8 @@ el estudiante elige y ordena `criteria` (`days`, `gaps`, `avoid`, `seats`, `camp
 `POST /alternatives`, y las combinaciones se comparan en orden lexicográfico. La API está en
 [api-http.md](../../docs/api-http.md#criterios-de-orden).
 
+> **Nota (2026-12-13).** Desde el [ADR 0019](../../docs/adr/0019-orden-por-defecto-mas-cupo-primero.md), una solicitud sin `criteria` se ordena por defecto con `seats` ("más cupo primero"). Todo lo que esta página llama "sin criterios" es el orden **anterior** (solo `avoid`): en el servidor se obtiene con `SCHED_DEFAULT_CRITERIA` vacío o `"criteria": []`, y en `SearchEffort` es lo que hace sin `DEFAULT_CRITERIA` (los sha256 de abajo se reproducen así). El costo de `seats` en el catálogo real (§2) es el costo por solicitud del orden por defecto.
+
 **Resumen corto**
 
 - **Sin `criteria` nada cambia, byte a byte**: el volcado de ~34.755 respuestas por escenario tiene el mismo sha256 que `master` en los

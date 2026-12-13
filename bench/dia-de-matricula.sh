@@ -18,8 +18,9 @@
 #   DM_REPLICAS           réplicas del motor (2)
 #   DM_API_TRABAJADORES   procesos de uvicorn de la universidad (1, como la imagen)
 #   DM_SDK_INTERVALO_MS   intervalo FIJO de lectura del SDK (p. ej. 2000 = como antes de 2026-12-10; 500). Sin definir: el SDK usa su
-#                         intervalo adaptable por defecto (500 ms a 2 s). No se combina con DM_SDK_INTERVALO_MIN_MS / _MAX_MS
+#                         intervalo adaptable por defecto (200 ms a 2 s desde el 2026-12-13; antes 500 ms a 2 s). No se combina con DM_SDK_INTERVALO_MIN_MS / _MAX_MS
 #   DM_SDK_INTERVALO_MIN_MS, DM_SDK_INTERVALO_MAX_MS   límites del intervalo adaptable del SDK (vacío = el valor por defecto del SDK)
+#   DM_SDK_ENVIOS_EN_VUELO cambios que el SDK deja enviados sin confirmar a la vez (1 = de uno en uno, como antes del 2026-12-13; vacío = su valor por defecto, 32)
 #   DM_SDK_HUELLA_CADA_MS cada cuánto, como mínimo, calcula el SDK la huella del catálogo (vacío = 10 000 ms, su valor por defecto)
 #   DM_SOMBRA             medición del cupo que el motor tenía al sugerir (0 = no; 1 = el menor cupo de cada combinación sugerida; 2 = además
 #                         el de cada grupo si ese menor es <= 5). Añade llamadas baratas a /alternatives; ver el encabezado de load-matricula.js
@@ -67,6 +68,7 @@ K6_CPUS=${DM_K6_CPUS:-0-3}
 # Vacío = el valor por defecto del SDK (sdk/docker-compose.yml pasa las variables vacías tal cual).
 export SDK_INTERVALO_MS=${DM_SDK_INTERVALO_MS:-} SDK_INTERVALO_MIN_MS=${DM_SDK_INTERVALO_MIN_MS:-} SDK_INTERVALO_MAX_MS=${DM_SDK_INTERVALO_MAX_MS:-}
 export SDK_HUELLA_CADA_MS=${DM_SDK_HUELLA_CADA_MS:-}
+export SDK_ENVIOS_EN_VUELO=${DM_SDK_ENVIOS_EN_VUELO:-}
 PROY_MOTOR=dm-motor
 PROY_UNI=dm-universidad
 PROY_SDK=dm-sdk
@@ -189,7 +191,7 @@ say "Cargando $POBLACION estudiantes en modo apertura (cupos completos, factor $
 compose_uni exec -T api python seed.py --estudiantes "$POBLACION" --apertura --factor-cupo "$FACTOR_CUPO"
 docker exec "$DB" psql -U universidad -d universidad -qc "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" >/dev/null
 if [ -n "$SDK_INTERVALO_MS" ]; then DESC_INTERVALO="intervalo fijo de $SDK_INTERVALO_MS ms"
-else DESC_INTERVALO="intervalo adaptable ${SDK_INTERVALO_MIN_MS:-500}-${SDK_INTERVALO_MAX_MS:-2000} ms"; fi
+else DESC_INTERVALO="intervalo adaptable ${SDK_INTERVALO_MIN_MS:-200}-${SDK_INTERVALO_MAX_MS:-2000} ms"; fi
 say "Levantando el SDK ($DESC_INTERVALO)"
 compose_sdk up -d "${CONSTRUIR[@]}"
 SDK=$(compose_sdk ps -q sdk)

@@ -151,9 +151,10 @@ consultando PostgreSQL y el motor** (nadie sobreinscrito, nada a medias, sin cho
 bench/dia-de-matricula.sh                                   # niveles de 1.000 a 8.000 estudiantes (unos 20 minutos)
 DM_NIVELES="500 2000" DM_DURACION=60 bench/dia-de-matricula.sh   # más pequeña
 DM_LOGIN=omitir bench/dia-de-matricula.sh                    # estudiantes con la sesión ya abierta (sin el costo de bcrypt del login)
-DM_SDK_INTERVALO_MS=2000 bench/dia-de-matricula.sh           # el SDK con intervalo FIJO de 2 s (sin definirla, usa su intervalo adaptable de 0,5 a 2 s)
+DM_SDK_INTERVALO_MS=2000 bench/dia-de-matricula.sh           # el SDK con intervalo FIJO de 2 s (sin definirla, usa su intervalo adaptable de 0,2 a 2 s)
+DM_SDK_ENVIOS_EN_VUELO=1 bench/dia-de-matricula.sh           # el SDK envía de uno en uno, esperando cada confirmación (sin definirla, usa su ventana de 32 envíos en vuelo)
 DM_SOMBRA=1 DM_SONDA=20 bench/dia-de-matricula.sh            # mide el cupo que el motor tenía al sugerir (DM_SOMBRA=1 a 3) y cuánto tarda UN cambio en verse en el motor (DM_SONDA)
-DM_FORZAR_CRITERIOS=seats bench/dia-de-matricula.sh          # experimento: quien no eligió criterios pide "más cupo primero"
+DM_FORZAR_CRITERIOS=seats bench/dia-de-matricula.sh          # quien no eligió criterios pide "más cupo primero" (desde el ADR 0019 es el defecto del motor: ya no hace falta; para el orden anterior, SCHED_DEFAULT_CRITERIA= vacío en el motor)
 bench/dia-de-matricula.sh limpiar                           # si se interrumpió muy mal: apaga y borra todo lo de la prueba
 ```
 
