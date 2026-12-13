@@ -585,6 +585,8 @@ async function requestAlternatives() {
   if (!filters) return;
   const criteria = readCriteria();
   if (!criteria) return;
+  const dropOrder = readDropOrder(who.courses);
+  if (!dropOrder) return;
   clearNotice();
   const generation = ++state.generation.alternatives;
   const container = $('resultado-alternativas');
@@ -597,6 +599,7 @@ async function requestAlternatives() {
     enrolled: [...state.enrolled],
     ...filters,
     criteria,
+    dropOrder,
   });
   const result = await ask('/alternatives', body);
   if (generation !== state.generation.alternatives) return;
