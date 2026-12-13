@@ -71,7 +71,7 @@ las cotas de esos criterios son cotas inferiores válidas, y la de ids usa el me
 achican o crecen en el sentido que hace más estricta la condición, y el soporte de un grupo que está en una combinación completa nunca se pierde. (d) La cota de huecos con tope sigue siendo cota: una clase que se agrega a un día no puede
 hacer pasar el día del tope. Como lo único que cambia es qué nodos se cortan (todos sin nada que encontrar) y no el orden, la respuesta de toda búsqueda que termina es la de siempre.
 
-**Volcados contra la base** (`aa7fb13`, construida aparte con `git archive`): los tres volcados sin criterios (34.755 respuestas cada uno, 5 s, 2 pasadas) tienen el mismo sha256:
+**Volcados contra la base** (con la rama del 2026-12-13 en adelante, estos sha256 se reproducen con `DEFAULT_CRITERIA` vacío o sin definir en `SearchEffort`; el orden por defecto nuevo, `seats`, tiene los suyos: ver [dia-de-matricula.md](dia-de-matricula.md#orden-por-defecto-más-cupo-primero-piso-de-200-ms-y-envío-en-ventana-2026-12-13)) (`aa7fb13`, construida aparte con `git archive`): los tres volcados sin criterios (34.755 respuestas cada uno, 5 s, 2 pasadas) tienen el mismo sha256:
 
 | Escenario | sha256 del volcado (base = rama) |
 |---|---|

@@ -21,6 +21,7 @@ import sched.adapters.http.AlternativesController;
 import sched.adapters.http.AlternativesController.AlternativesRequestDto;
 import sched.adapters.http.CombinationsController;
 import sched.adapters.http.CombinationsController.StudentContextDto;
+import sched.adapters.http.QueryDefaults;
 import sched.adapters.http.RequestLimits;
 import sched.adapters.http.VerifiedStudent;
 import sched.adapters.http.auth.InvalidTokenException;
@@ -129,9 +130,10 @@ final class Warmup implements SmartLifecycle {
             int maxAlternatives,
             Duration searchTimeout,
             boolean jwt,
-            IntSupplier httpPort) {
+            IntSupplier httpPort,
+            QueryDefaults defaults) {
         this(settings, solver, replica, readiness, json, limits, maxCombinations, maxAlternatives, searchTimeout, jwt,
-                httpPort, WINDOW, jitClock());
+                httpPort, defaults, WINDOW, jitClock());
     }
 
     /** Con la ventana y el reloj de compilación inyectables, para las pruebas. */
@@ -147,6 +149,7 @@ final class Warmup implements SmartLifecycle {
             Duration searchTimeout,
             boolean jwt,
             IntSupplier httpPort,
+            QueryDefaults defaults,
             Duration window,
             LongSupplier compileMillis) {
         this.settings = settings;
@@ -158,12 +161,13 @@ final class Warmup implements SmartLifecycle {
         this.httpPort = httpPort;
         this.window = window;
         this.compileMillis = compileMillis;
-        // Los mismos casos de uso y controladores que producción, con métricas apagadas.
+        // Los mismos casos de uso y controladores que producción (con los mismos criterios por defecto: así se calienta
+        // la ruta de búsqueda que de verdad usan las solicitudes sin criterios), con métricas apagadas.
         var generate = new GenerateCombinations(solver, replica, maxCombinations, searchTimeout, EngineMetrics.NOOP);
         var suggest = new SuggestAlternatives(solver, replica, maxAlternatives, searchTimeout, EngineMetrics.NOOP);
         this.pool = generate;
-        this.combinations = new CombinationsController(generate, limits);
-        this.alternatives = new AlternativesController(suggest, limits);
+        this.combinations = new CombinationsController(generate, limits, defaults);
+        this.alternatives = new AlternativesController(suggest, limits, defaults);
     }
 
     /** Tiempo de compilación JIT acumulado en ms; si la JVM no lo informa, siempre 0 (se espera al mínimo). */

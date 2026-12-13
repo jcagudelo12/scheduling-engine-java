@@ -37,6 +37,14 @@ public interface Metricas {
     default void retrasoPublicacion(double segundos) {
     }
 
+    /**
+     * Cuánto tardó el envío de los cambios de un ciclo: desde que se escribe el primero hasta que el motor confirma el
+     * último (o hasta que el ciclo se interrumpe), incluidas las reconexiones. Solo se informa en los ciclos que
+     * confirmaron al menos un cambio; {@code cambios} es cuántos.
+     */
+    default void envioDeCiclo(double segundos, int cambios) {
+    }
+
     /** Se hizo una carga completa al motor. */
     default void cargaCompleta() {
     }

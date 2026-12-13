@@ -1128,7 +1128,10 @@ cupo, menos cambios de sede, `avoid`), el "costo" deja de ser un solo número y 
 posición por criterio) que se compara como en un diccionario: se mira el primer valor y, solo si empatan,
 el siguiente. La poda funciona igual, con una cota por criterio: algunos nunca mejoran al agregar grupos
 (días, cambios de sede, menor cupo) y se usan tal cual; los huecos sí pueden bajar (una clase nueva puede
-llenar un hueco), así que su cota es más prudente. Ver el
+llenar un hueco), así que su cota es más prudente. **Si el estudiante no elige criterios**, el motor usa uno
+por defecto, "más cupo primero" (`seats`, [ADR 0019](adr/0019-orden-por-defecto-mas-cupo-primero.md)): entre combinaciones
+igual de buenas para `avoid`, prefiere la que tiene el grupo más escaso con más cupo, porque es la que menos probable
+se agote antes de que el estudiante se inscriba. Ver el
 [ADR 0006](adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-2026-12-08-criterios-ordenados-del-estudiante). Si la búsqueda tarda más que `SCHED_SEARCH_TIMEOUT_MS`, se corta y se responde con lo
 encontrado y `"complete": false`. [ADR 0006](adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md),
 [ADR 0009](adr/0009-tiempo-maximo-de-la-busqueda.md) y [arquitectura](arquitectura.md#qué-clase-hace-qué).

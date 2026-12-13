@@ -1,5 +1,7 @@
 package sched.domain;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -44,5 +46,21 @@ public enum Criterion {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Los criterios con que se ordena una solicitud que no trae {@code criteria}: {@code defaults} (los de la
+     * configuración, ADR 0019). Si el estudiante pidió evitar franjas ({@code hasAvoid}) y {@link #AVOID} no está
+     * entre ellos, va primero: lo que el estudiante dijo expresamente pesa más que el valor por defecto, y sin esto
+     * "más cupo primero" ignoraría su penalización. Sin criterios por defecto, la lista sigue vacía.
+     */
+    public static List<Criterion> whenAbsent(List<Criterion> defaults, boolean hasAvoid) {
+        if (defaults.isEmpty() || !hasAvoid || defaults.contains(AVOID)) {
+            return defaults;
+        }
+        List<Criterion> withAvoid = new ArrayList<>(defaults.size() + 1);
+        withAvoid.add(AVOID);
+        withAvoid.addAll(defaults);
+        return withAvoid;
     }
 }

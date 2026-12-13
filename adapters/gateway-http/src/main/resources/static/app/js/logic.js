@@ -352,6 +352,17 @@ export function sectionExtraText(section) {
   return parts.join(' · ');
 }
 
+/**
+ * El cupo que el motor informa de un grupo (`seats_left`, `almost_full`) en una frase corta: "quedan 9 cupos",
+ * "casi lleno: queda 1 cupo". Vacía si el motor no lo informó (por ejemplo, un grupo en el que ya estás inscrito).
+ */
+export function seatsText(section) {
+  const left = section.seats_left;
+  if (!Number.isInteger(left)) return '';
+  const seats = left === 1 ? 'queda 1 cupo' : `quedan ${left} cupos`;
+  return section.almost_full ? `casi lleno: ${seats}` : seats;
+}
+
 /** Aviso cuando algún curso se quedó sin ningún grupo; null si todos tienen opciones. */
 export function noOptionsText(courses, filtersActive) {
   if (!courses || courses.length === 0) return null;

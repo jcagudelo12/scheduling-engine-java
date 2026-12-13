@@ -1,0 +1,22 @@
+{
+ "n": 1000,
+ "rafagas": [
+  {
+   "eventos": 1000,
+   "retraso_medio_s": 2.573
+  },
+  {
+   "eventos": 1000,
+   "retraso_medio_s": 2.562
+  },
+  {
+   "eventos": 1000,
+   "retraso_medio_s": 1.136
+  },
+  {
+   "eventos": 1000,
+   "retraso_medio_s": 0.853
+  }
+ ],
+ "retraso_medio_s": 1.781
+}

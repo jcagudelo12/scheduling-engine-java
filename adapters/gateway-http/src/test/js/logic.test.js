@@ -5,7 +5,7 @@ import {
   CRITERIA, DEFAULT_TIMEOUT_MS, FILTER_MODES, MAX_CRITERIA, TIMEOUT_MESSAGE, criteriaFrom, scoresText,
   buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToAvoid, cellsToWindows, conflictsText,
   courseColors, creditsText, decodeTokenPayload, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters, hhmmToMinutes, minutesToHHMM,
-  noOptionsText, parseCourses, parseFilterList, reasonText, sectionExtraText, selectionFrom, slotsText, timeoutFromQuery,
+  noOptionsText, parseCourses, parseFilterList, reasonText, sectionExtraText, seatsText, selectionFrom, slotsText, timeoutFromQuery,
   UNIVERSITY_BASE, buildEnrollRequest, buildLoginRequest, enrollmentErrorMessage, enrollmentSuccessText, loginErrorMessage,
   sessionText, studentText,
 } from '../../main/resources/static/app/js/logic.js';
@@ -232,6 +232,14 @@ test('jornada y sede del grupo, y el aviso de asignaturas sin grupos', () => {
     /Con los filtros elegidos, estas asignaturas no tienen ningún grupo disponible: MAT101, FIS101/);
   assert.match(noOptionsText(['MAT101'], false), /ningún grupo con cupo disponible: MAT101/);
   assert.match(reasonText({ course: 'MAT', from: 'MAT-01', to: 'MAT-02', reason: 'filtered' }), /no cumple los filtros/);
+});
+
+test('el cupo del grupo y la marca de casi lleno', () => {
+  assert.equal(seatsText({ seats_left: 9, almost_full: false }), 'quedan 9 cupos');
+  assert.equal(seatsText({ seats_left: 2, almost_full: true }), 'casi lleno: quedan 2 cupos');
+  assert.equal(seatsText({ seats_left: 1, almost_full: true }), 'casi lleno: queda 1 cupo');
+  assert.equal(seatsText({ section_id: 'MAT-01' }), '');
+  assert.equal(seatsText({ seats_left: null }), '');
 });
 
 // Criterios de orden

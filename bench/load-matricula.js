@@ -15,6 +15,16 @@
 // cada llamada) y sus intentos; bench/matricula_resumen.py la lee y calcula percentiles exactos, tasas y la consistencia.
 // Además, handleSummary escribe k6-resumen.json en /out (iteraciones descartadas por falta de VUs, etc.).
 //
+// Medición de sugerencias viejas (SOMBRA, opcional; ver bench/results/dia-de-matricula.md, sección 2026-12-13 "sugerencias frescas"):
+// con SOMBRA=1, justo al recibir cada sugerencia (combinación o alternativa) se hace una llamada "sombra" POST /alternatives con esa
+// selección y criteria ["seats"], que devuelve el MENOR cupo de la combinación TAL COMO LO SABE EL MOTOR en ese instante (lo que un
+// criterio de riesgo de cupo podría usar). Con SOMBRA=2, si ese menor cupo es <= SOMBRA_UMBRAL (5), además se pregunta el cupo de cada
+// grupo por separado. Con SOMBRA=3 (como 1) y para uno de cada cuatro estudiantes, además se consulta el menor cupo de CADA una de las
+// combinaciones que le devolvió /combinations (`lista_min`): sirve para saber si, dentro de lo que ya se le ofrece, había opciones con más
+// cupo (lo que ganaría reordenar por riesgo de cupo sin tocar el solver). Se guardan en cada intento (`sombra`, `seq` = catalog_seq de la sugerencia). No cambia las decisiones del
+// estudiante (no consume el generador aleatorio); sí añade 1 a ~7 llamadas baratas al motor por sugerencia.
+// FORZAR_CRITERIOS (p. ej. "seats"): criterios que se piden cuando el estudiante no eligió ninguno (experimento "cupo primero").
+//
 // Variables: TOKENS (opcional, ver abajo), TARGET (http://lb), CLAVE (la clave de demostración de la universidad), ESTUDIANTES, DURACION (s), BASE (código del
 // primer estudiante menos 1), MAX_INTENTOS (4), PIENSA_MIN / PIENSA_MAX (s, 1 y 3), SEMILLA, VUS_MAX, PREV_VUS.
 import http from 'k6/http';
@@ -32,6 +42,9 @@ const PIENSA_MIN = parseFloat(__ENV.PIENSA_MIN || '1');
 const PIENSA_MAX = parseFloat(__ENV.PIENSA_MAX || '3');
 const SEMILLA = parseInt(__ENV.SEMILLA || '42');
 const TIMEOUT = __ENV.TIMEOUT || '30s';
+const SOMBRA = parseInt(__ENV.SOMBRA || '0');
+const SOMBRA_UMBRAL = parseInt(__ENV.SOMBRA_UMBRAL || '5');
+const FORZAR_CRITERIOS = __ENV.FORZAR_CRITERIOS ? __ENV.FORZAR_CRITERIOS.split(',') : null;
 // TOKENS: archivo (visto desde el contenedor de k6) con un token por estudiante, en orden. Con él NO se hace el inicio de sesión: simula
 // estudiantes que ya tenían sesión abierta (los tokens duran 10 minutos) y deja ver los límites del resto del flujo sin que bcrypt
 // (el inicio de sesión) domine. Los genera `matricula_resumen.py tokens`.
@@ -116,6 +129,7 @@ function cuerpoMotor(pref, relajado) {
   const b = {};
   if (!relajado) Object.assign(b, pref.filtros);
   if (pref.criterios) b.criteria = pref.criterios;
+  else if (FORZAR_CRITERIOS) b.criteria = FORZAR_CRITERIOS;
   return b;
 }
 
@@ -125,6 +139,28 @@ function json(res) {
   } catch (e) {
     return null;
   }
+}
+
+// Llamada "sombra": el cupo (menor de la combinación, y de cada grupo si es bajo) que el motor tiene en este instante.
+function sombra(llamar, sections, token) {
+  const sel = {};
+  sections.forEach((s) => (sel[s.course_id] = s.section_id));
+  const al = llamar('sombra', '/alternatives', { selection: sel, criteria: ['seats'] }, token);
+  if (al.res.status !== 200 || !al.data) return { err: al.res.status };
+  const alts = al.data.alternatives || [];
+  const ids = sections.map((s) => s.section_id).sort().join(',');
+  const propia = alts.find((a) => a.sections.map((s) => s.section_id).sort().join(',') === ids);
+  const sinCupo = al.data.conflicts && al.data.conflicts.without_seats ? al.data.conflicts.without_seats.map((c) => c.section) : [];
+  const out = { seq: al.data.catalog_seq, valida: !!al.data.selection_valid, min: propia && propia.scores ? propia.scores.seats : null, sin_cupo: sinCupo, t: al.inicio };
+  if (SOMBRA === 2 && out.valida && out.min !== null && out.min <= SOMBRA_UMBRAL) {
+    out.grupos = {};
+    for (const s of sections) {
+      const g = llamar('sombra', '/alternatives', { selection: { [s.course_id]: s.section_id }, criteria: ['seats'] }, token);
+      const a0 = g.data && g.data.alternatives && g.data.alternatives[0];
+      out.grupos[s.section_id] = g.res.status !== 200 ? null : g.data.conflicts.without_seats.length ? 0 : a0 && a0.scores ? a0.scores.seats : null;
+    }
+  }
+  return out;
 }
 
 export default function () {
@@ -180,7 +216,15 @@ export default function () {
   // 60 % elige la primera combinación; el resto, cualquiera de las que se le ofrecen.
   const lista = cb.data.schedules;
   let elegida = r() < 0.6 ? lista[0] : lista[Math.floor(r() * lista.length)];
-  let sugerida = { inicio: cb.inicio, fin: cb.fin };   // cuándo pidió y recibió la sugerencia que va a intentar
+  let sugerida = { inicio: cb.inicio, fin: cb.fin, seq: cb.data.catalog_seq };   // cuándo pidió y recibió la sugerencia que va a intentar
+  rec.n_sugeridas = lista.length;
+  if (SOMBRA >= 3 && idx % 4 === 0) {
+    rec.lista_min = lista.map((c) => {
+      const sb = sombra(llamar, c.sections, token);
+      return sb.err ? null : sb.valida ? sb.min : 0;
+    });
+  }
+  if (SOMBRA) sugerida.sombra = sombra(llamar, elegida.sections, token);
 
   for (let n = 1; n <= MAX_INTENTOS; n++) {
     // 3. Pensar y, luego, inscribir
@@ -189,7 +233,7 @@ export default function () {
     const sel = {};
     elegida.sections.forEach((s) => (sel[s.course_id] = s.section_id));
     const ins = llamar('inscripcion', '/universidad/inscripciones/lote', { grupos }, token);
-    const intento = { n, grupos, estado: ins.res.status, t_sug_ini: sugerida.inicio, t_sug_fin: sugerida.fin, t_ins: ins.inicio };
+    const intento = { n, grupos, estado: ins.res.status, t_sug_ini: sugerida.inicio, t_sug_fin: sugerida.fin, t_ins: ins.inicio, seq: sugerida.seq, sombra: sugerida.sombra };
     intentos.push(intento);
     if (ins.res.status === 201) return terminar('inscrito', { creditos: ins.data ? ins.data.creditos : null });
     const codigoErr = ins.data && ins.data.codigo;
@@ -214,7 +258,8 @@ export default function () {
     const igual = alts.findIndex((a) => clave(a) !== grupos.join(','));
     elegida = igual >= 0 ? alts[igual] : alts[0];
     intento.repite_mismos_grupos = igual < 0;
-    sugerida = { inicio: al.inicio, fin: al.fin };
+    sugerida = { inicio: al.inicio, fin: al.fin, seq: al.data.catalog_seq };
+    if (SOMBRA) sugerida.sombra = sombra(llamar, elegida.sections, token);
   }
   terminar('agoto_intentos');
 }

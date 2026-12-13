@@ -18,9 +18,15 @@
 #   DM_REPLICAS           réplicas del motor (2)
 #   DM_API_TRABAJADORES   procesos de uvicorn de la universidad (1, como la imagen)
 #   DM_SDK_INTERVALO_MS   intervalo FIJO de lectura del SDK (p. ej. 2000 = como antes de 2026-12-10; 500). Sin definir: el SDK usa su
-#                         intervalo adaptable por defecto (500 ms a 2 s). No se combina con DM_SDK_INTERVALO_MIN_MS / _MAX_MS
+#                         intervalo adaptable por defecto (200 ms a 2 s desde el 2026-12-13; antes 500 ms a 2 s). No se combina con DM_SDK_INTERVALO_MIN_MS / _MAX_MS
 #   DM_SDK_INTERVALO_MIN_MS, DM_SDK_INTERVALO_MAX_MS   límites del intervalo adaptable del SDK (vacío = el valor por defecto del SDK)
+#   DM_SDK_ENVIOS_EN_VUELO cambios que el SDK deja enviados sin confirmar a la vez (1 = de uno en uno, como antes del 2026-12-13; vacío = su valor por defecto, 32)
 #   DM_SDK_HUELLA_CADA_MS cada cuánto, como mínimo, calcula el SDK la huella del catálogo (vacío = 10 000 ms, su valor por defecto)
+#   DM_SOMBRA             medición del cupo que el motor tenía al sugerir (0 = no; 1 = el menor cupo de cada combinación sugerida; 2 = además
+#                         el de cada grupo si ese menor es <= 5). Añade llamadas baratas a /alternatives; ver el encabezado de load-matricula.js
+#   DM_FORZAR_CRITERIOS   criterios que piden los estudiantes que no eligieron ninguno (p. ej. "seats": experimento "cupo primero")
+#   DM_SONDA              cambios de cupo manuales (con todo en reposo, tras cada nivel) para medir cuánto tarda UN cambio en verse en el motor
+#                         (0 = no; p. ej. 20). Resultado en SALIDA/sonda-<etiqueta>-<nivel>.json
 #   DM_ETIQUETA           prefijo de los archivos de resultados (base); sirve para guardar otra configuración sin pisar la anterior
 #   DM_SALIDA             carpeta de resultados (bench/results/dia-de-matricula); los registros crudos van en SALIDA/crudos (no se versionan)
 #   DM_CALENTAMIENTO      estudiantes del nivel de calentamiento que se descarta (300; 0 = sin calentar)
@@ -62,6 +68,7 @@ K6_CPUS=${DM_K6_CPUS:-0-3}
 # Vacío = el valor por defecto del SDK (sdk/docker-compose.yml pasa las variables vacías tal cual).
 export SDK_INTERVALO_MS=${DM_SDK_INTERVALO_MS:-} SDK_INTERVALO_MIN_MS=${DM_SDK_INTERVALO_MIN_MS:-} SDK_INTERVALO_MAX_MS=${DM_SDK_INTERVALO_MAX_MS:-}
 export SDK_HUELLA_CADA_MS=${DM_SDK_HUELLA_CADA_MS:-}
+export SDK_ENVIOS_EN_VUELO=${DM_SDK_ENVIOS_EN_VUELO:-}
 PROY_MOTOR=dm-motor
 PROY_UNI=dm-universidad
 PROY_SDK=dm-sdk
@@ -184,7 +191,7 @@ say "Cargando $POBLACION estudiantes en modo apertura (cupos completos, factor $
 compose_uni exec -T api python seed.py --estudiantes "$POBLACION" --apertura --factor-cupo "$FACTOR_CUPO"
 docker exec "$DB" psql -U universidad -d universidad -qc "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" >/dev/null
 if [ -n "$SDK_INTERVALO_MS" ]; then DESC_INTERVALO="intervalo fijo de $SDK_INTERVALO_MS ms"
-else DESC_INTERVALO="intervalo adaptable ${SDK_INTERVALO_MIN_MS:-500}-${SDK_INTERVALO_MAX_MS:-2000} ms"; fi
+else DESC_INTERVALO="intervalo adaptable ${SDK_INTERVALO_MIN_MS:-200}-${SDK_INTERVALO_MAX_MS:-2000} ms"; fi
 say "Levantando el SDK ($DESC_INTERVALO)"
 compose_sdk up -d "${CONSTRUIR[@]}"
 SDK=$(compose_sdk ps -q sdk)
@@ -215,7 +222,7 @@ correr_k6() { # estudiantes etiqueta duración
   fi
   docker run --rm --name dm-k6 --network "${PROY_MOTOR}_default" --cpuset-cpus "$K6_CPUS" --user "$(id -u):$(id -g)" \
     -v "$REPO/bench:/bench:ro" -v "$CRUDOS:/out" -e CLAVE "${tok[@]}" \
-    -e TARGET=http://lb -e ESTUDIANTES="$1" -e DURACION="$3" -e MAX_INTENTOS="$MAX_INTENTOS" -e PIENSA_MIN="$PIENSA_MIN" -e PIENSA_MAX="$PIENSA_MAX" \
+    -e TARGET=http://lb -e ESTUDIANTES="$1" -e DURACION="$3" -e MAX_INTENTOS="$MAX_INTENTOS" -e SOMBRA="${DM_SOMBRA:-0}" -e FORZAR_CRITERIOS="${DM_FORZAR_CRITERIOS:-}" -e PIENSA_MIN="$PIENSA_MIN" -e PIENSA_MAX="$PIENSA_MAX" \
     "$K6_IMAGEN" run --quiet --log-format raw /bench/load-matricula.js > /dev/null 2> "$CRUDOS/$2.k6.log" || true
   rm -f "$CRUDOS/tokens.json"
   [ ! -f "$CRUDOS/k6-resumen.json" ] || mv "$CRUDOS/k6-resumen.json" "$CRUDOS/$2.k6-resumen.json"
@@ -262,6 +269,10 @@ for n in $NIVELES; do
     --t0 "$t_ini" --t1 "$t_fin" --tfin "$t_asent" ${seg:+--convergencia "$seg"} ${cola:+--cola "$cola"} --pg-ini "$CRUDOS/$tag.pg.json" \
     --registros "api=$API" "motor=$(compose_motor ps -q engine | head -1)" "sdk=$SDK" \
     --salida "$SALIDA/nivel-$tag.json"
+  if [ "${DM_SONDA:-0}" -gt 0 ]; then
+    say "  sonda de propagación (${DM_SONDA} cambios de cupo con todo en reposo)"
+    "${RESUMEN[@]}" sonda "${CONEXION[@]}" --veces "$DM_SONDA" --prometheus "http://127.0.0.1:$DM_PUERTO_PROMETHEUS" --salida "$SALIDA/sonda-$tag.json" > /dev/null
+  fi
 done
 
 "${RESUMEN[@]}" tabla --dir "$SALIDA" --patron "nivel-${ETIQUETA}-*.json" | tee "$SALIDA/tablas-$ETIQUETA.md"

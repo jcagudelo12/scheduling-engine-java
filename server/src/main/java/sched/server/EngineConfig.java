@@ -26,6 +26,7 @@ import sched.adapters.http.CombinationsController;
 import sched.adapters.http.HealthController;
 import sched.adapters.http.HttpExceptionHandler;
 import sched.adapters.http.JwtAuthFilter;
+import sched.adapters.http.QueryDefaults;
 import sched.adapters.http.RequestIdFilter;
 import sched.adapters.http.RequestLimits;
 import sched.adapters.http.auth.JwtVerifier;
@@ -174,11 +175,12 @@ class EngineConfig {
             Environment environment,
             @Value("${sched.max-combinations}") int maxCombinations,
             @Value("${sched.max-alternatives}") int maxAlternatives,
-            @Value("${sched.search-timeout-ms}") long timeoutMs) {
+            @Value("${sched.search-timeout-ms}") long timeoutMs,
+            QueryDefaults queryDefaults) {
         return new Warmup(settings, solver, replica, readiness, json, limits, maxCombinations, maxAlternatives,
                 searchTimeout(timeoutMs), authMode == AuthMode.JWT,
                 // El puerto real (con server.port=0 es el que eligió el sistema) existe cuando arranca el servidor web.
-                () -> webPort(environment));
+                () -> webPort(environment), queryDefaults);
     }
 
     @Bean
@@ -275,6 +277,23 @@ class EngineConfig {
     }
 
     /**
+     * Criterios de orden por defecto y umbral de "casi lleno" ({@code SCHED_DEFAULT_CRITERIA},
+     * {@code SCHED_ALMOST_FULL_SEATS}, ADR 0019). Un criterio desconocido o repetido impide arrancar; vacío = sin criterios
+     * por defecto (el orden anterior al ADR 0019).
+     */
+    @Bean
+    QueryDefaults queryDefaults(
+            @Value("${sched.default-criteria}") String criteria,
+            @Value("${sched.almost-full-seats}") int almostFullSeats) {
+        QueryDefaults defaults = QueryDefaults.parse(criteria, almostFullSeats);
+        if (defaults.criteria().isEmpty()) {
+            log.info("SCHED_DEFAULT_CRITERIA vacío: sin criterios por defecto, las solicitudes sin criteria se ordenan "
+                    + "solo por la penalización de avoid");
+        }
+        return defaults;
+    }
+
+    /**
      * Valida {@code SCHED_AUTH}: un valor desconocido impide arrancar, para que un error de
      * escritura no deje la API abierta sin avisar.
      */
@@ -334,9 +353,11 @@ class EngineConfig {
             @Value("${sched.max-combinations}") int maxCombinations,
             @Value("${sched.search-timeout-ms}") long timeoutMs,
             RequestLimits limits,
+            QueryDefaults queryDefaults,
             EngineMetrics metrics) {
         return new CombinationsController(
-                new GenerateCombinations(solver, replica, maxCombinations, searchTimeout(timeoutMs), metrics), limits);
+                new GenerateCombinations(solver, replica, maxCombinations, searchTimeout(timeoutMs), metrics), limits,
+                queryDefaults);
     }
 
     @Bean
@@ -347,9 +368,11 @@ class EngineConfig {
             @Value("${sched.max-alternatives}") int maxAlternatives,
             @Value("${sched.search-timeout-ms}") long timeoutMs,
             RequestLimits limits,
+            QueryDefaults queryDefaults,
             EngineMetrics metrics) {
         return new AlternativesController(
-                new SuggestAlternatives(solver, replica, maxAlternatives, searchTimeout(timeoutMs), metrics), limits);
+                new SuggestAlternatives(solver, replica, maxAlternatives, searchTimeout(timeoutMs), metrics), limits,
+                queryDefaults);
     }
 
     /** {@code SCHED_SEARCH_TIMEOUT_MS = 0} desactiva el tiempo máximo (ADR 0009). */

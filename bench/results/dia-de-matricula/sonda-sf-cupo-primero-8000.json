@@ -1,0 +1,20 @@
+{
+ "mediciones": 20,
+ "perdidas": 0,
+ "duracion_s": 118,
+ "total_primera_respuesta_ms": {
+  "p50": 622.0,
+  "p95": 1056.0,
+  "medio": 648.0,
+  "max": 1135.0
+ },
+ "total_todas_las_replicas_ms": {
+  "p50": 622.0,
+  "p95": 1056.0,
+  "medio": 648.0,
+  "max": 1135.0
+ },
+ "sdk_retraso_medio_s": 0.6532407795002655,
+ "sdk_eventos_en_la_ventana": 21.44,
+ "motor_medio_ms": -5.0
+}

@@ -199,7 +199,10 @@ public final class MotorGrpc implements Motor {
         }
     }
 
-    /** Un stream {@code SyncChanges}: las respuestas llegan a una cola y {@code enviar} espera la de su evento. */
+    /**
+     * Un stream {@code SyncChanges}: las respuestas llegan a una cola, en el orden de los eventos, y {@code enviar} (o
+     * {@code esperarRespuesta}) toma la siguiente.
+     */
     private final class Canal implements CanalDeCambios {
 
         /** Marca de fin del stream en la cola (con su causa). */
@@ -233,18 +236,41 @@ public final class MotorGrpc implements Motor {
 
         @Override
         public synchronized RespuestaMotor enviar(long seq, Cambio cambio, Duration espera) throws CanalCaido {
+            enviarSinEsperar(seq, cambio);
+            return esperarRespuesta(espera);
+        }
+
+        @Override
+        public boolean admiteEnVuelo() {
+            return true;
+        }
+
+        /** Escribe el evento y vuelve: {@code onNext} del cliente no espera al servidor (la ventana la acota el sincronizador). */
+        @Override
+        public synchronized void enviarSinEsperar(long seq, Cambio cambio) throws CanalCaido {
             if (!vivo) {
                 throw new CanalCaido("el stream ya estaba cerrado", null);
             }
             try {
                 eventos.onNext(evento(seq, cambio));
+            } catch (RuntimeException e) {
+                cancelar("error al enviar");
+                throw new CanalCaido("error al enviar el evento: " + e.getMessage(), e);
+            }
+        }
+
+        @Override
+        public synchronized RespuestaMotor esperarRespuesta(Duration espera) throws CanalCaido {
+            try {
                 Object respuesta = respuestas.poll(espera.toMillis(), TimeUnit.MILLISECONDS);
                 if (respuesta == null) {
                     // Un Ack tardío llegaría desordenado: el stream ya no sirve.
                     cancelar("sin respuesta en " + espera.toSeconds() + " s");
-                    throw new CanalCaido("el motor no respondió al seq " + seq + " en " + espera.toSeconds() + " s", null);
+                    throw new CanalCaido("el motor no respondió en " + espera.toSeconds() + " s", null);
                 }
                 if (respuesta instanceof Fin fin) {
+                    // Se vuelve a dejar la marca: cualquier espera posterior también debe fallar.
+                    respuestas.add(fin);
                     throw new CanalCaido(fin.causa() == null ? "el motor cerró el stream" : Status.fromThrowable(fin.causa()).toString(), fin.causa());
                 }
                 return traducir((SyncStatus) respuesta);
@@ -252,9 +278,6 @@ public final class MotorGrpc implements Motor {
                 Thread.currentThread().interrupt();
                 cancelar("interrumpido");
                 throw new CanalCaido("interrumpido", e);
-            } catch (RuntimeException e) {
-                cancelar("error al enviar");
-                throw new CanalCaido("error al enviar el evento: " + e.getMessage(), e);
             }
         }
 

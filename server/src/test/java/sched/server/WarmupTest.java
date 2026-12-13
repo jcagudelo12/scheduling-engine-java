@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import sched.adapters.http.QueryDefaults;
 import sched.adapters.http.RequestLimits;
 import sched.application.ApplyLogEntry;
 import sched.application.CatalogLogEntry;
@@ -71,7 +72,7 @@ class WarmupTest {
     private Warmup warmup(WarmupSettings settings, Solver solver, boolean jwt, java.util.function.LongSupplier jit,
             java.util.function.IntSupplier httpPort) {
         warmup = new Warmup(settings, solver, replica, readiness, JSON, RequestLimits.DEFAULTS, 5, 5,
-                Duration.ofMillis(150), jwt, httpPort, WINDOW, jit);
+                Duration.ofMillis(150), jwt, httpPort, QueryDefaults.parse("seats", 2), WINDOW, jit);
         return warmup;
     }
 

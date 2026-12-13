@@ -28,6 +28,8 @@ services:
       SDK_INTERVALO_MS: ${SDK_INTERVALO_MS:-}
       SDK_INTERVALO_MIN_MS: ${SDK_INTERVALO_MIN_MS:-}
       SDK_INTERVALO_MAX_MS: ${SDK_INTERVALO_MAX_MS:-}
+      # Cuántos cambios puede tener enviados al motor sin confirmar a la vez (1 = de uno en uno; vacío = 32, el valor por defecto).
+      SDK_ENVIOS_EN_VUELO: ${SDK_ENVIOS_EN_VUELO:-}
       # Detección de cambios (ADR 0010): incremental (por defecto) o completa. Ver sdk/README.md.
       SDK_DETECCION: ${SDK_DETECCION:-incremental}
       SDK_SOLAPE_MS: ${SDK_SOLAPE_MS:-10000}

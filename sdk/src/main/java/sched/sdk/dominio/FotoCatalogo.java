@@ -28,11 +28,24 @@ public record FotoCatalogo(Map<String, Grupo> grupos, Map<String, Integer> credi
      * solo una carga completa puede cambiarlos.
      */
     public FotoCatalogo aplicar(Cambio cambio) {
+        return aplicarTodos(java.util.List.of(cambio));
+    }
+
+    /**
+     * Lo mismo con varios cambios, en orden y con una sola copia de los grupos (copiar cientos de grupos por cada cambio
+     * pesa más que el envío cuando hay cientos de cambios en un ciclo).
+     */
+    public FotoCatalogo aplicarTodos(java.util.List<Cambio> cambios) {
+        if (cambios.isEmpty()) {
+            return this;
+        }
         Map<String, Grupo> nuevos = new java.util.HashMap<>(grupos);
-        switch (cambio) {
-            case Cambio.CuposCambiados c -> nuevos.computeIfPresent(c.id(), (id, g) -> g.conCuposLibres(c.cuposLibres()));
-            case Cambio.GrupoActualizado c -> nuevos.put(c.grupo().id(), c.grupo());
-            case Cambio.GrupoBorrado c -> nuevos.remove(c.id());
+        for (Cambio cambio : cambios) {
+            switch (cambio) {
+                case Cambio.CuposCambiados c -> nuevos.computeIfPresent(c.id(), (id, g) -> g.conCuposLibres(c.cuposLibres()));
+                case Cambio.GrupoActualizado c -> nuevos.put(c.grupo().id(), c.grupo());
+                case Cambio.GrupoBorrado c -> nuevos.remove(c.id());
+            }
         }
         return new FotoCatalogo(nuevos, creditos, maxCreditos);
     }

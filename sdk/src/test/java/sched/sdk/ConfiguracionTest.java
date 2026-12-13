@@ -30,7 +30,7 @@ class ConfiguracionTest {
     @Test
     void valoresPorDefecto() {
         Configuracion c = Configuracion.desde(minimo());
-        assertEquals(Duration.ofMillis(500), c.intervalo().min());
+        assertEquals(Duration.ofMillis(200), c.intervalo().min());
         assertEquals(Duration.ofSeconds(2), c.intervalo().max());
         assertFalse(c.intervalo().esFija());
         assertEquals(200, c.gruposPorBloque());
@@ -65,6 +65,20 @@ class ConfiguracionTest {
         Map<String, String> sinMotor = minimo();
         sinMotor.remove("SDK_MOTOR");
         assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(sinMotor));
+    }
+
+    @Test
+    void losEnviosEnVueloTienenUnDefectoYSeValidan() {
+        assertEquals(Configuracion.ENVIOS_EN_VUELO_POR_DEFECTO, Configuracion.desde(minimo()).enviosEnVuelo());
+        Map<String, String> env = minimo();
+        env.put("SDK_ENVIOS_EN_VUELO", "1");
+        assertEquals(1, Configuracion.desde(env).enviosEnVuelo(), "1 = de uno en uno, como antes");
+        env.put("SDK_ENVIOS_EN_VUELO", "64");
+        assertEquals(64, Configuracion.desde(env).enviosEnVuelo());
+        for (String invalido : new String[] {"0", "-3", "abc", String.valueOf(Configuracion.ENVIOS_EN_VUELO_MAXIMO + 1)}) {
+            env.put("SDK_ENVIOS_EN_VUELO", invalido);
+            assertThrows(Configuracion.ConfiguracionInvalida.class, () -> Configuracion.desde(env), invalido);
+        }
     }
 
     @Test
@@ -171,9 +185,9 @@ class ConfiguracionTest {
         var p = Configuracion.desde(env).intervalo();
         assertEquals(Duration.ofSeconds(3), p.max(), "el máximo por defecto (2 s) quedaría por debajo del mínimo");
         env.remove("SDK_INTERVALO_MIN_MS");
-        env.put("SDK_INTERVALO_MAX_MS", "300");
+        env.put("SDK_INTERVALO_MAX_MS", "150");
         p = Configuracion.desde(env).intervalo();
-        assertEquals(Duration.ofMillis(300), p.min());
+        assertEquals(Duration.ofMillis(150), p.min(), "el mínimo por defecto (200 ms) quedaría por encima del máximo");
     }
 
     @Test

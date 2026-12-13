@@ -23,6 +23,7 @@ import sched.domain.Preferences;
 import sched.domain.SectionId;
 import sched.domain.StudentContext;
 import sched.domain.StudentId;
+import sched.domain.TimeSlot;
 
 /**
  * {@code POST /alternatives}: alternativas a la selección actual del estudiante, que conservan
@@ -153,15 +154,22 @@ public class AlternativesController {
 
     private final SuggestAlternatives suggest;
     private final RequestLimits limits;
+    private final QueryDefaults defaults;
 
     /** Con los límites por defecto de {@link RequestLimits#DEFAULTS}. */
     public AlternativesController(SuggestAlternatives suggest) {
         this(suggest, RequestLimits.DEFAULTS);
     }
 
+    /** Sin criterios de orden por defecto ({@link QueryDefaults#NO_DEFAULT_CRITERIA}). */
     public AlternativesController(SuggestAlternatives suggest, RequestLimits limits) {
+        this(suggest, limits, QueryDefaults.NO_DEFAULT_CRITERIA);
+    }
+
+    public AlternativesController(SuggestAlternatives suggest, RequestLimits limits, QueryDefaults defaults) {
         this.suggest = suggest;
         this.limits = limits;
+        this.defaults = defaults;
     }
 
     /** Sin token verificado: el contexto sale del cuerpo. */
@@ -177,14 +185,16 @@ public class AlternativesController {
         if (request == null) {
             throw new InvalidRequestException("falta el cuerpo de la solicitud");
         }
+        List<TimeSlot> avoid = CombinationsController.parseAvoid(request.avoid(), limits);
         StudentContext student = new StudentContext(
                 new StudentId(RequestIdentity.studentId(request.studentId(), verified, limits)),
                 RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits)
                         .stream().map(CourseId::new).toList(),
-                new Preferences(CombinationsController.parseAvoid(request.avoid(), limits)),
+                new Preferences(avoid),
                 CombinationsController.parseFilters(request.shifts(), request.campuses(), request.allowed(),
                         request.freeDays(), request.maxDailyMinutes(), request.minCredits(), limits),
-                CombinationsController.parseCriteria(request.criteria()));
+                CombinationsController.effectiveCriteria(request.criteria(), !avoid.isEmpty(), defaults));
+        boolean showScores = request.criteria() != null;
         Alternatives result = suggest.execute(student, parseSelection(request.selection()),
                 parseEnrolled(request.enrolled()));
         return new AlternativesResponse(
@@ -198,7 +208,7 @@ public class AlternativesController {
                         result.conflicts().clashes().stream()
                                 .map(c -> new ClashDto(toDto(c.first()), toDto(c.second())))
                                 .toList()),
-                result.alternatives().stream().map(AlternativesController::toDto).toList(),
+                result.alternatives().stream().map(a -> toDto(a, showScores, result.seatsLeft(), defaults)).toList(),
                 result.complete(),
                 result.coursesWithoutOptions().stream().map(CourseId::value).toList(),
                 CombinationsController.emptyReasonDto(result.emptyReason()));
@@ -223,11 +233,13 @@ public class AlternativesController {
         return new ChoiceDto(choice.course().value(), choice.section().value());
     }
 
-    private static AlternativeDto toDto(Alternatives.Alternative alternative) {
+    private static AlternativeDto toDto(
+            Alternatives.Alternative alternative, boolean showScores, Map<SectionId, Integer> seatsLeft,
+            QueryDefaults defaults) {
         return new AlternativeDto(
                 alternative.distance(),
                 alternative.penalty(),
-                CombinationsController.scoresDto(alternative.scores()),
+                showScores ? CombinationsController.scoresDto(alternative.scores()) : null,
                 alternative.changes().stream()
                         .map(c -> new ChangeDto(
                                 c.course().value(),
@@ -236,7 +248,7 @@ public class AlternativesController {
                                 c.reason().name().toLowerCase()))
                         .toList(),
                 alternative.schedule().sections().stream()
-                        .map(CombinationsController::toDto)
+                        .map(s -> CombinationsController.toDto(s, seatsLeft, defaults))
                         .toList());
     }
 }

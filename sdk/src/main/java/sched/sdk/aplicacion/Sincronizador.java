@@ -2,6 +2,7 @@ package sched.sdk.aplicacion;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
@@ -18,12 +19,16 @@ import sched.sdk.dominio.FotoCatalogo;
  * El ciclo de sincronización (docs/sdk.md):
  * <ol>
  *   <li>Al arrancar, carga completa con {@code seq = último + 1} y abre UN stream de cambios que se mantiene.</li>
- *   <li>Cada intervalo (fijo o adaptable, ver {@link IntervaloAdaptable}) lee la fuente, compara con lo último que el motor confirmó y envía los cambios de uno en uno,
- *       esperando el {@code Ack} de cada uno antes del siguiente.</li>
- *   <li>Ante {@code ResyncRequerido} o {@code Rechazado}: carga completa (el seq del rechazado no se consumió; la carga
- *       usa uno nuevo, que reinicia la secuencia del motor).</li>
- *   <li>Si el stream falla: reconecta con espera creciente y reenvía el último cambio sin confirmar con el MISMO seq
- *       (un repetido se confirma sin efecto); si el motor pide resincronizar, carga completa.</li>
+ *   <li>Cada intervalo (fijo o adaptable, ver {@link IntervaloAdaptable}) lee la fuente, compara con lo último que el motor confirmó y envía los cambios
+ *       con {@code seq} consecutivos por el MISMO stream. Con una ventana de {@link Parametros#enviosEnVuelo()} mayor que 1 (y un canal que lo
+ *       admita) mantiene hasta ese número de cambios enviados sin confirmar; con 1, de uno en uno esperando el {@code Ack} de cada uno.
+ *       El motor responde una vez por evento y en orden: los {@code Ack} confirman en orden y el último {@code seq} confirmado (y guardado)
+ *       solo avanza sobre cambios confirmados de forma contigua.</li>
+ *   <li>Ante {@code ResyncRequerido} o {@code Rechazado}: se leen (y descartan) las respuestas de lo que seguía en vuelo y se hace carga
+ *       completa (el seq del rechazado no se consumió; la carga usa uno nuevo, que reinicia la secuencia del motor).</li>
+ *   <li>Si el stream falla: reconecta con espera creciente y reenvía TODO lo que quedó sin confirmar, en el mismo orden y con los MISMOS seq
+ *       (el motor confirma un seq repetido sin efecto: la ingesta es idempotente por seq); si el motor pide resincronizar, carga completa.</li>
+ *   <li>Al detenerse: no se envía nada nuevo, pero se espera (con el tiempo máximo de respuesta) la confirmación de lo que ya iba en vuelo.</li>
  * </ol>
  * {@code previous} se actualiza por cada cambio confirmado, así un ciclo interrumpido no pierde ni duplica cambios:
  * el siguiente compara contra lo que de verdad aceptó el motor.
@@ -35,8 +40,23 @@ public final class Sincronizador {
     private static final Logger log = LoggerFactory.getLogger(Sincronizador.class);
     private static final Duration LATIDO = Duration.ofMinutes(1);
 
-    /** Tiempos del ciclo. {@code intervalo} es la política de espera entre lecturas (fija si mínimo = máximo). */
-    public record Parametros(IntervaloAdaptable.Politica intervalo, Duration esperaRespuesta, Duration topeRetroceso) {
+    /**
+     * Tiempos del ciclo. {@code intervalo} es la política de espera entre lecturas (fija si mínimo = máximo).
+     * {@code enviosEnVuelo}: cuántos cambios puede haber enviados sin confirmar a la vez (1 = de uno en uno).
+     */
+    public record Parametros(IntervaloAdaptable.Politica intervalo, Duration esperaRespuesta, Duration topeRetroceso,
+                             int enviosEnVuelo) {
+        public Parametros {
+            if (enviosEnVuelo < 1) {
+                throw new IllegalArgumentException("enviosEnVuelo debe ser al menos 1");
+            }
+        }
+
+        /** Envío de uno en uno (sin ventana). */
+        public Parametros(IntervaloAdaptable.Politica intervalo, Duration esperaRespuesta, Duration topeRetroceso) {
+            this(intervalo, esperaRespuesta, topeRetroceso, 1);
+        }
+
         /** Intervalo fijo. */
         public Parametros(Duration intervalo, Duration esperaRespuesta, Duration topeRetroceso) {
             this(IntervaloAdaptable.Politica.fija(intervalo), esperaRespuesta, topeRetroceso);
@@ -67,6 +87,12 @@ public final class Sincronizador {
     /** Lo que tardó la lectura del ciclo en curso (reloj del Sincronizador, también si falló) y el intervalo que se usó antes. */
     private Duration duracionLectura = Duration.ZERO;
     private Duration intervaloAnterior;
+
+    /**
+     * Lo confirmado por el motor, en orden, cuyo efecto en `anterior` y en el estado todavía no se vuelca (solo el envío en
+     * ventana; ver {@link #volcarConfirmados}). {@code ultimoSeq} ya avanzó: solo avanza sobre confirmaciones contiguas.
+     */
+    private final List<Cambio> confirmadosSinVolcar = new ArrayList<>();
 
     // Contadores del ciclo en curso.
     private int enviados;
@@ -221,7 +247,28 @@ public final class Sincronizador {
 
     // ---- Cambios ----
 
+    /**
+     * Envía los cambios del ciclo y mide cuánto tarda (métrica {@code sdk_envio_duracion_seconds}). Con ventana mayor que 1
+     * y un canal que sepa enviar sin esperar, usa {@link #enviarEnVentana}; si no, de uno en uno ({@link #enviarEnSerie}).
+     */
     private void enviar(List<Cambio> cambios) {
+        Instant inicio = reloj.ahora();
+        int antes = enviados;
+        try {
+            if (parametros.enviosEnVuelo() > 1 && cambios.size() > 1 && canales.asegurar()
+                    && canales.actual().admiteEnVuelo()) {
+                enviarEnVentana(cambios);
+            } else {
+                enviarEnSerie(cambios);
+            }
+        } finally {
+            if (enviados > antes) {
+                metricas.envioDeCiclo(Duration.between(inicio, reloj.ahora()).toNanos() / 1e9, enviados - antes);
+            }
+        }
+    }
+
+    private void enviarEnSerie(List<Cambio> cambios) {
         for (Cambio cambio : cambios) {
             if (detenido.getAsBoolean()) {
                 return;
@@ -229,6 +276,122 @@ public final class Sincronizador {
             if (!(enviarUno(cambio) instanceof Envio.Confirmado)) {
                 return; // Se recargó (o se detuvo): el resto ya no corresponde a la foto anterior.
             }
+        }
+    }
+
+    /** Un cambio escrito en el stream que el motor todavía no confirmó. */
+    private record EnVuelo(long seq, Cambio cambio) {
+    }
+
+    /**
+     * Envía con una ventana de hasta {@link Parametros#enviosEnVuelo()} cambios sin confirmar, por el mismo stream y en orden de
+     * {@code seq}. Invariante: lo que está en vuelo son los seq {@code ultimoSeq + 1 ... ultimoSeq + n}, en ese orden, y el motor
+     * responde una vez por evento escrito y en el mismo orden; por eso cada respuesta corresponde al primero de la lista y
+     * {@code ultimoSeq} (y el estado guardado) solo avanza sobre confirmaciones contiguas.
+     *
+     * <ul>
+     *   <li><b>Stream caído</b> (al escribir, al esperar, o respuesta fuera de orden): se descarta el canal, se espera el
+     *       retroceso, se reabre y se reenvía TODO lo que seguía sin confirmar, en orden y con los mismos seq. Lo que el motor
+     *       ya había aplicado se confirma como repetido sin efecto (la ingesta es idempotente por seq); lo demás se aplica en orden.</li>
+     *   <li><b>{@code ResyncRequerido} o {@code Rechazado}</b>: se leen y descartan las respuestas de lo que seguía en vuelo (el motor
+     *       contesta todas: tras el hueco, cada evento pide resincronizar) y se hace la carga completa, que descarta el resto del ciclo.</li>
+     *   <li><b>Detener</b>: no se escribe nada nuevo; se espera la confirmación de lo que ya está en vuelo.</li>
+     * </ul>
+     */
+    private void enviarEnVentana(List<Cambio> cambios) {
+        try {
+            enviarEnVentanaSinVolcar(cambios);
+        } finally {
+            volcarConfirmados(); // pase lo que pase (apagado, error, ciclo completo), lo confirmado queda en `anterior` y en el estado
+        }
+    }
+
+    private void enviarEnVentanaSinVolcar(List<Cambio> cambios) {
+        List<EnVuelo> enVuelo = new ArrayList<>(parametros.enviosEnVuelo());
+        int proximo = 0;  // índice del siguiente cambio que nunca se escribió
+        int escritos = 0; // cuántos de enVuelo ya se escribieron en el canal actual (tras reconectar se vuelve a escribir desde 0)
+        while (proximo < cambios.size() || !enVuelo.isEmpty()) {
+            boolean detener = detenido.getAsBoolean();
+            if (detener && enVuelo.isEmpty()) {
+                return;
+            }
+            if (!canales.asegurar()) {
+                return; // Se pidió detener mientras se reabría el stream; lo sin confirmar se recalcula en el próximo arranque.
+            }
+            CanalDeCambios canal = canales.actual();
+            try {
+                // Llena la ventana (y reescribe lo que quedó sin confirmar si el canal es nuevo).
+                while (true) {
+                    if (escritos < enVuelo.size()) {
+                        EnVuelo e = enVuelo.get(escritos);
+                        canal.enviarSinEsperar(e.seq(), e.cambio());
+                        escritos++;
+                    } else if (!detener && proximo < cambios.size() && enVuelo.size() < parametros.enviosEnVuelo()) {
+                        enVuelo.add(new EnVuelo(ultimoSeq + enVuelo.size() + 1, cambios.get(proximo++)));
+                    } else {
+                        break;
+                    }
+                }
+                RespuestaMotor respuesta = canal.esperarRespuesta(parametros.esperaRespuesta());
+                EnVuelo primero = enVuelo.get(0);
+                switch (respuesta) {
+                    case RespuestaMotor.Ack ack when ack.seq() == primero.seq() -> {
+                        canales.reiniciarEspera();
+                        enVuelo.remove(0);
+                        escritos--;
+                        registrarConfirmado(primero.seq(), primero.cambio());
+                        confirmadosSinVolcar.add(primero.cambio());
+                        // Se vuelca al vaciarse la ventana o cada `enviosEnVuelo` confirmaciones: copiar la foto y reescribir el
+                        // estado por cada Ack costaba más que la ida y vuelta (ver bench/results/dia-de-matricula.md, 2026-12-13).
+                        if (enVuelo.isEmpty() || confirmadosSinVolcar.size() >= parametros.enviosEnVuelo()) {
+                            volcarConfirmados();
+                        }
+                    }
+                    case RespuestaMotor.Ack ack -> throw new CanalCaido(
+                            "el motor confirmó el seq " + ack.seq() + " cuando tocaba el " + primero.seq(), null);
+                    case RespuestaMotor.ResyncRequerido r -> {
+                        log.warn("El motor pide resincronizar (esperaba seq {}, recibió {}): carga completa", r.esperado(), r.recibido());
+                        descartarRespuestas(canal, escritos - 1);
+                        confirmadosSinVolcar.clear(); // la carga reemplaza `anterior` y guarda el seq
+                        recargar("resincronización pedida por el motor");
+                        return;
+                    }
+                    case RespuestaMotor.Rechazado r -> {
+                        log.warn("El motor rechazó el cambio seq {} del grupo {}: {}. Se hace una carga completa", r.seq(), primero.cambio().id(), r.motivo());
+                        descartarRespuestas(canal, escritos - 1);
+                        confirmadosSinVolcar.clear();
+                        recargar("cambio rechazado por el motor");
+                        return;
+                    }
+                }
+            } catch (CanalCaido e) {
+                log.warn("Se cayó el stream de cambios con {} cambios sin confirmar ({}); se reconecta y se reenvían con los mismos seq",
+                        enVuelo.size(), e.getMessage());
+                error(Metricas.Origen.STREAM);
+                canales.descartar();
+                volcarConfirmados(); // lo ya confirmado queda guardado antes de esperar la reconexión
+                escritos = 0;
+                if (detenido.getAsBoolean()) {
+                    return;
+                }
+                canales.esperar();
+            }
+        }
+    }
+
+    /**
+     * Tras un {@code ResyncRequerido} o {@code Rechazado}, lee las respuestas pendientes de lo que se escribió después (una por
+     * evento) para dejar el stream limpio antes de la carga completa. Si el stream falla, se descarta y se reabrirá.
+     */
+    private void descartarRespuestas(CanalDeCambios canal, int cuantas) {
+        try {
+            for (int i = 0; i < cuantas; i++) {
+                canal.esperarRespuesta(parametros.esperaRespuesta());
+            }
+        } catch (CanalCaido e) {
+            log.warn("Se cayó el stream de cambios al descartar las respuestas pendientes ({}); se reabrirá", e.getMessage());
+            error(Metricas.Origen.STREAM);
+            canales.descartar();
         }
     }
 
@@ -283,10 +446,25 @@ public final class Sincronizador {
         return new Envio.Detenido();
     }
 
+    /** Confirmación de un cambio enviado de uno en uno: cuenta, y actualiza `anterior` y el estado en el acto. */
     private void confirmar(long seq, Cambio cambio) {
-        ultimoSeq = seq;
         anterior = anterior.aplicar(cambio);
+        registrarConfirmado(seq, cambio);
         estado.guardar(ultimoSeq);
+    }
+
+    /** Aplica a `anterior` lo confirmado desde el último volcado y guarda el último seq confirmado. */
+    private void volcarConfirmados() {
+        if (confirmadosSinVolcar.isEmpty()) {
+            return;
+        }
+        anterior = anterior.aplicarTodos(confirmadosSinVolcar);
+        confirmadosSinVolcar.clear();
+        estado.guardar(ultimoSeq);
+    }
+
+    private void registrarConfirmado(long seq, Cambio cambio) {
+        ultimoSeq = seq;
         enviados++;
         switch (cambio) {
             case Cambio.CuposCambiados c -> {

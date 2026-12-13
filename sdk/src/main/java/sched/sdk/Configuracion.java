@@ -21,7 +21,7 @@ public record Configuracion(
         Dialecto dialecto, ZoneId zonaDb,
         String sqlGrupos, String sqlAsignaturas, String sqlReglas, String sqlCambios, String sqlHuellas, String sqlAhora,
         String motor, boolean tls, Path tlsCert, Path tlsLlave, Path tlsCa,
-        Politica intervalo, Duration esperaRespuesta, Duration esperaCarga, int gruposPorBloque, Path estado,
+        Politica intervalo, Duration esperaRespuesta, Duration esperaCarga, int gruposPorBloque, int enviosEnVuelo, Path estado,
         Deteccion deteccion, Duration solape, Duration lecturaCompletaCada, Duration huellaCada, int tiempoConsultaMs,
         int metricasPuerto, String metricasDireccion) {
 
@@ -39,9 +39,22 @@ public record Configuracion(
      */
     public static final long HUELLA_CADA_MS_POR_DEFECTO = 10_000;
 
-    /** Intervalo de lectura adaptable si no se indica otro (medido en bench/results/sdk-intervalo-adaptable.md). */
-    public static final long INTERVALO_MIN_MS_POR_DEFECTO = 500;
+    /**
+     * Intervalo de lectura adaptable si no se indica otro (medido en bench/results/sdk-intervalo-adaptable.md). El piso
+     * bajó de 500 a 200 ms el 2026-12-13 (bench/results/dia-de-matricula.md, "Sugerencias viejas"): con 8.000 estudiantes
+     * redujo otro 43 % las sugerencias viejas sin cambiar la CPU de la base; en reposo el intervalo sigue subiendo a 2 s.
+     */
+    public static final long INTERVALO_MIN_MS_POR_DEFECTO = 200;
     public static final long INTERVALO_MAX_MS_POR_DEFECTO = 2000;
+
+    /**
+     * Cambios que el SDK puede tener enviados al motor sin confirmar a la vez, si no se indica otro (ADR 0014, nota del 2026-12-13). 1 =
+     * enviar uno y esperar su confirmación antes del siguiente, como antes del 2026-12-13. Elegido con la medición de
+     * bench/results/dia-de-matricula.md ("Envío en ventana").
+     */
+    public static final int ENVIOS_EN_VUELO_POR_DEFECTO = 32;
+    /** Tope de {@code SDK_ENVIOS_EN_VUELO}: más allá no hay ganancia y solo se acumula memoria en el stream. */
+    public static final int ENVIOS_EN_VUELO_MAXIMO = 1024;
 
     /** Un valor obligatorio falta o es inválido. */
     public static final class ConfiguracionInvalida extends RuntimeException {
@@ -95,6 +108,7 @@ public record Configuracion(
                 Duration.ofMillis(entero(env, "SDK_TIMEOUT_RESPUESTA_MS", 10_000)),
                 Duration.ofMillis(entero(env, "SDK_TIMEOUT_CARGA_MS", 60_000)),
                 (int) entero(env, "SDK_GRUPOS_POR_BLOQUE", 200),
+                enviosEnVuelo(env),
                 Path.of(valor(env, "SDK_ESTADO", "sdk-estado.json")),
                 deteccion, Duration.ofMillis(entero(env, "SDK_SOLAPE_MS", 10_000)),
                 Duration.ofMillis(enteroOCero(env, "SDK_LECTURA_COMPLETA_CADA_MS", 60_000)),
@@ -242,6 +256,15 @@ public record Configuracion(
         }
     }
 
+    /** {@code SDK_ENVIOS_EN_VUELO}: de 1 (uno por uno, sin ventana) a {@value #ENVIOS_EN_VUELO_MAXIMO}. */
+    private static int enviosEnVuelo(Map<String, String> env) {
+        long n = entero(env, "SDK_ENVIOS_EN_VUELO", ENVIOS_EN_VUELO_POR_DEFECTO);
+        if (n > ENVIOS_EN_VUELO_MAXIMO) {
+            throw new ConfiguracionInvalida("SDK_ENVIOS_EN_VUELO debe estar entre 1 y " + ENVIOS_EN_VUELO_MAXIMO);
+        }
+        return (int) n;
+    }
+
     /** {@code SDK_METRICAS_PUERTO}: 9464 por defecto; {@code 0} desactiva el endpoint {@code /metrics}. */
     private static int puertoMetricas(Map<String, String> env) {
         long puerto = enteroOCero(env, "SDK_METRICAS_PUERTO", PUERTO_METRICAS_POR_DEFECTO);
@@ -320,6 +343,6 @@ public record Configuracion(
         return "Configuracion[db=" + dbUrl + ", dialecto=" + dialecto.nombre() + ", usuario=" + dbUsuario + ", motor=" + motor + ", tls=" + tls
                 + ", deteccion=" + deteccion + ", solape=" + solape + ", lecturaCompletaCada=" + lecturaCompletaCada + ", huellaCada=" + huellaCada
                 + ", metricas=" + (metricasPuerto == 0 ? "desactivadas" : metricasDireccion + ":" + metricasPuerto)
-                + ", intervalo=" + intervalo.min().toMillis() + (intervalo.esFija() ? " ms (fijo)" : "-" + intervalo.max().toMillis() + " ms (adaptable)") + ", gruposPorBloque=" + gruposPorBloque + ", estado=" + estado + "]";
+                + ", intervalo=" + intervalo.min().toMillis() + (intervalo.esFija() ? " ms (fijo)" : "-" + intervalo.max().toMillis() + " ms (adaptable)") + ", gruposPorBloque=" + gruposPorBloque + ", enviosEnVuelo=" + enviosEnVuelo + ", estado=" + estado + "]";
     }
 }

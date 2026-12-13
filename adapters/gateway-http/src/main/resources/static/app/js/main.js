@@ -1,7 +1,7 @@
 // Cliente de demostración del motor de horarios. Solo DOM y red del navegador; la lógica pura
 // (solicitudes, textos, token, tiempo máximo) está en logic.js y se prueba con `node --test`.
 import {
-  DAYS, START_HOUR, END_HOUR, TIMEOUT_MESSAGE, CRITERIA, MAX_CRITERIA, criteriaFrom, scoresText,
+  DAYS, START_HOUR, END_HOUR, TIMEOUT_MESSAGE, CRITERIA, MAX_CRITERIA, criteriaFrom, scoresText, seatsText,
   FILTER_MODES, buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToWindows,
   conflictsText, courseColors, creditsText, decodeTokenPayload, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters,
   minutesToHHMM, newRequestId, noOptionsText, parseCourses, reasonText, sectionExtraText, selectionFrom,
@@ -407,8 +407,12 @@ function sectionList(sections) {
   for (const section of sections) {
     const swatch = el('span', { cls: `swatch c${state.colors.get(section.course_id) ?? 0}`, attrs: { 'aria-hidden': 'true' } });
     const extra = sectionExtraText(section);
-    list.append(el('li', {}, swatch, el('strong', { text: `${section.course_id} · ${section.section_id}` }),
-      document.createTextNode(`: ${slotsText(section.slots) || 'sin horario'}${extra ? ` (${extra})` : ''}`)));
+    const seats = seatsText(section);
+    const item = el('li', {}, swatch, el('strong', { text: `${section.course_id} · ${section.section_id}` }),
+      document.createTextNode(`: ${slotsText(section.slots) || 'sin horario'}${extra ? ` (${extra})` : ''}`));
+    // "Casi lleno" va destacado: es el grupo que más probablemente se agote antes de que el estudiante se inscriba.
+    if (seats) item.append(document.createTextNode(' · '), el('span', { cls: section.almost_full ? 'seats almost-full' : 'seats', text: seats }));
+    list.append(item);
   }
   return list;
 }
@@ -491,7 +495,9 @@ async function seeCombinations() {
       ? 'Con los filtros elegidos no hay ninguna combinación completa sin cruces con cupo para esas asignaturas.'
       : 'No hay ninguna combinación completa sin cruces con cupo para esas asignaturas.') }));
   } else {
-    const orderedBy = criteria.length > 0 ? 'según los criterios que elegiste' : 'de menor a mayor penalización';
+    const orderedBy = criteria.length > 0
+      ? 'según los criterios que elegiste'
+      : 'con más cupo primero (el orden por defecto del motor; si evitaste franjas, antes cuentan esas)';
     box.append(el('p', { text: `${data.schedules.length} ${data.schedules.length === 1 ? 'combinación' : 'combinaciones'}, ${orderedBy}.` }));
     const cards = el('ol', { cls: 'cards' });
     data.schedules.slice(0, 12).forEach((schedule, i) => {

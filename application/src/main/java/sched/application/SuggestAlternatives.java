@@ -181,7 +181,8 @@ public final class SuggestAlternatives {
                 candidates.sort(Comparator.<Section>comparingInt(c -> order.indexOf(c.course()))
                         .thenComparing(Section::id));
             }
-            Map<SectionId, Integer> seats = Ranks.seatsIfRanked(catalog, student.criteria(), candidates);
+            // Los cupos se leen siempre: se informan de los grupos devueltos, ver Alternatives#seatsLeft.
+            Map<SectionId, Integer> seats = Ranks.seatsOf(catalog, candidates);
             return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, selected, seats, below);
         });
 
@@ -238,7 +239,9 @@ public final class SuggestAlternatives {
         }
         return new Alternatives(snapshot.seq(), snapshot.stale(), snapshot.totalCredits(), snapshot.maxCredits(),
                 selectionValid, conflicts, alternatives, found.complete(),
-                CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()));
+                CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()), null,
+                Ranks.seatsOfReturned(snapshot.seats(),
+                        alternatives.stream().map(Alternatives.Alternative::schedule).toList(), enrolled));
     }
 
     /**
