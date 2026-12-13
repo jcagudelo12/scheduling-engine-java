@@ -159,10 +159,39 @@ En la raíz, `resumen` (programas, validados, sin validar, sin malla y `por_meto
 `pdf_sha256`, `pagina_url`, `pensum`, `fecha_pensum`, `propedeutico`, `validado`, `validacion`, `problemas`, `avisos`,
 `comparte_malla_con` (si otro programa usa el mismo PDF), `sin_malla` (motivo, si no hay PDF o no tiene texto),
 `creditos_total_programa_pdf` (el total del cuadro resumen del PDF, si se encontró), conteos y `niveles`. Cada nivel tiene `nivel`, `creditos_pie`, `creditos_materias` y `materias`;
-cada materia tiene `nombre` (tal como está en el PDF, recortado), `nombre_normalizado` (minúsculas y sin tildes, para
+cada materia tiene `nombre` (limpio del ruido del PDF, ver [Limpieza de los nombres](#limpieza-de-los-nombres)), `nombre_normalizado` (minúsculas y sin tildes, para
 comparar), `creditos`, `horas_presenciales` y `horas_independientes`. Los recuadros sin créditos (por ejemplo
 "Requisitos de Grado") aparecen en `sin_creditos` del nivel, los textos que no son materia en `ignorados` y las
 materias propedéuticas en `propedeuticas`.
+
+## Limpieza de los nombres
+
+El texto de una caja del PDF trae, pegado al nombre de la materia, cosas que no son parte de él: los números de las
+materias que son prerrequisito, el número de la caja, el código de la materia, iconos, marcas de nivel y hasta notas
+al pie. `limpiar_nombre` (en `import_planes.py`) las quita **en el origen**, así que `planes.json` ya trae nombres
+limpios y cada programa que repite la materia escribe el mismo nombre. Solo cambia el **nombre** (y `nombre_normalizado`,
+que sale de él); ids, créditos, horas y niveles no se tocan. Casos reales de los 37 PDFs (1.096 nombres distintos; 658 cambiaron):
+
+| Ruido | Antes | Después |
+|---|---|---|
+| Prerrequisitos delante, número de caja y tipo detrás | `28-29-32 Biotecnología de Alimentos (41) T-P` | `Biotecnología de Alimentos` |
+| Código de la materia | `Algoritmos y Programacion APR53`, `Cálculo Integral XRCI03 p` | `Algoritmos y Programacion`, `Cálculo Integral` |
+| Marca de nivel (Diseño) | `ANIMACIÓN 3D N3` | `ANIMACIÓN 3D` |
+| Encabezado de la tabla que se coló | `Electiva I Código Créditos`, `Ética del contador X2 Prerrequisito` | `Electiva I`, `Ética del contador` |
+| Iconos y símbolos | `Biofísica y Laboratorio ϖ`, `Lingüística I - Fonética y Fonología ●`, `Economía II l` | sin el icono |
+| Glifo sin texto | `Matemáticas Básicas (cid:9)11` | `Matemáticas Básicas` |
+| Ligadura "ti" perdida (la fuente la dibuja pero no la guarda) | `Elec va I N3`, `Ges ón del proyecto de diseño`, `grá fi cos` | `Electiva I`, `Gestión del proyecto de diseño`, `gráficos` |
+| Guiones sin espacio uniforme | `Fotografía- Teoría de la Imagen`, `Trabajo de grado –Profesional` | `Fotografía - Teoría de la Imagen`, `Trabajo de grado - Profesional` |
+| Nota al pie pegada a la caja | `*Las Optativas para la Línea Creación Artística se habilitan … Optativa I` | `Optativa I` |
+
+Si al limpiar no queda nada legible (`N1`, `T-P`, `ϕ`), se conserva el texto original. `avisos` y `problemas` siguen
+citando el texto crudo del PDF cuando hablan de una caja que no se pudo leer, para poder ubicarla.
+
+Los generadores de `bench/` y del simulador ya quitaban parte de esas marcas al armar sus catálogos; esa limpieza sigue
+y no estorba (es idempotente). Con los nombres limpios en el origen se juntan además materias que antes no coincidían
+por tener la ligadura rota o una nota pegada (por ejemplo `Elec va I` con `Electiva I`): un escenario **regenerado** con
+`generate_scenario.py --plans bench/itm/planes.json` tiene 909 asignaturas en vez de 916. Los escenarios ya generados
+(carpetas de `bench/lab-runs/`, que no se versionan) no cambian, ni los volcados que se midieron con ellos.
 
 ## Limitaciones
 
