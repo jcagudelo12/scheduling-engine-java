@@ -246,7 +246,7 @@ leerla hay que crearla una vez: `docker exec universidad-db-1 psql -U universida
 
 ```sh
 cd university
-uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements-dev.txt   # una vez (o python3.12 -m venv)
+uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python -r requirements-dev.txt   # una vez (o python3.14 -m venv)
 .venv/bin/python -m pytest -q tests
 .venv/bin/python -m pytest -q tests --cov=app --cov-report=term-missing   # con cobertura
 ```
