@@ -76,6 +76,14 @@ import sched.solver.Solver;
  *
  * <p>La búsqueda tiene un tiempo máximo opcional ({@code SCHED_SEARCH_TIMEOUT_MS}). Si vence, se
  * responde con lo encontrado y {@link Alternatives#complete()} en {@code false}.
+ *
+ * <p><b>Prioridad por materia</b> ({@code drop_order}, ADR 0020). Si no existe ninguna combinación con todos los
+ * cursos pedidos, se pueden quitar los que el estudiante marcó como quitables, empezando por el menos importante
+ * (ver {@link PriorityDrop}): se buscan alternativas con los cursos que quedan y la respuesta informa los quitados
+ * en {@link Alternatives#droppedCourses()}. Un curso quitado que tenía elección en la selección simplemente no
+ * aparece en las alternativas ni en sus cambios (la distancia solo cuenta los cursos que quedan). Los cursos de
+ * grupos ya inscritos ({@code enrolled}) no se pueden quitar. {@code selectionValid} y {@code conflicts} describen la
+ * selección original completa. Sin {@code drop_order} todo sigue exactamente igual.
  */
 public final class SuggestAlternatives {
 
@@ -91,7 +99,8 @@ public final class SuggestAlternatives {
             List<Section> candidates,
             Map<CourseId, Selected> selected,
             Map<SectionId, Integer> seats,
-            boolean belowMinCredits) {
+            boolean belowMinCredits,
+            Map<CourseId, Integer> dropCredits) {
     }
 
     private final Solver solver;
@@ -135,6 +144,29 @@ public final class SuggestAlternatives {
      */
     public Alternatives execute(StudentContext student, Map<CourseId, SectionId> selection, Set<SectionId> enrolled)
             throws AppException {
+        return execute(student, selection, enrolled, List.of());
+    }
+
+    /**
+     * Con prioridad por materia. {@code dropOrder} son cursos pedidos que se pueden quitar si no caben todos, del que
+     * se sacrifica primero (menos importante) al que se sacrifica al final; los demás son obligatorios. Vacía = todos
+     * obligatorios, como siempre. Se busca primero con todos los cursos; solo si no hay ninguna combinación se decide
+     * qué quitar. Todo comparte un único tiempo máximo y una única lectura de la réplica.
+     *
+     * @throws IllegalArgumentException si {@code dropOrder} repite cursos, tiene alguno que no está pedido o alguno
+     *     cuyo grupo elegido está inscrito (esos no se pueden quitar)
+     */
+    public Alternatives execute(
+            StudentContext student, Map<CourseId, SectionId> selection, Set<SectionId> enrolled,
+            List<CourseId> dropOrder) throws AppException {
+        DropSearch.requireValid(student.eligibleCourses(), dropOrder);
+        for (CourseId course : dropOrder) {
+            SectionId chosen = selection.get(course);
+            if (chosen != null && enrolled.contains(chosen)) {
+                throw new IllegalArgumentException(
+                        "drop_order no puede incluir " + course + ": su grupo " + chosen + " ya está inscrito");
+            }
+        }
         for (SectionId id : enrolled) {
             if (!selection.containsValue(id)) {
                 throw new AppException.InvalidSelection(
@@ -183,7 +215,12 @@ public final class SuggestAlternatives {
             }
             // Los cupos se leen siempre: se informan de los grupos devueltos, ver Alternatives#seatsLeft.
             Map<SectionId, Integer> seats = Ranks.seatsOf(catalog, candidates);
-            return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, selected, seats, below);
+            Map<CourseId, Integer> credits = new HashMap<>();
+            for (CourseId course : dropOrder) {
+                credits.put(course, catalog.creditsOf(course));
+            }
+            return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, selected, seats, below,
+                    credits);
         });
 
         CreditCheck.verify(snapshot.totalCredits(), snapshot.maxCredits());
@@ -224,24 +261,77 @@ public final class SuggestAlternatives {
                         penalties::of,
                         Ranks.seatsFunction(snapshot.seats()));
         // idOrdered: los candidatos salen de openSectionsOf (y de su reordenamiento por curso e id): ver Problem#idOrdered.
-        Problem problem = new Problem(
-                student.eligibleCourses(), snapshot.candidates(), maxAlternatives, cost, searchTimeout, true, ranking,
-                student.filters().maxDailyMinutes());
+        // Un único presupuesto de tiempo para toda la solicitud: cada búsqueda recibe lo que queda.
+        Deadline deadline = new Deadline(searchTimeout);
+        Effort effort = new Effort();
+        SearchResult found = effort.record(solver.search(new Problem(
+                student.eligibleCourses(), snapshot.candidates(), maxAlternatives, cost, deadline.remaining(), true,
+                ranking, student.filters().maxDailyMinutes())));
+        // Camino rápido: con alternativas, sin cursos quitables o sin poder probar que no caben, nada cambia.
+        if (!found.results().isEmpty() || dropOrder.isEmpty() || !found.complete()) {
+            return respond(student, snapshot, student.eligibleCourses(), found, effort, snapshot.totalCredits(),
+                    found.complete(), List.of(), selectionValid, conflicts, chosen, reasons, penalties, enrolled);
+        }
 
-        long started = System.nanoTime();
-        SearchResult found = solver.search(problem);
-        metrics.searchFinished(EngineMetrics.Operation.ALTERNATIVES, Duration.ofNanos(System.nanoTime() - started),
-                found.results().size(), found.complete(), found.nodes());
+        DropSearch dropSearch = new DropSearch(solver, deadline, effort, student.eligibleCourses(),
+                snapshot.candidates(), student.filters().maxDailyMinutes());
+        PriorityDrop.Plan plan = dropSearch.plan(dropOrder);
+        if (plan.outcome() != PriorityDrop.Outcome.PLANNED) {
+            // Ni las obligatorias caben (o no se pudo probar): se responde vacío, sin quitar nada.
+            return respond(student, snapshot, student.eligibleCourses(), found, effort, snapshot.totalCredits(),
+                    plan.exact(), List.of(), selectionValid, conflicts, chosen, reasons, penalties, enrolled);
+        }
+
+        List<CourseId> kept = dropSearch.orderedLike(plan.kept());
+        int keptCredits = snapshot.totalCredits();
+        for (CourseId course : plan.dropped()) {
+            keptCredits -= snapshot.dropCredits().get(course);
+        }
+        // El mínimo se evalúa sobre lo que queda: si no se alcanza, no vale la pena la búsqueda final.
+        if (kept.isEmpty() || !student.filters().meetsMinCredits(keptCredits)) {
+            metrics.searchFinished(EngineMetrics.Operation.ALTERNATIVES, effort.elapsed(), 0, plan.exact(),
+                    effort.nodes());
+            return new Alternatives(snapshot.seq(), snapshot.stale(), keptCredits, snapshot.maxCredits(),
+                    selectionValid, conflicts, List.of(), plan.exact(),
+                    CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()),
+                    student.filters().meetsMinCredits(keptCredits) ? null : EmptyReason.MIN_CREDITS_NOT_MET,
+                    Map.of(), plan.dropped());
+        }
+        SearchResult last = effort.record(solver.search(new Problem(
+                kept, dropSearch.candidatesOf(plan.kept()), maxAlternatives, cost, deadline.remaining(), true, ranking,
+                student.filters().maxDailyMinutes())));
+        return respond(student, snapshot, kept, last, effort, keptCredits, last.complete() && plan.exact(),
+                plan.dropped(), selectionValid, conflicts, chosen, reasons, penalties, enrolled);
+    }
+
+    private Alternatives respond(
+            StudentContext student,
+            Snapshot snapshot,
+            List<CourseId> courses,
+            SearchResult found,
+            Effort effort,
+            int totalCredits,
+            boolean complete,
+            List<CourseId> dropped,
+            boolean selectionValid,
+            Conflicts conflicts,
+            Map<CourseId, SectionId> chosen,
+            Map<CourseId, Reason> reasons,
+            Penalties penalties,
+            Set<SectionId> enrolled) {
+        metrics.searchFinished(EngineMetrics.Operation.ALTERNATIVES, effort.elapsed(), found.results().size(),
+                complete, effort.nodes());
         List<Alternative> alternatives = new ArrayList<>();
         for (int i = 0; i < found.results().size(); i++) {
-            alternatives.add(describe(found.results().get(i), student.eligibleCourses(), chosen, reasons, penalties,
+            alternatives.add(describe(found.results().get(i), courses, chosen, reasons, penalties,
                     student.criteria().isEmpty() ? Map.of() : Ranks.scores(student.criteria(), found, i)));
         }
-        return new Alternatives(snapshot.seq(), snapshot.stale(), snapshot.totalCredits(), snapshot.maxCredits(),
-                selectionValid, conflicts, alternatives, found.complete(),
+        return new Alternatives(snapshot.seq(), snapshot.stale(), totalCredits, snapshot.maxCredits(),
+                selectionValid, conflicts, alternatives, complete,
                 CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()), null,
                 Ranks.seatsOfReturned(snapshot.seats(),
-                        alternatives.stream().map(Alternatives.Alternative::schedule).toList(), enrolled));
+                        alternatives.stream().map(Alternatives.Alternative::schedule).toList(), enrolled),
+                dropped);
     }
 
     /**
