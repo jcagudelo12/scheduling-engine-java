@@ -1,6 +1,34 @@
+# Contexto de "docker build" de la raíz: solo lo que los módulos Maven y la imagen necesitan (poms, fuentes,
+# proto, simulation/fixtures...). Todo lo demás se queda fuera: construye más rápido y no filtra secretos al builder.
+# Si agrega un COPY en el Dockerfile que dependa de algo de esta lista, quítelo de aquí.
+
+# Compilación de Maven (cada módulo y la raíz, a cualquier profundidad)
 **/target/
+
+# Control de versiones y automatización
 .git/
 .github/
+
+# Herramientas locales de asistentes y el grafo del repositorio (pesa ~10 MB)
+.claude/
+graphify-out/
+
+# Secretos y configuración local: nunca al contexto (deploy/.env, university/.env, ...). Más abajo, deploy/ entero queda fuera
+**/.env
+**/.env.*
+deploy/keys/
+deploy/certs/
+
+# Entornos y cachés de Python y de pruebas
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/*.pyc
+
+# No son parte de la imagen del motor (otros módulos que no son de Maven)
 bench/
 deploy/
 docs/
+lab/
+university/
+scripts/
