@@ -88,6 +88,12 @@ public final class Sincronizador {
     private Duration duracionLectura = Duration.ZERO;
     private Duration intervaloAnterior;
 
+    /**
+     * Lo confirmado por el motor, en orden, cuyo efecto en `anterior` y en el estado todavía no se vuelca (solo el envío en
+     * ventana; ver {@link #volcarConfirmados}). {@code ultimoSeq} ya avanzó: solo avanza sobre confirmaciones contiguas.
+     */
+    private final List<Cambio> confirmadosSinVolcar = new ArrayList<>();
+
     // Contadores del ciclo en curso.
     private int enviados;
     private int cupos;
@@ -293,6 +299,14 @@ public final class Sincronizador {
      * </ul>
      */
     private void enviarEnVentana(List<Cambio> cambios) {
+        try {
+            enviarEnVentanaSinVolcar(cambios);
+        } finally {
+            volcarConfirmados(); // pase lo que pase (apagado, error, ciclo completo), lo confirmado queda en `anterior` y en el estado
+        }
+    }
+
+    private void enviarEnVentanaSinVolcar(List<Cambio> cambios) {
         List<EnVuelo> enVuelo = new ArrayList<>(parametros.enviosEnVuelo());
         int proximo = 0;  // índice del siguiente cambio que nunca se escribió
         int escritos = 0; // cuántos de enVuelo ya se escribieron en el canal actual (tras reconectar se vuelve a escribir desde 0)
@@ -325,19 +339,27 @@ public final class Sincronizador {
                         canales.reiniciarEspera();
                         enVuelo.remove(0);
                         escritos--;
-                        confirmar(primero.seq(), primero.cambio());
+                        registrarConfirmado(primero.seq(), primero.cambio());
+                        confirmadosSinVolcar.add(primero.cambio());
+                        // Se vuelca al vaciarse la ventana o cada `enviosEnVuelo` confirmaciones: copiar la foto y reescribir el
+                        // estado por cada Ack costaba más que la ida y vuelta (ver bench/results/dia-de-matricula.md, 2026-12-13).
+                        if (enVuelo.isEmpty() || confirmadosSinVolcar.size() >= parametros.enviosEnVuelo()) {
+                            volcarConfirmados();
+                        }
                     }
                     case RespuestaMotor.Ack ack -> throw new CanalCaido(
                             "el motor confirmó el seq " + ack.seq() + " cuando tocaba el " + primero.seq(), null);
                     case RespuestaMotor.ResyncRequerido r -> {
                         log.warn("El motor pide resincronizar (esperaba seq {}, recibió {}): carga completa", r.esperado(), r.recibido());
                         descartarRespuestas(canal, escritos - 1);
+                        confirmadosSinVolcar.clear(); // la carga reemplaza `anterior` y guarda el seq
                         recargar("resincronización pedida por el motor");
                         return;
                     }
                     case RespuestaMotor.Rechazado r -> {
                         log.warn("El motor rechazó el cambio seq {} del grupo {}: {}. Se hace una carga completa", r.seq(), primero.cambio().id(), r.motivo());
                         descartarRespuestas(canal, escritos - 1);
+                        confirmadosSinVolcar.clear();
                         recargar("cambio rechazado por el motor");
                         return;
                     }
@@ -347,6 +369,7 @@ public final class Sincronizador {
                         enVuelo.size(), e.getMessage());
                 error(Metricas.Origen.STREAM);
                 canales.descartar();
+                volcarConfirmados(); // lo ya confirmado queda guardado antes de esperar la reconexión
                 escritos = 0;
                 if (detenido.getAsBoolean()) {
                     return;
@@ -423,10 +446,25 @@ public final class Sincronizador {
         return new Envio.Detenido();
     }
 
+    /** Confirmación de un cambio enviado de uno en uno: cuenta, y actualiza `anterior` y el estado en el acto. */
     private void confirmar(long seq, Cambio cambio) {
-        ultimoSeq = seq;
         anterior = anterior.aplicar(cambio);
+        registrarConfirmado(seq, cambio);
         estado.guardar(ultimoSeq);
+    }
+
+    /** Aplica a `anterior` lo confirmado desde el último volcado y guarda el último seq confirmado. */
+    private void volcarConfirmados() {
+        if (confirmadosSinVolcar.isEmpty()) {
+            return;
+        }
+        anterior = anterior.aplicarTodos(confirmadosSinVolcar);
+        confirmadosSinVolcar.clear();
+        estado.guardar(ultimoSeq);
+    }
+
+    private void registrarConfirmado(long seq, Cambio cambio) {
+        ultimoSeq = seq;
         enviados++;
         switch (cambio) {
             case Cambio.CuposCambiados c -> {

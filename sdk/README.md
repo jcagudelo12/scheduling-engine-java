@@ -75,7 +75,7 @@ Todo por variables de entorno (en Docker, en `sdk/docker-compose.yml`).
 | `SDK_MOTOR` | sí | - | `host:puerto` de la ingesta del motor, por ejemplo `ingest:50051` |
 | `SDK_TLS` | no | `required` | `required` = mTLS (lo exige el motor); `disabled` = sin cifrar, **solo** para un motor de pruebas con `SCHED_GRPC_TLS=disabled` |
 | `SDK_TLS_CERT`, `SDK_TLS_KEY`, `SDK_TLS_CA` | con `required` | - | Certificado del cliente, su llave (formato PKCS#8) y la CA que firmó el certificado del motor |
-| `SDK_INTERVALO_MIN_MS`, `SDK_INTERVALO_MAX_MS` | no | `500` y `2000` | **Intervalo adaptable** (ver [Intervalo de lectura adaptable](#intervalo-de-lectura-adaptable)): el SDK lee cada `MIN` ms mientras haya cambios y espera más (hasta `MAX`) cuando no pasa nada. Con `MIN = MAX` el intervalo es fijo. Si indica solo uno, el otro toma su valor por defecto (ajustado para que `MIN <= MAX`) |
+| `SDK_INTERVALO_MIN_MS`, `SDK_INTERVALO_MAX_MS` | no | `200` y `2000` | **Intervalo adaptable** (ver [Intervalo de lectura adaptable](#intervalo-de-lectura-adaptable)): el SDK lee cada `MIN` ms mientras haya cambios y espera más (hasta `MAX`) cuando no pasa nada. Con `MIN = MAX` el intervalo es fijo. Si indica solo uno, el otro toma su valor por defecto (ajustado para que `MIN <= MAX`) |
 | `SDK_INTERVALO_MS` | no | - | **Intervalo fijo** (la forma de siempre, con el mismo significado: cada cuántos milisegundos se lee la base). Si está definida y no hay `MIN`/`MAX`, el intervalo es fijo y no se adapta; usarla junto con `MIN` o `MAX` es un error. Si no define nada, el intervalo es adaptable |
 | `SDK_INTERVALO_CICLOS_VACIOS` | no | `3` | Ajuste fino del adaptable: cuántos ciclos seguidos sin cambios hacen falta para subir el intervalo un escalón |
 | `SDK_INTERVALO_FACTOR_SUBIDA` | no | `1.5` | Ajuste fino: por cuánto se multiplica el intervalo en cada escalón (debe ser mayor que 1) |
@@ -83,6 +83,7 @@ Todo por variables de entorno (en Docker, en `sdk/docker-compose.yml`).
 | `SDK_GRUPOS_POR_BLOQUE` | no | `200` | Grupos (y asignaturas) por bloque de la carga completa |
 | `SDK_ESTADO` | no | `sdk-estado.json` | Archivo donde se guarda el último `seq` confirmado (en Docker, `/var/lib/sched-sdk/estado.json`, en un volumen) |
 | `SDK_TIMEOUT_RESPUESTA_MS` | no | `10000` | Cuánto espera la respuesta del motor a cada cambio antes de dar el stream por caído |
+| `SDK_ENVIOS_EN_VUELO` | no | `32` | **Envío en ventana** (ver [Envío en ventana](#envío-en-ventana-varios-cambios-sin-esperar-cada-confirmación)): cuántos cambios puede tener enviados al motor **sin confirmar** a la vez, por el mismo stream y en orden de `seq`. `1` = de uno en uno, esperando cada confirmación (como antes del 2026-12-13). Entre 1 y 1024 |
 | `SDK_TIMEOUT_CARGA_MS` | no | `60000` | Cuánto espera a que termine una carga completa |
 | `SDK_DETECCION` | no | `incremental` | `incremental` = lee solo los grupos modificados (con solape, huellas y lectura completa periódica, ver abajo); `completa` = lee **todo** en cada ciclo, como la v1 |
 | `SDK_SOLAPE_MS` | no | `10000` | Solo `incremental`: cuánto hacia atrás de la última marca se vuelve a pedir. Debe ser mayor que la transacción de escritura más larga de la universidad |
@@ -300,14 +301,42 @@ El certificado del motor es válido para `localhost`, `127.0.0.1` e `ingest`, as
    | Cambió el horario, la asignatura, el cupo total, la jornada o la sede | `section_upserted` |
 
    Los eventos salen en orden fijo (primero los borrados, luego los nuevos o modificados, al final los cupos, cada grupo
-   por su identificador), con `seq` consecutivos, **de uno en uno**: espera la respuesta del motor antes de enviar el
-   siguiente.
+   por su identificador), con `seq` consecutivos y por el mismo stream. Hasta `SDK_ENVIOS_EN_VUELO` (32) eventos
+   pueden ir **en vuelo** (enviados y aún sin confirmar); el motor responde una vez por evento y en orden. Con
+   `SDK_ENVIOS_EN_VUELO=1` espera la respuesta antes de enviar el siguiente, como antes del 2026-12-13.
 4. **Si cambian los créditos de una asignatura o el tope de créditos**, no hay evento que lo exprese: hace una
    **carga completa**.
 5. **Un registro por ciclo con actividad** (`INFO`): cuántos cambios envió (cupos, actualizados, borrados), cuántas cargas
    completas, el `seq` y cómo fue la lectura: el modo (`incremental` o `completa` y por qué), cuántas filas leyó y cuántos
    milisegundos tardó la base. Los ciclos sin cambios solo aparecen en nivel `DEBUG` (con los mismos datos de la lectura) y
    cada minuto como un latido.
+
+### Envío en ventana: varios cambios sin esperar cada confirmación
+
+Hasta el 2026-12-13 el SDK enviaba un cambio, **esperaba su confirmación** (`Ack`) y recién entonces enviaba el siguiente. Con una
+matrícula son cientos de cambios por ciclo y cada ida y vuelta (~1,5 a 2,5 ms) se suma: era entre el 58 y el 73 % del retraso que
+quedaba con el intervalo ya bajo (ver [bench/results/dia-de-matricula.md](../bench/results/dia-de-matricula.md)).
+
+Ahora el SDK mantiene una **ventana** de hasta `SDK_ENVIOS_EN_VUELO` cambios (32 por defecto) enviados y aún sin confirmar, por el **mismo
+stream**, y con los `seq` en el mismo orden de siempre. Lo que se conserva y por qué:
+
+| Regla | Cómo se cumple |
+|---|---|
+| Orden | Los eventos se escriben en orden de `seq` por un solo stream; el motor responde **una vez por evento y en el mismo orden**, así que la primera respuesta que llega es siempre la del evento más antiguo sin confirmar |
+| El último `seq` guardado solo avanza sobre lo confirmado | `anterior` y el estado en disco se actualizan con cada `Ack`, en orden; lo que sigue en vuelo no cuenta. Un `Ack` que no corresponde al más antiguo se trata como stream roto |
+| Si se cae el stream | Se reconecta con la espera creciente de siempre y se **reenvía todo lo que quedó sin confirmar, en el mismo orden y con los mismos `seq`**. La ingesta es **idempotente por `seq`** (un `seq` ya aplicado se confirma sin efecto; uno mayor al esperado pide resincronizar), así que lo que el motor ya había aplicado y cuyo `Ack` se perdió no se aplica dos veces |
+| `resync_required` o `rejected` | Como antes: carga completa. Antes, se leen y descartan las respuestas de lo que aún iba en vuelo (el motor responde todas: tras un hueco, cada evento pide resincronizar) para dejar el stream limpio; el resto de los cambios del ciclo se descarta porque la carga lee la base de nuevo |
+| Apagar | No se escribe nada nuevo, pero se espera (con `SDK_TIMEOUT_RESPUESTA_MS`) la confirmación de lo que ya iba en vuelo; si el stream falla mientras se apaga, no se reconecta |
+
+`SDK_ENVIOS_EN_VUELO=1` desactiva la ventana y deja el envío de uno en uno exacto de antes. La ventana solo la usa un canal que sepa
+escribir sin esperar (el de gRPC); cualquier otro sigue de uno en uno. La métrica `sdk_envio_duracion_seconds` mide cuánto tarda el envío de
+cada ciclo.
+
+**Límite conocido (igual que antes).** Si el SDK se reinicia justo después de que el motor aplicó un cambio pero antes de leer su `Ack`, al
+volver recalcula las diferencias contra lo último que **sí vio confirmado** y puede volver a enviar ese `seq` con otro contenido (por
+ejemplo, con otro cupo); el motor lo tomaría por repetido y lo ignoraría hasta que otro cambio lo corrija. La ventana no lo agrava en
+esencia (con envío de uno en uno pasaba con un solo cambio), pero el número de cambios expuestos es mayor; la lectura completa de respaldo
+(`SDK_LECTURA_COMPLETA_CADA_MS`) no lo detecta porque compara contra lo que el SDK cree que tiene el motor.
 
 ## Detección de cambios: modo `incremental` y modo `completa`
 
@@ -353,19 +382,19 @@ momento**:
 
 | Situación | Qué hace el SDK |
 |---|---|
-| Un ciclo trae algún cambio (envía cupos, un grupo nuevo, una carga completa...) | El intervalo baja **de golpe** al mínimo (`SDK_INTERVALO_MIN_MS`, 500 ms) |
+| Un ciclo trae algún cambio (envía cupos, un grupo nuevo, una carga completa...) | El intervalo baja **de golpe** al mínimo (`SDK_INTERVALO_MIN_MS`, 200 ms) |
 | `SDK_INTERVALO_CICLOS_VACIOS` ciclos seguidos sin cambios (3) | El intervalo se multiplica por `SDK_INTERVALO_FACTOR_SUBIDA` (1,5), sin pasar de `SDK_INTERVALO_MAX_MS` (2 s) |
 | La lectura de la base tardó mucho | El intervalo no baja de `SDK_INTERVALO_FACTOR_LECTURA` (5) veces esa duración ([protección](#si-la-base-está-lenta-la-protección)) |
 
-Con los valores por defecto, tras el último cambio el intervalo recorre 0,5 s, 0,75 s, 1,13 s, 1,69 s y 2 s: tarda unos 14 s de
-silencio en volver al máximo. Por eso una ráfaga con pausas cortas (una matrícula) se mantiene en 0,5 s y un catálogo quieto
+Con los valores por defecto, tras el último cambio el intervalo recorre 0,2 s, 0,3 s, 0,45 s, 0,68 s, 1,01 s, 1,52 s y 2 s: tarda unos 12 s de
+silencio en volver al máximo (en reposo sigue siendo 2 s: no cuesta más lecturas). Por eso una ráfaga con pausas cortas (una matrícula) se mantiene en 0,2 s y un catálogo quieto
 se lee cada 2 s.
 
 **Por qué esta política.** Bajar de golpe y subir despacio es asimétrico a propósito: los cambios llegan en ráfagas, así que cuando
 acaba de haber uno es probable que llegue otro, y esperar poco es lo que evita las sugerencias viejas; en cambio, un solo ciclo vacío
 no dice que la ráfaga terminó, y subir de a poco evita que una pausa de un segundo nos deje otra vez leyendo cada 2 s en pleno día de
 matrícula. El único costo de la política es que el **primer** cambio después de un rato en silencio espera hasta el máximo (2 s, como
-antes); los siguientes de la ráfaga ya se ven en 0,5 s. Los números que justifican los valores por defecto están en
+antes); los siguientes de la ráfaga ya se ven en 0,2 s. Los números que justifican los valores por defecto están en
 [`bench/results/sdk-intervalo-adaptable.md`](../bench/results/sdk-intervalo-adaptable.md). En resumen (1 871 grupos, una sola máquina):
 
 | | Fijo 2 s | Fijo 500 ms | Adaptable (0,5 a 2 s) |
@@ -411,7 +440,7 @@ huellas por minuto) y el retraso es predecible. `SDK_HUELLA_CADA` (en ciclos) se
 |---|---|---|
 | Cambio de **cupo**, horario, sede... de un grupo (la aplicación actualiza `updated_at`) | la lectura de cambios, en **cada** ciclo | un intervalo (0,5 a 2 s según haya actividad) más lo que tarda el motor; **no depende de la huella** |
 | Un grupo **nuevo** (alta) | la lectura de cambios, en cada ciclo (tiene marca) | igual que el cupo; la huella lo "confirma" después con una lectura completa redundante que no envía nada |
-| Un grupo **borrado** o que deja de tener horario | solo la huella (no deja fila que leer) | `SDK_HUELLA_CADA_MS` más un intervalo más lo que tarda la lectura: **~12 s** en reposo (10 s + 2 s) y ~10,5 s en plena actividad |
+| Un grupo **borrado** o que deja de tener horario | solo la huella (no deja fila que leer) | `SDK_HUELLA_CADA_MS` más un intervalo más lo que tarda la lectura: **~12 s** en reposo (10 s + 2 s) y ~10,2 s en plena actividad (piso del intervalo de 200 ms) |
 | Cambio de **créditos** de una asignatura o del tope de créditos | solo la huella (no tienen marca) | igual |
 | Cualquier cambio sin tocar `updated_at` | la lectura completa de respaldo | hasta `SDK_LECTURA_COMPLETA_CADA_MS` (60 s), no cambia |
 
@@ -467,6 +496,8 @@ dependencia. Si el puerto no se puede abrir, el SDK **sigue sincronizando** sin 
 | `sdk_intervalo_cambios_total{sentido}` | contador | Veces que cambió el intervalo: `baja` (llegaron cambios) o `sube` (ciclos sin cambios) |
 | `sdk_intervalo_protegido_total` | contador | Ciclos en que la lectura de la base tardó tanto que el intervalo no pudo bajar a lo que pedía la política (base lenta o cargada) |
 | `sdk_cargas_completas_total` | contador | Cargas completas del catálogo al motor (arranque, resincronización, créditos...) |
+| `sdk_envio_duracion_seconds` | histograma | **Cuánto tarda el envío de los cambios de un ciclo**: desde que se escribe el primero hasta que el motor confirma el último (incluye reconexiones y reenvíos). Solo ciclos que confirmaron cambios. Es la parte del retraso que antes había que deducir restando (el envío en serie) |
+| `sdk_envio_cambios_por_ciclo` | histograma | Cuántos cambios confirmó cada ciclo con cambios (para leer la duración anterior por cambio) |
 | `sdk_retraso_publicacion_seconds` | histograma | Segundos entre el cambio en la base (su marca `updated_at`) y la confirmación del motor. Solo en modo `incremental`; incluye el intervalo de lectura. Si el reloj de la base y el del SDK difieren, se ve como sesgo |
 | `sdk_errores_total{origen}` | contador | Errores recuperables: `base` (no se pudo leer), `motor` (no responde o rechazó una carga) y `stream` (se cayó el flujo de cambios) |
 | `sdk_reconexiones_jdbc_total` | contador | Veces que se reabrió la conexión JDBC porque se había caído |
@@ -505,7 +536,7 @@ el catálogo por un corte breve, y si el motor no está de acuerdo (hueco), cae 
 
 ## Limitaciones
 
-- **Retraso por consulta periódica:** un cambio en la base llega al motor en hasta **~2 s** (el intervalo máximo; 0,5 s si ya hay actividad) más el tiempo
+- **Retraso por consulta periódica:** un cambio en la base llega al motor en hasta **~2 s** (el intervalo máximo; 0,2 s si ya hay actividad) más el tiempo
   del motor para propagarlo a sus réplicas (medidas abajo). La v2 implementa la opción B del
   [ADR 0010](../docs/adr/0010-deteccion-de-cambios-en-el-sdk.md) y la mide en la universidad simulada; esa decisión sigue
   **abierta** para producción: depende de que TI confirme el supuesto S3 y de que la base real tenga (o pueda tener) la marca

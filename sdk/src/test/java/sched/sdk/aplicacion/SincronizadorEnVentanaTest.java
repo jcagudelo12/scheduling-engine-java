@@ -306,8 +306,8 @@ class SincronizadorEnVentanaTest {
         assertEquals("G10", ((Cambio.CuposCambiados) motor.escritos.get(9).cambio()).id());
         assertEquals(4, motor.enVueloMaximo, "la ventana se llena y no se pasa");
         assertEquals(11L, sync.ultimoSeq());
-        assertEquals(List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10L, 11L), estado.guardados,
-                "el seq guardado avanza de uno en uno, solo sobre confirmaciones contiguas");
+        assertEquals(List.of(1L, 5L, 9L, 11L), estado.guardados,
+                "el seq guardado avanza cada 4 confirmaciones (el tamaño de la ventana) y al vaciarse esta, siempre sobre lo confirmado");
         assertEquals(1, motor.canalesAbiertos);
         assertFalse(sync.ciclo().huboActividad(), "todo quedó confirmado: no hay diferencias");
     }
@@ -354,7 +354,8 @@ class SincronizadorEnVentanaTest {
         assertEquals(List.of(4L, 5L, 6L, 7L, 8L, 9L), seqs(canal2),
                 "el canal nuevo recibe desde el primero sin confirmar (el 4), con el 5 y el 6 que iban en vuelo, en orden y con los mismos seq");
         assertEquals(canal1.get(2).cambio(), canal2.get(0).cambio(), "el seq 4 lleva el MISMO cambio");
-        assertEquals(List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L), estado.guardados, "sin saltos ni retrocesos en lo guardado");
+        assertEquals(List.of(1L, 3L, 6L, 9L), estado.guardados,
+                "se guarda hasta el 3 (lo confirmado) al caer el stream, y luego cada 3 confirmaciones y al terminar: sin retrocesos ni pasar de lo confirmado");
         assertEquals(1, registro.erroresStream);
         assertEquals(List.of(Duration.ofSeconds(1)), reloj.esperas, "espera de 1 s antes de reconectar");
         assertEquals(List.of(1L), motor.cargas, "no hace falta carga completa si el motor confirma el reenvío");
@@ -373,7 +374,7 @@ class SincronizadorEnVentanaTest {
         assertEquals(List.of(2L, 3L, 4L), seqs(motor.escritos.stream().filter(e -> e.canal() == 1).toList()));
         assertEquals(List.of(2L, 3L, 4L, 5L, 6L, 7L), seqs(motor.escritos.stream().filter(e -> e.canal() == 2).toList()));
         assertEquals(7L, sync.ultimoSeq());
-        assertEquals(List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L), estado.guardados);
+        assertEquals(List.of(1L, 7L), estado.guardados, "nada estaba confirmado al fallar la escritura: se guarda al terminar");
     }
 
     @Test
@@ -392,7 +393,7 @@ class SincronizadorEnVentanaTest {
         assertEquals(List.of(2L, 3L, 4L, 5L, 6L), seqs(motor.escritos.stream().filter(e -> e.canal() == 2).toList()),
                 "se reenvía desde el 2, que el SDK no vio confirmado");
         assertEquals(List.of(2L, 3L, 4L, 5L, 6L), motor.aplicadosEnOrden, "el motor aplicó cada seq una sola vez y en orden (el 2 repetido no se aplicó)");
-        assertEquals(List.of(1L, 2L, 3L, 4L, 5L, 6L), estado.guardados);
+        assertEquals(List.of(1L, 6L), estado.guardados);
         assertEquals(2, motor.canalesAbiertos);
     }
 
@@ -406,7 +407,7 @@ class SincronizadorEnVentanaTest {
         fuente.actual = foto(3, 4);
         sync.ciclo();
         assertEquals(4L, sync.ultimoSeq());
-        assertEquals(List.of(1L, 2L, 3L, 4L), estado.guardados, "el Ack del 99 no se acepta ni salta el 3");
+        assertEquals(List.of(1L, 2L, 4L), estado.guardados, "el Ack del 99 no se acepta ni salta el 3: se guarda el 2 al detectarlo y el 4 al terminar");
         assertEquals(1, registro.erroresStream);
     }
 
@@ -424,7 +425,7 @@ class SincronizadorEnVentanaTest {
         assertEquals(2, r.enviados(), "solo se confirmaron el 2 y el 3 antes de la recarga");
         assertEquals(List.of(1L, 4L), motor.cargas, "la carga usa el siguiente al último confirmado (3) y reinicia la secuencia");
         assertEquals(4L, sync.ultimoSeq());
-        assertEquals(List.of(1L, 2L, 3L, 4L), estado.guardados);
+        assertEquals(List.of(1L, 4L), estado.guardados, "lo confirmado antes del pedido de recarga lo reemplaza la carga, que guarda el 4");
         assertEquals(1, motor.canalesAbiertos, "el stream sigue abierto: se leyeron las respuestas pendientes en vez de cerrarlo");
         assertEquals(List.of(2L, 3L, 4L, 5L, 6L, 7L), seqs(motor.escritos),
                 "la ventana ya había avanzado hasta el 7 cuando llegó el pedido de recarga; después no se escribe nada más");
