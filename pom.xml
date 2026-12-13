@@ -44,7 +44,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <grpc.version>1.86.0</grpc.version>
         <protobuf.version>4.37.0</protobuf.version>
-        <error-prone-annotations.version>2.51.0</error-prone-annotations.version>
+        <error-prone-annotations.version>2.53.0</error-prone-annotations.version>
         <guava.version>33.7.2-android</guava.version>
         <jnats.version>2.27.0</jnats.version>
         <jmh.version>1.37</jmh.version>
