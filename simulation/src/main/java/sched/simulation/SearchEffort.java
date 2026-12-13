@@ -68,6 +68,8 @@ import tools.jackson.databind.json.JsonMapper;
  * su nota sobre {@code /alternatives}); en {@code /alternatives} nunca se marcan los cursos de grupos ya inscritos.
  * Sin ella no cambia nada, y la línea canónica solo agrega {@code dropped=[...]} cuando se quitó algún curso.
  *
+ * <p>Con {@code ONLY_ROWS=<archivo>} solo se corren las solicitudes listadas ({@code C 123}, {@code A 45}).
+ *
  * <p>{@code timeout_ms = 0} busca sin tiempo máximo (puede tardar muchísimo: úselo solo con una muestra). Se
  * repite todo {@code pasadas} veces y solo se escribe la última, ya con la JVM caliente. Una fila por solicitud:
  * tipo, curso(s) pedidos, grupos abiertos candidatos (ya con los filtros del estudiante, si los trae), el curso con más grupos, si lleva {@code avoid}, nodos,
@@ -128,7 +130,35 @@ public final class SearchEffort {
         }
     }
 
+    /**
+     * Solicitudes que se repiten, de {@code ONLY_ROWS=<archivo>} (una por línea: {@code C 123} o {@code A 45}, como en la salida
+     * tsv); {@code null} = todas. Sirve para volver a correr, con otro tiempo máximo, solo las que no terminaron.
+     */
+    private static final Set<String> ONLY_ROWS = onlyRowsFromEnvironment();
+
     private SearchEffort() {
+    }
+
+    private static Set<String> onlyRowsFromEnvironment() {
+        String raw = System.getenv("ONLY_ROWS");
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            Set<String> rows = new HashSet<>();
+            for (String line : Files.readAllLines(Path.of(raw.strip()))) {
+                if (!line.isBlank()) {
+                    rows.add(line.strip().replaceAll("\\s+", " "));
+                }
+            }
+            return rows;
+        } catch (java.io.IOException e) {
+            throw new IllegalArgumentException("ONLY_ROWS ilegible: " + raw, e);
+        }
+    }
+
+    private static boolean skipped(String kind, int index) {
+        return ONLY_ROWS != null && !ONLY_ROWS.contains(kind + " " + index);
     }
 
     private static Set<Weekday> freeDaysFromEnvironment() {
@@ -203,6 +233,10 @@ public final class SearchEffort {
                 long t0 = System.nanoTime();
                 int i = 0;
                 for (JsonNode body : combos) {
+                    if (skipped("C", i)) {
+                        i++;
+                        continue;
+                    }
                     StudentContext student = student(body);
                     capture.nodes = -1;
                     capture.solverNanos = 0;
@@ -233,6 +267,10 @@ public final class SearchEffort {
                 }
                 i = 0;
                 for (JsonNode body : alts) {
+                    if (skipped("A", i)) {
+                        i++;
+                        continue;
+                    }
                     StudentContext student = student(body);
                     Map<CourseId, SectionId> selection = new LinkedHashMap<>();
                     body.path("selection").properties()

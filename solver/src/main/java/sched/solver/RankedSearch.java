@@ -64,6 +64,14 @@ import sched.domain.WeekSpans;
  * que ninguna combinación usa menos días ({@link #noDaysBelow}). Es exacto: solo descarta nodos donde ninguna combinación
  * puede ser mejor que la peor, o igual a ella con ids menores.
  *
+ * <p><b>El piso de días y la búsqueda por conjuntos de días.</b> Con los días como primer criterio, la cola larga activa y la
+ * lista llena, se prueba una vez ({@link #proveDaysFloor}) que ninguna combinación usa menos días que la peor guardada: para cada
+ * conjunto de {@code w - 1} días con clase se busca, aparte y con los grupos que caben en él, una combinación completa; si ninguno la
+ * tiene, el mínimo de días de todo el problema es {@code w}. Con eso las {@code k} mejores usan exactamente {@code w} días, y la
+ * búsqueda sigue, conservando las {@code k} halladas, conjunto por conjunto de {@code w} días ({@link #searchByDaySets}), cada uno con los dominios reducidos a
+ * los grupos que caben en él, y con los días siempre empatados con la peor. Es exacta: toda combinación con {@code w} días cae en un
+ * solo conjunto, las de más días no pueden mejorar a la peor y no hay de menos. Ver ADR 0021.
+ *
  * <p>Estado incremental por nivel (sin asignar memoria en el bucle): valores parciales, máscara de días y
  * cupo mínimo por nivel; y, si hay huecos o cambios de sede, las clases elegidas de cada día en arreglos
  * ordenados que se actualizan al probar un grupo y se deshacen al volver.
@@ -173,6 +181,19 @@ final class RankedSearch {
     /** Por nivel, {@code W} tal que se probó que ninguna combinación del nodo usa menos de {@code W} días (0 si no se sabe). */
     private long[] daysProven;
     private int[] daysW;
+    /** Días mínimos que se probó que usa cualquier combinación (0 = no se sabe), ver {@link #proveDaysFloor}. */
+    private int daysFloor;
+    /** La {@code w} para la que ya se intentó la prueba global (0 = ninguna). */
+    private int floorTriedFor;
+    /** Se probó el piso de días y hay que seguir por conjuntos de días ({@link #searchByDaySets}). */
+    private boolean restart;
+    /** Se está buscando por conjuntos de días ({@link #searchByDaySets}): no se vuelve a intentar la prueba. */
+    private boolean layered;
+    /** Días de cada conjunto de la búsqueda por conjuntos: el piso probado, que es lo que usan las {@code k} mejores. */
+    private int layerDays;
+    private long[][][] floorDomains;
+    private DailyLimit floorDaily;
+    private boolean[] floorAssigned;
 
     RankedSearch(
             Problem problem,
@@ -438,6 +459,9 @@ final class RankedSearch {
 
     SearchResult run() {
         search(0);
+        if (restart) {
+            searchByDaySets();
+        }
         List<Entry> entries = new ArrayList<>(top);
         entries.sort(output);
         int lead = ranking.lead() == null ? 0 : 1;
@@ -482,6 +506,18 @@ final class RankedSearch {
         if (level == n) {
             record();
             return;
+        }
+        if (strong && !layered && kind[0] == DAYS_KIND && full()) {
+            int w = (int) top.peek().vector[0];
+            if (w != floorTriedFor) {
+                floorTriedFor = w;
+                if (proveDaysFloor(w)) {
+                    stats.daysFloorProofs++;
+                    restart = true;
+                    layerDays = w;
+                    return;
+                }
+            }
         }
         // MRV: el curso sin asignar con menos grupos (empate: el primero de la solicitud).
         int v = -1;
@@ -557,7 +593,7 @@ final class RankedSearch {
             search(level + 1);
             assigned[v] = false;
             undo(g);
-            if (budget.expired()) {
+            if (budget.expired() || restart) {
                 return;
             }
             if (same != null && recorded == before) {
@@ -803,7 +839,7 @@ final class RankedSearch {
 
     /** La cota de días {@code b} subida a lo que se probó para el nodo ({@link #daysProven}), sin pasar de la peor. */
     private long provenDays(int level, int i, long b) {
-        return daysProven == null ? b : Math.max(b, Math.min(daysProven[level], top.peek().vector[i]));
+        return daysProven == null ? b : Math.max(b, Math.min(Math.max(daysProven[level], daysFloor), top.peek().vector[i]));
     }
 
     /**
@@ -908,6 +944,190 @@ final class RankedSearch {
         }
         daysStored[level] = true;
         daysW[level] = w;
+        return false;
+    }
+
+    /** Días con clase en algún grupo del problema (un bit por día). */
+    private int presentDays() {
+        int present = 0;
+        for (int g = 0; g < sections.length; g++) {
+            present |= dayMask[g];
+        }
+        return present;
+    }
+
+    /** Copia en {@code to} los grupos de {@code from} cuyos días caben en {@code allowed}; devuelve cuántos son. */
+    private int copyWithin(long[] from, long[] to, int allowed) {
+        int count = 0;
+        for (int i = 0; i < words; i++) {
+            long x = from[i];
+            long keep = x;
+            while (x != 0) {
+                int g = (i << 6) + Long.numberOfTrailingZeros(x);
+                x &= x - 1;
+                if ((dayMask[g] & ~allowed) != 0) {
+                    keep &= ~(1L << g);
+                }
+            }
+            to[i] = keep;
+            count += Long.bitCount(keep);
+        }
+        return count;
+    }
+
+    /**
+     * Prueba, desde la raíz, que ninguna combinación usa menos de {@code w} días: para cada conjunto de {@code w - 1} días
+     * (de los que alguna clase usa) se busca una combinación con todos los grupos dentro de él (verificación hacia adelante
+     * con el tope diario). Si ninguno la tiene, toda combinación usa al menos {@code w} días. Es una búsqueda aparte: no
+     * cuenta nodos de la principal ni toca su estado. {@code false} también si el tiempo se agotó antes de decidir.
+     */
+    private boolean proveDaysFloor(int w) {
+        int present = presentDays();
+        if (w <= 1 || Integer.bitCount(present) <= w - 1) {
+            return false;
+        }
+        if (floorDomains == null) {
+            floorDomains = new long[n + 1][n][words];
+            floorDaily = daily != null ? new DailyLimit(dailyCap, sections, n) : null;
+            floorAssigned = new boolean[n];
+        }
+        for (int set = present; ; set = (set - 1) & present) {
+            if (Integer.bitCount(set) == w - 1) {
+                for (int c = 0; c < n; c++) {
+                    copyWithin(domains[0][c], floorDomains[0][c], set);
+                }
+                Arrays.fill(floorAssigned, false);
+                if (floorSearch(0)) {
+                    return false;
+                }
+            }
+            if (set == 0) {
+                return true;
+            }
+        }
+    }
+
+    /**
+     * Sigue la búsqueda tras probar que ninguna combinación usa menos de {@code layerDays} días (y con la lista llena, así que
+     * las {@code k} mejores usan exactamente esos días): conserva lo guardado (que ya da una peor con la que podar desde el primer
+     * nodo) y recorre, uno por uno, los conjuntos de
+     * {@code layerDays} días con los grupos que caben en ellos. Cada combinación con esos días cae en un solo conjunto, y las de
+     * más días no pueden entrar (la peor de las {@code k} ya usaba {@code layerDays}); las de menos días no existen (el piso: por eso
+     * no hace falta exigir "exactamente" esos días al guardar). Con los dominios reducidos a un conjunto,
+     * la verificación hacia adelante y las cotas de huecos y costo podan mucho más que con todos los grupos.
+     */
+    private void searchByDaySets() {
+        restart = false;
+        layered = true;
+        daysFloor = layerDays;
+        long[][] root = new long[n][];
+        for (int c = 0; c < n; c++) {
+            root[c] = domains[0][c].clone();
+        }
+        // Los conjuntos con más grupos primero: llenan la lista con combinaciones buenas y la poda empieza antes.
+        List<int[]> sets = new ArrayList<>();
+        int present = presentDays();
+        for (int set = present; ; set = (set - 1) & present) {
+            if (Integer.bitCount(set) == layerDays) {
+                int total = 0;
+                boolean empty = false;
+                for (int c = 0; c < n && !empty; c++) {
+                    int in = copyWithin(root[c], domains[0][c], set);
+                    empty = in == 0;
+                    total += in;
+                }
+                if (!empty) {
+                    sets.add(new int[] {set, total});
+                }
+            }
+            if (set == 0) {
+                break;
+            }
+        }
+        sets.sort((a, b) -> Integer.compare(b[1], a[1]));
+        for (int[] entry : sets) {
+            for (int c = 0; c < n; c++) {
+                copyWithin(root[c], domains[0][c], entry[0]);
+            }
+            search(0);
+            if (budget.expired()) {
+                return;
+            }
+        }
+    }
+
+    /** {@code true} si hay una combinación completa con los dominios {@code floorDomains[level]} (o no se pudo decidir). */
+    private boolean floorSearch(int level) {
+        if (budget.expired()) {
+            return true;
+        }
+        if (level == n) {
+            return true;
+        }
+        boolean[] done = floorAssigned;
+        int v = -1;
+        int best = Integer.MAX_VALUE;
+        for (int c = 0; c < n; c++) {
+            if (done[c]) {
+                continue;
+            }
+            int card = 0;
+            for (long x : floorDomains[level][c]) {
+                card += Long.bitCount(x);
+            }
+            if (card == 0) {
+                return false;
+            }
+            if (card < best) {
+                best = card;
+                v = c;
+            }
+        }
+        long[] dv = floorDomains[level][v];
+        for (int i = 0; i < words; i++) {
+            long x = dv[i];
+            while (x != 0) {
+                int g = (i << 6) + Long.numberOfTrailingZeros(x);
+                x &= x - 1;
+                if (floorDaily != null && !floorDaily.fits(level, g)) {
+                    continue;
+                }
+                long[] conf = conflicts[g];
+                if (conf == null) {
+                    conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
+                }
+                if (floorDaily != null) {
+                    floorDaily.begin();
+                }
+                boolean ok = true;
+                for (int c = 0; c < n && ok; c++) {
+                    if (done[c] || c == v) {
+                        continue;
+                    }
+                    long[] from = floorDomains[level][c];
+                    long[] to = floorDomains[level + 1][c];
+                    long any = 0;
+                    for (int w = 0; w < words; w++) {
+                        long y = from[w] & ~conf[w];
+                        to[w] = y;
+                        any |= y;
+                    }
+                    ok = any != 0 && (floorDaily == null || floorDaily.restrict(level, to));
+                }
+                if (ok && floorDaily != null) {
+                    ok = floorDaily.feasible(level);
+                }
+                if (!ok) {
+                    continue;
+                }
+                done[v] = true;
+                boolean found = floorSearch(level + 1);
+                done[v] = false;
+                if (found) {
+                    return true;
+                }
+            }
+        }
         return false;
     }
 
@@ -1302,6 +1522,16 @@ final class RankedSearch {
     }
 
     private void record() {
+        if (layered) {
+            // La lista conserva lo hallado antes de pasar a los conjuntos de días: esa combinación puede volver a aparecer. Cuenta
+            // como guardada: los grupos equivalentes que vienen después no se pueden descartar por "este subárbol no dio nada".
+            for (Entry e : top) {
+                if (Arrays.equals(e.chosen, chosen)) {
+                    recorded++;
+                    return;
+                }
+            }
+        }
         long[] vector = value[n].clone();
         Entry entry = new Entry(vector, chosen.clone());
         if (enableAt != Long.MAX_VALUE) {

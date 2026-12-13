@@ -68,6 +68,8 @@ public final class ForwardCheckingSolver implements Solver {
         long nodes;
         /** Filas de la matriz de cruces que se llegaron a calcular (perezosa: solo los grupos probados). */
         long conflictRows;
+        /** Veces que {@link RankedSearch} probó que ninguna combinación usa menos días que la peor guardada y siguió por conjuntos de días. */
+        long daysFloorProofs;
         /** Veces que {@code idOrdered} se declaró pero no se cumplía y se usó la ordenación general. */
         long idOrderFallbacks;
         /**
