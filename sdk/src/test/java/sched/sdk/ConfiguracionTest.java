@@ -30,7 +30,7 @@ class ConfiguracionTest {
     @Test
     void valoresPorDefecto() {
         Configuracion c = Configuracion.desde(minimo());
-        assertEquals(Duration.ofMillis(500), c.intervalo().min());
+        assertEquals(Duration.ofMillis(200), c.intervalo().min());
         assertEquals(Duration.ofSeconds(2), c.intervalo().max());
         assertFalse(c.intervalo().esFija());
         assertEquals(200, c.gruposPorBloque());
@@ -171,9 +171,9 @@ class ConfiguracionTest {
         var p = Configuracion.desde(env).intervalo();
         assertEquals(Duration.ofSeconds(3), p.max(), "el máximo por defecto (2 s) quedaría por debajo del mínimo");
         env.remove("SDK_INTERVALO_MIN_MS");
-        env.put("SDK_INTERVALO_MAX_MS", "300");
+        env.put("SDK_INTERVALO_MAX_MS", "150");
         p = Configuracion.desde(env).intervalo();
-        assertEquals(Duration.ofMillis(300), p.min());
+        assertEquals(Duration.ofMillis(150), p.min(), "el mínimo por defecto (200 ms) quedaría por encima del máximo");
     }
 
     @Test

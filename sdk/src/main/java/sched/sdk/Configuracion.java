@@ -39,8 +39,12 @@ public record Configuracion(
      */
     public static final long HUELLA_CADA_MS_POR_DEFECTO = 10_000;
 
-    /** Intervalo de lectura adaptable si no se indica otro (medido en bench/results/sdk-intervalo-adaptable.md). */
-    public static final long INTERVALO_MIN_MS_POR_DEFECTO = 500;
+    /**
+     * Intervalo de lectura adaptable si no se indica otro (medido en bench/results/sdk-intervalo-adaptable.md). El piso
+     * bajó de 500 a 200 ms el 2026-12-13 (bench/results/dia-de-matricula.md, "Sugerencias viejas"): con 8.000 estudiantes
+     * redujo otro 43 % las sugerencias viejas sin cambiar la CPU de la base; en reposo el intervalo sigue subiendo a 2 s.
+     */
+    public static final long INTERVALO_MIN_MS_POR_DEFECTO = 200;
     public static final long INTERVALO_MAX_MS_POR_DEFECTO = 2000;
 
     /** Un valor obligatorio falta o es inválido. */

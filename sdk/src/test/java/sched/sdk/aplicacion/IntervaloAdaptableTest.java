@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import sched.sdk.Configuracion;
 import org.junit.jupiter.api.Test;
 import sched.sdk.aplicacion.IntervaloAdaptable.Decision;
 import sched.sdk.aplicacion.IntervaloAdaptable.Politica;
@@ -35,6 +36,21 @@ class IntervaloAdaptableTest {
         long[] esperado = {500, 500, 750, 750, 750, 1125, 1125, 1125, 1688, 1688, 1688, 2000, 2000, 2000, 2000};
         for (long e : esperado) {
             assertEquals(ms(e), p.siguiente(false, RAPIDA).intervalo());
+        }
+    }
+
+    @Test
+    void conElPisoPorDefectoDe200msEnReposoVuelveA2s() {
+        // Los valores por defecto del SDK (Configuracion): 200 ms a 2 s; el piso bajó de 500 a 200 ms el 2026-12-13.
+        IntervaloAdaptable p = new IntervaloAdaptable(new Politica(
+                ms(Configuracion.INTERVALO_MIN_MS_POR_DEFECTO), ms(Configuracion.INTERVALO_MAX_MS_POR_DEFECTO), 3, 1.5, 5));
+        assertEquals(ms(200), p.siguiente(true, RAPIDA).intervalo(), "con cambios espera el piso");
+        long[] esperado = {200, 200, 300, 300, 300, 450, 450, 450, 675, 675, 675, 1013, 1013, 1013, 1520, 1520, 1520, 2000};
+        for (long e : esperado) {
+            assertEquals(ms(e), p.siguiente(false, RAPIDA).intervalo());
+        }
+        for (int i = 0; i < 6; i++) {
+            assertEquals(ms(2000), p.siguiente(false, RAPIDA).intervalo(), "en reposo se queda en el máximo");
         }
     }
 
