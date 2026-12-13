@@ -25,7 +25,7 @@ válida; la solución debe seguir siendo **exacta**.
 | Días libres | Estricto | Días sin ninguna clase |
 | Máximo de horas por día | Estricto | Tope de horas de clase en un mismo día |
 | Sede | Estricto | Solo grupos de las sedes elegidas |
-| Prioridad por materia | Para alternativas | Orden en que se sacrifican materias si no hay solución con todas (hecho en `/combinations`, ADR 0020; pendiente en alternativas) |
+| Prioridad por materia | Para alternativas | Orden en que se sacrifican materias si no hay solución con todas (hecho en `/combinations` y en `/alternatives`, ADR 0020) |
 
 Los filtros estrictos se aplican **antes** de la búsqueda, descartando grupos, lo que reduce el
 árbol de búsqueda.
@@ -216,4 +216,4 @@ descrita arriba (el solver no cambia), que cuesta más que la de un solo costo. 
 
 ## Nota (2026-12-13): prioridad por materia en /combinations
 
-La prioridad por materia (qué materia sacrificar primero cuando no hay solución con todas) quedó **hecha para `POST /combinations`**: el estudiante manda `drop_order` y el motor devuelve el mejor horario con el conjunto de materias más valioso que sí quepa, informando `dropped_courses`. Se resuelve en la capa de aplicación, con n + 1 búsquedas y sin tocar el solver; ver el [ADR 0020](0020-prioridad-por-materia-en-combinaciones.md). **Sigue pendiente en `/alternatives`**, que continúa exigiendo todos los cursos.
+La prioridad por materia (qué materia sacrificar primero cuando no hay solución con todas) quedó **hecha para `POST /combinations`**: el estudiante manda `drop_order` y el motor devuelve el mejor horario con el conjunto de materias más valioso que sí quepa, informando `dropped_courses`. Se resuelve en la capa de aplicación, con n + 1 búsquedas y sin tocar el solver; ver el [ADR 0020](0020-prioridad-por-materia-en-combinaciones.md). También quedó hecha para `/alternatives` (ver la [nota del ADR 0020](0020-prioridad-por-materia-en-combinaciones.md#nota-2026-12-13-prioridad-por-materia-también-en-alternatives)).
