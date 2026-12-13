@@ -1,0 +1,714 @@
+[
+ {
+  "paso": "login",
+  "estado": 200,
+  "cuerpo": {
+   "token": "<token>",
+   "expira_en": "<n>",
+   "estudiante": {
+    "codigo": "E000001",
+    "nombre": "Estudiante de prueba",
+    "programa": "prog",
+    "semestre": 1
+   }
+  }
+ },
+ {
+  "paso": "login mala clave",
+  "estado": 401,
+  "cuerpo": {
+   "detail": "Código o clave incorrectos."
+  }
+ },
+ {
+  "paso": "login sin usuario",
+  "estado": 401,
+  "cuerpo": {
+   "detail": "Código o clave incorrectos."
+  }
+ },
+ {
+  "paso": "login cuerpo vacío",
+  "estado": 422,
+  "cuerpo": {
+   "detail": [
+    {
+     "type": "missing",
+     "loc": [
+      "body",
+      "codigo"
+     ],
+     "msg": "Field required",
+     "input": {}
+    },
+    {
+     "type": "missing",
+     "loc": [
+      "body",
+      "clave"
+     ],
+     "msg": "Field required",
+     "input": {}
+    }
+   ]
+  }
+ },
+ {
+  "paso": "salud",
+  "estado": 200,
+  "cuerpo": {
+   "estado": "ok"
+  }
+ },
+ {
+  "paso": "yo",
+  "estado": 200,
+  "cuerpo": {
+   "codigo": "E000001",
+   "nombre": "Estudiante de prueba",
+   "programa": "prog",
+   "programa_nombre": "Programa",
+   "semestre": 1
+  }
+ },
+ {
+  "paso": "sin token",
+  "estado": 401,
+  "cuerpo": {
+   "detail": "Falta el token: inicia sesión en POST /auth/login y pégalo en Authorize."
+  }
+ },
+ {
+  "paso": "token basura",
+  "estado": 401,
+  "cuerpo": {
+   "detail": "Token no válido: token inválido. Vuelve a iniciar sesión."
+  }
+ },
+ {
+  "paso": "mis asignaturas",
+  "estado": 200,
+  "cuerpo": [
+   {
+    "codigo": "fis",
+    "nombre": "Física",
+    "creditos": 3
+   },
+   {
+    "codigo": "mat",
+    "nombre": "Matemáticas",
+    "creditos": 3
+   },
+   {
+    "codigo": "qui",
+    "nombre": "Química",
+    "creditos": 3
+   }
+  ]
+ },
+ {
+  "paso": "mis inscripciones vacías",
+  "estado": 200,
+  "cuerpo": {
+   "periodo": {
+    "codigo": "2027-1",
+    "max_creditos": 7
+   },
+   "creditos": 0,
+   "inscripciones": []
+  }
+ },
+ {
+  "paso": "grupos mat",
+  "estado": 200,
+  "cuerpo": {
+   "codigo": "mat",
+   "nombre": "Matemáticas",
+   "creditos": 3,
+   "grupos": [
+    {
+     "codigo": "mat-a",
+     "cupo_total": 30,
+     "cupo_libre": 1,
+     "jornada": "mañana",
+     "sede": "Norte",
+     "horario": [
+      {
+       "dia": 1,
+       "inicio": "08:00",
+       "fin": "10:00"
+      }
+     ]
+    },
+    {
+     "codigo": "mat-b",
+     "cupo_total": 30,
+     "cupo_libre": 5,
+     "jornada": null,
+     "sede": null,
+     "horario": [
+      {
+       "dia": 2,
+       "inicio": "08:00",
+       "fin": "10:00"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "paso": "grupos nada",
+  "estado": 404,
+  "cuerpo": {
+   "detail": "La asignatura nada no existe."
+  }
+ },
+ {
+  "paso": "inscribir",
+  "estado": 201,
+  "cuerpo": {
+   "grupo": "mat-a",
+   "asignatura": "mat",
+   "cupo_libre": 0
+  }
+ },
+ {
+  "paso": "inscribir ya inscrito",
+  "estado": 409,
+  "cuerpo": {
+   "detail": "Ya estás inscrito en este grupo.",
+   "codigo": "ya_inscrito"
+  }
+ },
+ {
+  "paso": "inscribir otro grupo",
+  "estado": 409,
+  "cuerpo": {
+   "detail": "Ya estás inscrito en otro grupo de esta asignatura (mat-a). Cancélalo primero.",
+   "codigo": "otro_grupo_de_la_asignatura"
+  }
+ },
+ {
+  "paso": "inscribir choque",
+  "estado": 409,
+  "cuerpo": {
+   "detail": "El horario choca con tu grupo mat-a.",
+   "codigo": "choque_de_horario"
+  }
+ },
+ {
+  "paso": "inscribir no habilitada",
+  "estado": 403,
+  "cuerpo": {
+   "detail": "Esa asignatura no está habilitada para ti: no es de tu programa y semestre.",
+   "codigo": "no_habilitada"
+  }
+ },
+ {
+  "paso": "inscribir otro periodo",
+  "estado": 409,
+  "cuerpo": {
+   "detail": "El grupo viejo no es del periodo activo (2027-1).",
+   "codigo": "otro_periodo"
+  }
+ },
+ {
+  "paso": "inscribir no existe",
+  "estado": 404,
+  "cuerpo": {
+   "detail": "El grupo nada no existe.",
+   "codigo": "grupo_no_existe"
+  }
+ },
+ {
+  "paso": "inscribir id malo",
+  "estado": 422,
+  "cuerpo": {
+   "detail": [
+    {
+     "type": "string_pattern_mismatch",
+     "loc": [
+      "body",
+      "grupo"
+     ],
+     "msg": "String should match pattern '^[A-Za-z0-9._-]{1,64}$'",
+     "input": "mal codigo",
+     "ctx": {
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "paso": "lote ok",
+  "estado": 201,
+  "cuerpo": {
+   "inscritas": [
+    {
+     "grupo": "qui-a",
+     "asignatura": "qui",
+     "cupo_libre": 4
+    }
+   ],
+   "creditos": 6
+  }
+ },
+ {
+  "paso": "lote tope",
+  "estado": 409,
+  "cuerpo": {
+   "detail": "No se inscribió ningún grupo. El horario choca con tu grupo mat-a. (grupo fis-a)",
+   "codigo": "choque_de_horario",
+   "grupo": "fis-a"
+  }
+ },
+ {
+  "paso": "lote vacío",
+  "estado": 422,
+  "cuerpo": {
+   "detail": [
+    {
+     "type": "too_short",
+     "loc": [
+      "body",
+      "grupos"
+     ],
+     "msg": "List should have at least 1 item after validation, not 0",
+     "input": [],
+     "ctx": {
+      "field_type": "List",
+      "min_length": 1,
+      "actual_length": 0
+     }
+    }
+   ]
+  }
+ },
+ {
+  "paso": "lote repetido",
+  "estado": 422,
+  "cuerpo": {
+   "detail": "Hay grupos repetidos en la solicitud.",
+   "codigo": "grupos_repetidos"
+  }
+ },
+ {
+  "paso": "lote id malo",
+  "estado": 422,
+  "cuerpo": {
+   "detail": [
+    {
+     "type": "string_pattern_mismatch",
+     "loc": [
+      "body",
+      "grupos",
+      0
+     ],
+     "msg": "String should match pattern '^[A-Za-z0-9._-]{1,64}$'",
+     "input": "mal codigo",
+     "ctx": {
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "paso": "lote 13",
+  "estado": 422,
+  "cuerpo": {
+   "detail": [
+    {
+     "type": "too_long",
+     "loc": [
+      "body",
+      "grupos"
+     ],
+     "msg": "List should have at most 12 items after validation, not 13",
+     "input": [
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a",
+      "a"
+     ],
+     "ctx": {
+      "field_type": "List",
+      "max_length": 12,
+      "actual_length": 13
+     }
+    }
+   ]
+  }
+ },
+ {
+  "paso": "mis inscripciones",
+  "estado": 200,
+  "cuerpo": {
+   "periodo": {
+    "codigo": "2027-1",
+    "max_creditos": 7
+   },
+   "creditos": 6,
+   "inscripciones": [
+    {
+     "grupo": "mat-a",
+     "asignatura": "mat",
+     "asignatura_nombre": "Matemáticas",
+     "creditos": 3,
+     "jornada": "mañana",
+     "sede": "Norte",
+     "creada_en": "<fecha>+00:00",
+     "horario": [
+      {
+       "dia": 1,
+       "inicio": "08:00",
+       "fin": "10:00"
+      }
+     ]
+    },
+    {
+     "grupo": "qui-a",
+     "asignatura": "qui",
+     "asignatura_nombre": "Química",
+     "creditos": 3,
+     "jornada": "mañana",
+     "sede": null,
+     "creada_en": "<fecha>+00:00",
+     "horario": [
+      {
+       "dia": 3,
+       "inicio": "08:00",
+       "fin": "10:00"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "paso": "cancelar",
+  "estado": 200,
+  "cuerpo": {
+   "grupo": "qui-a",
+   "cupo_libre": 5
+  }
+ },
+ {
+  "paso": "cancelar otra vez",
+  "estado": 404,
+  "cuerpo": {
+   "detail": "No estás inscrito en ese grupo."
+  }
+ },
+ {
+  "paso": "cancelar nada",
+  "estado": 404,
+  "cuerpo": {
+   "detail": "El grupo nada no existe."
+  }
+ },
+ {
+  "paso": "admin sin clave",
+  "estado": 401,
+  "cuerpo": {
+   "detail": "Falta o es incorrecta la cabecera X-Admin-Clave."
+  }
+ },
+ {
+  "paso": "admin crear",
+  "estado": 201,
+  "cuerpo": {
+   "grupo": "mat-c"
+  }
+ },
+ {
+  "paso": "admin crear repetido",
+  "estado": 409,
+  "cuerpo": {
+   "detail": "Ya existe el grupo mat-c."
+  }
+ },
+ {
+  "paso": "admin crear asignatura nada",
+  "estado": 404,
+  "cuerpo": {
+   "detail": "La asignatura nada no existe."
+  }
+ },
+ {
+  "paso": "admin crear horario al revés",
+  "estado": 422,
+  "cuerpo": {
+   "detail": "La hora de fin debe ser posterior a la de inicio."
+  }
+ },
+ {
+  "paso": "admin crear día 8",
+  "estado": 422,
+  "cuerpo": {
+   "detail": [
+    {
+     "type": "less_than_equal",
+     "loc": [
+      "body",
+      "horario",
+      0,
+      "dia"
+     ],
+     "msg": "Input should be less than or equal to 7",
+     "input": 8,
+     "ctx": {
+      "le": 7
+     }
+    }
+   ]
+  }
+ },
+ {
+  "paso": "admin crear cupo_libre > total",
+  "estado": 422,
+  "cuerpo": {
+   "detail": "cupo_libre debe estar entre 0 y cupo_total."
+  }
+ },
+ {
+  "paso": "admin crear id malo",
+  "estado": 422,
+  "cuerpo": {
+   "detail": [
+    {
+     "type": "string_pattern_mismatch",
+     "loc": [
+      "body",
+      "codigo"
+     ],
+     "msg": "String should match pattern '^[A-Za-z0-9._-]{1,64}$'",
+     "input": "mal codigo",
+     "ctx": {
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "paso": "grupos mat con nuevo",
+  "estado": 200,
+  "cuerpo": {
+   "codigo": "mat",
+   "nombre": "Matemáticas",
+   "creditos": 3,
+   "grupos": [
+    {
+     "codigo": "mat-a",
+     "cupo_total": 30,
+     "cupo_libre": 0,
+     "jornada": "mañana",
+     "sede": "Norte",
+     "horario": [
+      {
+       "dia": 1,
+       "inicio": "08:00",
+       "fin": "10:00"
+      }
+     ]
+    },
+    {
+     "codigo": "mat-b",
+     "cupo_total": 30,
+     "cupo_libre": 5,
+     "jornada": null,
+     "sede": null,
+     "horario": [
+      {
+       "dia": 2,
+       "inicio": "08:00",
+       "fin": "10:00"
+      }
+     ]
+    },
+    {
+     "codigo": "mat-c",
+     "cupo_total": 20,
+     "cupo_libre": 20,
+     "jornada": "noche",
+     "sede": "Sur",
+     "horario": [
+      {
+       "dia": 2,
+       "inicio": "07:00",
+       "fin": "08:30"
+      },
+      {
+       "dia": 5,
+       "inicio": "18:00",
+       "fin": "20:00"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "paso": "admin cambiar",
+  "estado": 200,
+  "cuerpo": {
+   "grupo": "mat-c"
+  }
+ },
+ {
+  "paso": "admin cambiar cupo imposible",
+  "estado": 200,
+  "cuerpo": {
+   "grupo": "mat-c"
+  }
+ },
+ {
+  "paso": "admin cambiar null",
+  "estado": 422,
+  "cuerpo": {
+   "detail": "cupo_total no puede ser null."
+  }
+ },
+ {
+  "paso": "admin cambiar horario null",
+  "estado": 422,
+  "cuerpo": {
+   "detail": "horario no puede ser null."
+  }
+ },
+ {
+  "paso": "admin cambiar nada",
+  "estado": 404,
+  "cuerpo": {
+   "detail": "El grupo nada no existe."
+  }
+ },
+ {
+  "paso": "admin creditos",
+  "estado": 200,
+  "cuerpo": {
+   "asignatura": "mat",
+   "creditos": 4
+  }
+ },
+ {
+  "paso": "admin creditos 0",
+  "estado": 422,
+  "cuerpo": {
+   "detail": [
+    {
+     "type": "greater_than_equal",
+     "loc": [
+      "body",
+      "creditos"
+     ],
+     "msg": "Input should be greater than or equal to 1",
+     "input": 0,
+     "ctx": {
+      "ge": 1
+     }
+    }
+   ]
+  }
+ },
+ {
+  "paso": "admin creditos nada",
+  "estado": 404,
+  "cuerpo": {
+   "detail": "La asignatura nada no existe."
+  }
+ },
+ {
+  "paso": "admin tope",
+  "estado": 200,
+  "cuerpo": {
+   "periodo": "2027-1",
+   "max_creditos": 9
+  }
+ },
+ {
+  "paso": "admin tope negativo",
+  "estado": 422,
+  "cuerpo": {
+   "detail": [
+    {
+     "type": "greater_than_equal",
+     "loc": [
+      "body",
+      "max_creditos"
+     ],
+     "msg": "Input should be greater than or equal to 0",
+     "input": -1,
+     "ctx": {
+      "ge": 0
+     }
+    }
+   ]
+  }
+ },
+ {
+  "paso": "admin borrar con inscritos",
+  "estado": 409,
+  "cuerpo": {
+   "detail": "El grupo tiene 1 inscripciones. Use ?forzar=true para borrarlo junto con ellas."
+  }
+ },
+ {
+  "paso": "admin borrar forzar",
+  "estado": 200,
+  "cuerpo": {
+   "grupo": "mat-a",
+   "inscripciones_borradas": 1
+  }
+ },
+ {
+  "paso": "admin borrar nada",
+  "estado": 404,
+  "cuerpo": {
+   "detail": "El grupo nada no existe."
+  }
+ },
+ {
+  "paso": "mis inscripciones final",
+  "estado": 200,
+  "cuerpo": {
+   "periodo": {
+    "codigo": "2027-1",
+    "max_creditos": 9
+   },
+   "creditos": 0,
+   "inscripciones": []
+  }
+ },
+ {
+  "paso": "openapi rutas",
+  "estado": 200,
+  "cuerpo": [
+   "/admin/asignaturas/{codigo}/creditos",
+   "/admin/grupos",
+   "/admin/grupos/{codigo}",
+   "/admin/periodo/max-creditos",
+   "/asignaturas/{codigo}/grupos",
+   "/auth/login",
+   "/estudiantes/me",
+   "/estudiantes/me/asignaturas",
+   "/estudiantes/me/inscripciones",
+   "/inscripciones",
+   "/inscripciones/lote",
+   "/inscripciones/{grupo}",
+   "/salud"
+  ]
+ }
+]

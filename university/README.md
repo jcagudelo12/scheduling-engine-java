@@ -211,6 +211,15 @@ El inicio de sesión es **lo más caro de la API**: una clave bcrypt cuesta ~0,2
 segundo (medido en [bench/results/dia-de-matricula.md](../bench/results/dia-de-matricula.md)). Una universidad real delegaría esto en su sistema
 de identidad. La imagen arranca con un solo proceso de uvicorn; para usar más núcleos hay que añadir `--workers N` al comando.
 
+### Freno contra adivinación de claves
+
+Los códigos de estudiante son consecutivos, así que `POST /auth/login` frena **por código**: con 5 claves erróneas seguidas, ese código
+queda bloqueado 30 s, y el bloqueo se duplica con cada fallo más (hasta 15 min). Mientras dura se responde **429** con `Retry-After`
+(segundos) y el mismo mensaje genérico de siempre, sin verificar la clave (ni la correcta). Un inicio correcto o una hora sin fallos lo
+borra. Vive en la memoria del proceso (no añade consultas a la base); con `--workers N` cada proceso cuenta por su lado. Se ajusta con
+`UNIVERSIDAD_LOGIN_FALLOS_MAX` (por defecto 5; 0 lo apaga) y `UNIVERSIDAD_LOGIN_BLOQUEO_BASE` (por defecto 30 s). La clave admite hasta
+128 caracteres; bcrypt solo usa los primeros 72 bytes. Detalle en `app/freno.py`.
+
 ## Generar tráfico de matrícula y medir
 
 [tools/](tools/) tiene tres programas de Python **sin dependencias** (solo hace falta `python3` en su máquina), que leen las
@@ -237,12 +246,15 @@ leerla hay que crearla una vez: `docker exec universidad-db-1 psql -U universida
 
 ```sh
 cd university
-uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt   # una vez (o python3.12 -m venv)
+uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements-dev.txt   # una vez (o python3.12 -m venv)
 .venv/bin/python -m pytest -q tests
+.venv/bin/python -m pytest -q tests --cov=app --cov-report=term-missing   # con cobertura
 ```
 
+`requirements.txt` es lo que instala la imagen (solo ejecución); `requirements-dev.txt` le suma `pytest`, `pytest-cov` y `httpx` (lo usa el cliente de pruebas).
+
 Las pruebas que usan base de datos lanzan un PostgreSQL desechable con Docker (puerto aleatorio en `127.0.0.1`) y
-**se omiten con un aviso** si Docker no está disponible. Cubren el token, las reglas de inscripción, la inscripción
+**se omiten con un aviso** si Docker no está disponible, salvo con `CI=true` en el entorno: ahí **fallan** (en integración continua, no probar nada no puede pasar inadvertido). Cubren el token, las reglas de inscripción, la inscripción
 en lote (todo o nada, con el motivo y el grupo que falló), la
 concurrencia (dos pedidos por el último cupo: gana uno), la administración, el sembrado determinista, las vistas con
-el usuario de solo lectura y que cada escritura de un grupo actualiza `actualizado_en` (la marca de la lectura incremental).
+el usuario de solo lectura, el freno del inicio de sesión, el contrato JSON de cada ruta (`tests/golden_contrato.json`) y que cada escritura de un grupo actualiza `actualizado_en` (la marca de la lectura incremental).

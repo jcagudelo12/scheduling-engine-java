@@ -7,6 +7,7 @@ from psycopg.rows import dict_row
 
 from app import reglas
 from app.main import crear_app
+from conftest import esperar_hasta
 
 ADMIN = {"X-Admin-Clave": "admin-de-prueba"}
 
@@ -43,8 +44,8 @@ def test_login_token_y_claves(api):
 
 def test_login_no_retiene_una_conexion_mientras_verifica_la_clave(mini, monkeypatch):
     """Antes el inicio de sesión mantenía una conexión del pool durante bcrypt (~0,25 s): 10 inicios a la vez lo agotaban."""
-    from app import main as principal
-    real = principal.bcrypt.checkpw
+    import bcrypt
+    real = bcrypt.checkpw
     en_uso = []
 
     with TestClient(crear_app(mini)) as api:
@@ -53,56 +54,74 @@ def test_login_no_retiene_una_conexion_mientras_verifica_la_clave(mini, monkeypa
             en_uso.append(st["pool_size"] - st["pool_available"])
             return real(clave, hash_)
 
-        monkeypatch.setattr(principal.bcrypt, "checkpw", espia)
+        monkeypatch.setattr(bcrypt, "checkpw", espia)
         assert api.post("/auth/login", json={"codigo": "E000001", "clave": "clave-demo-prueba"}).status_code == 200
     assert en_uso == [0]
 
 
 def test_una_avalancha_de_inicios_de_sesion_no_bloquea_el_resto(mini, monkeypatch):
     """Con bcrypt lento y más inicios de sesión que conexiones (pool de 10), la API sigue contestando lo demás y no hay más
-    verificaciones simultáneas que el límite configurado."""
+    verificaciones simultáneas que el límite configurado. Sin relojes: bcrypt «se atasca» hasta que la prueba lo suelta."""
     import dataclasses
-    import time as reloj
-    from app import main as principal
-    real = principal.bcrypt.checkpw
+    import bcrypt
+    real = bcrypt.checkpw
     candado, ahora, maximo = threading.Lock(), [0], [0]
+    liberar = threading.Event()
 
     def lento(clave, hash_):
         with candado:
             ahora[0] += 1
             maximo[0] = max(maximo[0], ahora[0])
-        reloj.sleep(0.6)
+        assert liberar.wait(30), "la prueba no soltó bcrypt"
         with candado:
             ahora[0] -= 1
         return real(clave, hash_)
 
-    monkeypatch.setattr(principal.bcrypt, "checkpw", lento)
+    monkeypatch.setattr(bcrypt, "checkpw", lento)
     estados = []
     with TestClient(crear_app(dataclasses.replace(mini, login_simultaneos=3))) as api:
         hilos = [threading.Thread(target=lambda: estados.append(
             api.post("/auth/login", json={"codigo": "E000001", "clave": "clave-demo-prueba"}).status_code)) for _ in range(14)]
         for h in hilos:
             h.start()
-        reloj.sleep(0.3)
-        inicio = reloj.monotonic()
-        assert api.get("/salud").status_code == 200   # necesita una conexión del pool y un hilo: no deben estar ocupados
-        assert reloj.monotonic() - inicio < 0.5
+        try:
+            esperar_hasta(lambda: ahora[0] == 3, "3 verificaciones de clave a la vez (el límite)")
+            # Con las 3 verificaciones ocupadas y 11 inicios esperando turno, la API sigue atendiendo: necesita una conexión
+            # del pool y un hilo. Si estuvieran ocupados, esto no terminaría y `join` agotaría su plazo.
+            salud = []
+            t = threading.Thread(target=lambda: salud.append(api.get("/salud").status_code))
+            t.start()
+            t.join(10)
+            assert salud == [200], "/salud no contestó mientras había inicios de sesión en curso"
+        finally:
+            liberar.set()
         for h in hilos:
             h.join()
     assert estados == [200] * 14
-    assert maximo[0] <= 3
+    assert maximo[0] == 3, "nunca hubo más de 3 verificaciones simultáneas, y sí llegó a 3"
 
 
 def test_muchas_solicitudes_a_la_vez_no_bloquean_el_pool_de_conexiones(mini, monkeypatch):
     """Con más solicitudes simultáneas (70) que hilos (40) y que conexiones (2), todas terminan. Antes, los hilos se quedaban
-    esperando conexión dentro de la dependencia y los que ya la tenían no conseguían un hilo: todo esperaba hasta `PoolTimeout`."""
+    esperando conexión dentro de la dependencia y los que ya la tenían no conseguían un hilo: todo esperaba hasta `PoolTimeout`
+    (error 500). La prueba no mide tiempo: si hubiera bloqueo, el `PoolTimeout` de 8 s convertiría algunas respuestas en 500."""
     import dataclasses
-    import time as reloj
     real = reglas.asignaturas_habilitadas
+    simultaneas, maximo, candado = [0], [0], threading.Lock()
+    pool_lleno = threading.Event()   # las 2 conexiones del pool están en uso a la vez
 
     def lenta(con, estudiante):
-        reloj.sleep(0.05)
-        return real(con, estudiante)
+        with candado:
+            simultaneas[0] += 1
+            maximo[0] = max(maximo[0], simultaneas[0])
+            if simultaneas[0] >= 2:
+                pool_lleno.set()
+        pool_lleno.wait(5)   # las dos primeras se esperan entre sí: así el pool SÍ se llena y las demás tienen que hacer cola
+        try:
+            return real(con, estudiante)
+        finally:
+            with candado:
+                simultaneas[0] -= 1
 
     monkeypatch.setattr(reglas, "asignaturas_habilitadas", lenta)
     with TestClient(crear_app(dataclasses.replace(mini, db_pool_max=2, db_pool_timeout=8))) as api:
@@ -110,14 +129,12 @@ def test_muchas_solicitudes_a_la_vez_no_bloquean_el_pool_de_conexiones(mini, mon
         estados = []
         hilos = [threading.Thread(target=lambda: estados.append(api.get("/estudiantes/me/asignaturas", headers=h).status_code))
                  for _ in range(70)]
-        inicio = reloj.monotonic()
         for t in hilos:
             t.start()
         for t in hilos:
-            t.join()
-        duracion = reloj.monotonic() - inicio
+            t.join(60)
     assert estados == [200] * 70
-    assert duracion < 6, f"tardó {duracion:.1f} s: las solicitudes se bloquearon entre sí"
+    assert maximo[0] <= 2, "nunca hay más solicitudes usando la base que conexiones en el pool"
 
 
 def test_consultas_del_estudiante(api):
@@ -175,7 +192,7 @@ def test_ultimo_cupo_con_concurrencia(mini):
                 reglas.inscribir(con, est, "mat-a")
                 resultados.append("ok")
             except reglas.ErrorNegocio as e:
-                resultados.append(e.estado)
+                resultados.append(e.motivo.value)
 
     hilos = [threading.Thread(target=intentar, args=(e,)) for e in ("E000001", "E000002", "E000003")]
     for t in hilos:
@@ -183,7 +200,7 @@ def test_ultimo_cupo_con_concurrencia(mini):
     barrera.wait()
     for t in hilos:
         t.join()
-    assert sorted(map(str, resultados)) == ["409", "409", "ok"]
+    assert sorted(map(str, resultados)) == ["conflicto", "conflicto", "ok"]
     assert libre(mini, "mat-a") == 0
     with psycopg.connect(mini.conninfo) as con:
         assert con.execute("SELECT count(*) FROM inscripciones WHERE grupo = 'mat-a'").fetchone()[0] == 1
@@ -200,7 +217,7 @@ def test_mismo_estudiante_en_paralelo_no_rompe_choques(mini):
                 reglas.inscribir(con, "E000001", grupo)
                 resultados.append("ok")
             except reglas.ErrorNegocio as e:
-                resultados.append(e.estado)
+                resultados.append(e.motivo.value)
 
     hilos = [threading.Thread(target=intentar, args=(g,)) for g in ("mat-a", "fis-a")]
     for t in hilos:
@@ -208,7 +225,7 @@ def test_mismo_estudiante_en_paralelo_no_rompe_choques(mini):
     barrera.wait()
     for t in hilos:
         t.join()
-    assert sorted(map(str, resultados)) == ["409", "ok"]
+    assert sorted(map(str, resultados)) == ["conflicto", "ok"]
 
 
 def test_administracion(api, mini):

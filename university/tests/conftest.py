@@ -1,4 +1,6 @@
-"""Fixtures: una base PostgreSQL desechable en Docker (se omite con motivo claro si Docker no está disponible)."""
+"""Fixtures: una base PostgreSQL desechable en Docker. Sin Docker, las pruebas que la necesitan se OMITEN con el motivo...
+salvo que `CI=true`: en integración continua faltar Docker es un error, no un permiso para no probar nada."""
+import os
 import shutil
 import subprocess
 import sys
@@ -19,6 +21,23 @@ IMAGEN = "postgres:17.6-alpine"
 CLAVE_BD = "clave-de-prueba"
 
 
+def _sin_base(motivo: str):
+    """Omite la prueba (desarrollo) o la hace fallar (CI=true): que no corran no puede pasar desapercibido en CI."""
+    if os.environ.get("CI", "").strip().lower() == "true":
+        pytest.fail(f"{motivo} (CI=true: aquí no se omite)", pytrace=False)
+    pytest.skip(motivo)
+
+
+def esperar_hasta(condicion, motivo: str, tiempo: float = 15.0, paso: float = 0.01):
+    """Espera a que `condicion()` sea cierta; falla con `motivo` si no ocurre en `tiempo` segundos. Sustituye a los `sleep` que
+    «esperaban lo suficiente»: sigue en cuanto pasa lo esperado y solo agota el plazo si algo de verdad se rompió."""
+    limite = time.monotonic() + tiempo
+    while not condicion():
+        if time.monotonic() > limite:
+            pytest.fail(f"no ocurrió a tiempo: {motivo}")
+        time.sleep(paso)
+
+
 def _docker(*args, **kw):
     return subprocess.run(["docker", *args], capture_output=True, text=True, **kw)
 
@@ -26,10 +45,10 @@ def _docker(*args, **kw):
 @pytest.fixture(scope="session")
 def pg_conninfo():
     if not shutil.which("docker") or _docker("info").returncode != 0:
-        pytest.skip("Docker no está disponible: estas pruebas necesitan un PostgreSQL real (se lanza uno desechable)")
+        _sin_base("Docker no está disponible: estas pruebas necesitan un PostgreSQL real (se lanza uno desechable)")
     r = _docker("run", "--rm", "-d", "-e", f"POSTGRES_PASSWORD={CLAVE_BD}", "-p", "127.0.0.1:0:5432", IMAGEN)
     if r.returncode != 0:
-        pytest.skip(f"No pude arrancar {IMAGEN}: {r.stderr.strip()[:200]}")
+        _sin_base(f"No pude arrancar {IMAGEN}: {r.stderr.strip()[:200]}")
     cid = r.stdout.strip()
     try:
         puerto = _docker("port", cid, "5432/tcp").stdout.strip().splitlines()[0].rsplit(":", 1)[1]
@@ -41,7 +60,7 @@ def pg_conninfo():
             except psycopg.OperationalError:
                 time.sleep(0.5)
         else:
-            pytest.skip("PostgreSQL desechable no respondió a tiempo")
+            _sin_base("PostgreSQL desechable no respondió a tiempo")
         yield {"host": "127.0.0.1", "puerto": int(puerto)}
     finally:
         _docker("stop", "-t", "1", cid)
@@ -96,3 +115,13 @@ def mini(base):
             con.execute("INSERT INTO estudiantes VALUES (%s, 'Estudiante de prueba', 'prog', 1, %s)", (c, h))
         con.execute("INSERT INTO estudiantes VALUES ('E000009', 'Otro programa', 'otro', 1, %s)", (h,))
     return base
+
+
+@pytest.fixture
+def esperando_bloqueo(cfg):
+    """Función que dice cuántas conexiones de la base están esperando un bloqueo de fila ahora mismo."""
+    def cuantas() -> int:
+        with psycopg.connect(cfg.conninfo, autocommit=True) as con:
+            return con.execute("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                               "AND datname = current_database()").fetchone()[0]
+    return cuantas
