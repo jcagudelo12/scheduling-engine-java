@@ -1,0 +1,43 @@
+name: CodeQL
+
+# Análisis de código de GitHub (busca fallos de seguridad en Java y Python).
+# Corre en los pull requests a main, en main y una vez por semana. Publica en la pestaña Security.
+# HOY SOLO INFORMA: no bloquea el merge (no está marcado como obligatorio). TODO: revisar los hallazgos.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "29 4 * * 2"   # martes 04:29 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analizar:
+    name: CodeQL (${{ matrix.lenguaje }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write   # subir los resultados
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        lenguaje: [java-kotlin, python]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: ${{ matrix.lenguaje }}
+          # Sin compilar: lee el código fuente directamente (más simple y no depende de Java 25 en el analizador).
+          build-mode: none
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:${{ matrix.lenguaje }}

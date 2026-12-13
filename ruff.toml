@@ -1,0 +1,9 @@
+# Configuración de ruff (linter de Python). Se ejecuta en CI sobre university/ (ver CONTRIBUTING.md).
+# Solo reglas de errores reales (E4, E7, E9, F: sintaxis, imports sin usar, nombres indefinidos).
+# Las reglas de estilo (orden de imports, etc.) no se activan para no bloquear la integración por gustos.
+target-version = "py312"
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+# E731 (lambda asignada) queda fuera: hoy hay un caso en university/tools/sonda_retraso.py; quitar esta línea al corregirlo.
+ignore = ["E731"]
