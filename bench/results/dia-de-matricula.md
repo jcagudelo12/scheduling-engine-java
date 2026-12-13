@@ -282,4 +282,152 @@ Ninguno: el script y los archivos de Compose de `bench/` funcionaron tal cual co
 - No se inspeccionó `docker inspect` / eventos de Docker en busca de `OOMKilled` ni el contador de reinicios durante la corrida (el script apaga y borra la pila al terminar). La evidencia indirecta: memoria máxima del motor de ~236 MiB frente a su límite de 1 GB, ningún error de conexión de los clientes, el muestreo de CPU sin cortes y sin errores en los registros.
 - La corrida `cs-sdk500` usó una población de 8.000 estudiantes (la corrida `sdk500` original no documenta cuál usó); el nivel simulado es el mismo (2.500 estudiantes).
 - No se midió un día de matrícula con inicio de sesión real y más núcleos (igual que antes), ni los 429 por intentos fallidos con clave incorrecta (las claves fueron siempre correctas, por diseño).
-- La causa de la subida de las sugerencias viejas con 8.000 estudiantes es una hipótesis (no se probó con un SDK más rápido en ese nivel).
+- La causa de la subida de las sugerencias viejas con 8.000 estudiantes es una hipótesis (no se probó con un SDK más rápido en ese nivel). **Se probó después**: ver la sección "Sugerencias viejas: de dónde viene el retraso y qué lo reduce (2026-12-13)" (confirmada: es el retraso del SDK).
+
+## Sugerencias viejas: de dónde viene el retraso y qué lo reduce (2026-12-13)
+
+**Para quien llega nuevo.** Una *sugerencia vieja* es cuando el motor le ofrece al estudiante un grupo que la universidad **ya había llenado antes** de que el estudiante pidiera la sugerencia: el motor no se había enterado porque el cambio de cupo todavía iba de camino (el SDK lee la base cada cierto tiempo y se lo cuenta al motor). La inscripción falla con `sin_cupo` y el estudiante tiene que reintentar. Arriba (sección anterior) con 8.000 estudiantes y el SDK a 2 s fijos, el 47 % de los `sin_cupo` eran de este tipo. Esta sección responde: **¿en qué parte del camino se pierde ese tiempo?** y **¿qué cambio de producto lo reduce más sin dañar el rendimiento?** (No se cambió código de producto: solo el arnés de medición.)
+
+Todas las corridas son de **8.000 estudiantes** con la misma configuración que `cs-sesion` (`DM_LOGIN=omitir`, población de 8.000, 100 s de ventana, factor de cupo 0,5, 2 réplicas, núcleos fijos), salvo lo que dice cada una. Una sola corrida por configuración, pero las configuraciones clave se repitieron (ver "Cuánto ruido hay").
+
+### Resultado en una frase
+
+El 47 % de sugerencias viejas **se reproduce** (48 %) y viene casi todo del **retraso del SDK**: la mitad es esperar a la próxima lectura y la otra mitad es el SDK publicando los cambios **de uno en uno** (el motor y NATS no cuentan: ~0 ms). Bajar el intervalo mínimo del SDK de 500 a 200 ms reduce las viejas otro 43 % (1.798 a 1.023) casi sin costo; **ordenar por "más cupo primero" por defecto** las reduce un 75 % (y baja un tercio los intentos por estudiante y ~30 % la CPU de la base) sin bajar el éxito; las dos juntas, un 86 % más allá del intervalo adaptable (1.798 a 248; 95 % menos que con 2 s fijos).
+
+### 1. Reproducción: 2 s fijos, intervalo adaptable y piso de 200 ms
+
+| Corrida | Configuración del SDK | `sin_cupo` | Sugerencias viejas | Éxito | Inscripción p50 / p95 / p99 (ms) | Retraso del SDK p50 / p95 / p99 (s) | CPU de PostgreSQL media / p95 | Edad de la vieja p50 / p95 (ms) |
+|---|---|---:|---:|---:|---|---|---|---|
+| `cs-sesion` (ya existía, 2026-12-13) | fijo 2 s | 9.285 | 4.323 (**46,6 %**) | 54,6 % | 19 / 77 / 131 | 1,61 / 3,36 / 4,67 | 60 / 102 % | 945 / 2.511 |
+| `cl-fijo2000` (repetida) | fijo 2 s | 9.425 | 4.545 (**48,2 %**) | 54,2 % | 18 / 56 / 81 | 1,77 / 4,39 / 4,89 | 59 / 96 % | 997 / 2.869 |
+| `cl-adaptable` | **por defecto** (adaptable 0,5 a 2 s) | 7.463 | 1.798 (**24,1 %**) | 54,5 % | 18 / 55 / 248 | 0,71 / 1,86 / 2,41 | 57 / 101 % | 388 / 1.165 |
+| `cl-min200` | adaptable con **piso de 200 ms** (`DM_SDK_INTERVALO_MIN_MS=200`) | 6.916 | 1.023 (**14,8 %**) | 54,5 % | 18 / 52 / 465 | 0,39 / 1,36 / 2,22 | 56 / 99 % | 178 / 577 |
+
+(`SDK_INTERVALO_MIN_MS=200` lo acepta el SDK sin cambios: el máximo sigue siendo 2 s.) Con 5.000 estudiantes: `cs-sesion` 44,5 % (2.232 de 5.020) frente a **19,9 %** (813 de 4.088) con el intervalo adaptable (`cl-adaptable-5000`), éxito 73,7 → 75,4 %.
+
+Lo que cuesta ir más rápido (mismas corridas; el SDK es un proceso aparte y lee la base con una consulta incremental):
+
+| Corrida | Lecturas del SDK | Filas leídas | Tiempo total de lectura en la base | Intervalo medio (con carga) | CPU del SDK media / p95 | CPU de la API (media) |
+|---|---:|---:|---:|---:|---|---:|
+| `cl-fijo2000` | 52 | 75.360 | 1,1 s | 2,0 s | 17 / 69 % | 72 % |
+| `cl-adaptable` | 165 | 211.594 | 2,7 s | 0,5 s | 22 / 54 % | 69 % |
+| `cl-min200` | 351 | 395.283 | 5,0 s | 0,23 s | 26 / 52 % | 67 % |
+
+Cada lectura dura ~15 a 20 ms (p95 ~45 ms) en los tres casos. Con el piso de 200 ms el SDK hace **6,7 veces más lecturas que con 2 s fijos y 2,1 veces más que el adaptable**, pero eso son **5 s de consultas en ~160 s** (~3 % de **un** hilo de la base) y **la CPU de PostgreSQL no cambia** (media 56 a 59 %, p95 96 a 101 %: la dominan las escrituras de las inscripciones). El éxito y las inscripciones totales tampoco cambian (4.165 / 4.228 / 4.235 estudiantes inscritos).
+
+**Cuánto ruido hay.** Repeticiones (`sl-*` con la medición "sombra" de abajo, que casi no perturba; `rl-adaptable`): sugerencias viejas **48,9 %** (2 s), **24,6 y 22,4 %** (adaptable) y **13,5 %** (piso de 200 ms): la repetición cae a ±1 a 2 puntos de la primera. En cambio **el p99 de la inscripción salta sin patrón** (2 s: 81 y 627 ms; adaptable: 248, 113 y 63 ms; piso de 200 ms: 465 y 69 ms): son valores atípicos de una corrida, no un efecto del intervalo. El p95 se queda entre 43 y 56 ms (salvo 112 ms en `sl-fijo2000`). Conclusión: la diferencia de **viejas** entre configuraciones es real (24 → 15 → 13 % es más de lo que varía una repetición); la del **p99** de inscripción no es concluyente.
+
+### 2. De dónde viene el retraso (el recorrido de un cambio de cupo)
+
+El recorrido es: (1) la inscripción se confirma en PostgreSQL → (2) el SDK espera a su próxima lectura y lee los grupos cambiados → (3) el SDK los envía **de uno en uno** al ingest por gRPC, esperando la confirmación de cada uno (`enviarUno` en `Sincronizador`) → (4) el ingest los publica en NATS JetStream → (5) las réplicas de consulta del motor los aplican → (6) la siguiente solicitud ya los ve. La métrica `sdk_retraso_publicacion_seconds` cubre del paso 1 (hora de inicio de la transacción, `actualizado_en`) al 3 (cada confirmación). Lo que sigue sale de métricas que ya existían, de dos mediciones nuevas (la sonda y las series de Prometheus) y de un modelo sencillo; **el reparto de abajo es una estimación** (ver "Qué no se verificó").
+
+| Paso | `cl-fijo2000` | `cl-adaptable` | `cl-min200` | De dónde sale |
+|---|---:|---:|---:|---|
+| 1. Inscripción confirmada en la base | ~0 s (p50 de la inscripción: 18 ms) | ~0 s | ~0 s | tiempos de la inscripción |
+| 2a. Esperar a la próxima lectura (≈ intervalo / 2) | **1,00 s** (57 %) | 0,26 s (39 %) | 0,12 s (24 %) | `sdk_intervalo_actual_seconds` (media con carga: 2,00 / 0,51 / 0,23 s) |
+| 2b. Leer la base | 0,02 s | 0,02 s | 0,01 s | `sdk_lectura_duracion` (media por ciclo) |
+| 3. Enviar los cambios uno a uno y esperar cada confirmación (incluye que el ciclo dura más) | **0,72 s** (41 %) | **0,38 s** (58 %) | **0,36 s** (73 %) | lo que falta para llegar al retraso medio (resta) |
+| **Retraso medio del SDK durante la carga** | **1,74 s** | **0,66 s** | **0,49 s** | `sdk_retraso_publicacion` por ventanas de 10 s |
+| 4 y 5. NATS, ingesta y réplica de consulta del motor | ≈ 0 s | ≈ 0 s | ≈ 0 s | sonda y "pendientes del seguidor" (abajo) |
+
+- **El motor y NATS no son parte del problema.** La **sonda** (`bench/matricula_resumen.py sonda`: con todo en reposo cambia a mano el cupo de 20 grupos en la base y mide cuánto tarda el motor en contestar con el cupo nuevo) da un total de 1.107 ms de media con el SDK a 2 s y el SDK dice haber tardado 1.110 ms en confirmarlo: **el motor contestó con el cupo nuevo en −4 ms de diferencia** (es decir, antes de que el SDK terminara de anotar su confirmación). Con el piso de 200 ms: +18 ms; adaptable: −4 ms; "cupo primero": −5 ms (las 80 mediciones con 0 perdidas; cada consulta del motor tarda ~3 ms, así que la resolución es de unos pocos ms). Y durante las corridas limpias, el contador de mensajes pendientes del seguidor de las réplicas de consulta (`sched_follower_lag`, muestreado cada 5 s) fue **0 en todas las muestras** de las cuatro configuraciones (solo con la medición pesada `SOMBRA=2`, que le mete decenas de miles de llamadas al motor, llegó a 188 y 755 mensajes en dos de las tres corridas).
+- **La mitad del retraso con el intervalo bajo es el envío en serie.** El SDK manda un cambio, espera la confirmación, manda el siguiente. Una ráfaga de 1.000 cambios simultáneos (`bench/matricula_resumen.py rafaga`, 11 ráfagas en 3 configuraciones, **muy ruidosas**: 1,0 a 2,8 s) da un retraso medio de 1,5 a 2,3 s frente a ~1,1 s de un cambio aislado: **~1,5 ms por confirmación**; el modelo de la tabla da 1,7 a 2,9 ms en carga. Como el ciclo del SDK es *leer + enviar + dormir el intervalo*, cuando hay cientos de cambios por ciclo el envío alarga el ciclo y se suma a la espera. Por eso bajar el intervalo de 2 s a 0,5 s ahorra ~1,1 s y de 0,5 s a 0,2 s solo ~0,17 s: **lo que queda (~0,4 s) es el envío en serie, no el intervalo**.
+- **El techo del envío en serie está cerca.** A ~1,5 a 2,5 ms por confirmación el SDK sostiene unos 400 a 650 cambios por segundo; los picos de esta carga fueron de **290 (2 s), 338 (adaptable), 388 (piso de 200 ms) y 427 (cupo primero) cambios por segundo**. Con más de 8.000 estudiantes el envío se saturaría y el retraso crecería sin tope (no se probó).
+- **Qué se ve en las sugerencias viejas.** La edad de una vieja (cuánto hacía que el grupo estaba lleno al pedir la sugerencia) tiene p50 de 997 ms con 2 s, 388 ms adaptable y 178 ms con piso de 200 ms: es más o menos la mitad del retraso (mientras el cambio viaja, el estudiante lo pide en un momento al azar). La proporción de `sin_cupo` que son viejas sigue casi lineal al retraso medio: 48 % con 1,9 s, 24 % con 0,76 s y 15 % con 0,46 s (~25 a 32 puntos por segundo); extrapolando, un retraso de 0,2 s daría ~6 %, pero **las sugerencias de carrera (el estudiante "piensa" 1 a 3 s) no bajan con ningún intervalo** (4.880 → 5.665 → 5.893): al bajar las viejas, la mayoría de los `sin_cupo` que quedan son de carrera.
+- **Reintentos con un grupo que el estudiante ya sabía lleno.** Con 2 s fijos, el **22,6 %** de los `sin_cupo` de reintento (1.383 de 6.130) fueron por un grupo que el propio estudiante ya había visto fallar antes (el motor lo volvió a ofrecer); con el adaptable, 4,9 % (228 de 4.675); con piso de 200 ms, 0,7 % (32 de 4.291). Es un tipo de vieja que el cliente podría evitar solo, diciéndole al motor qué grupos ya vio llenos.
+
+### 3. Mitigación A: avisar o penalizar los grupos casi llenos (riesgo de cupo)
+
+**Qué cupo tenía el motor al sugerir.** Se añadió al arnés una llamada "sombra": justo al recibir cada sugerencia, `POST /alternatives` con esa selección y `criteria: ["seats"]`, que devuelve (`scores.seats`) el **menor cupo entre los grupos de la combinación según la réplica del motor en ese instante**. La respuesta normal de `/combinations` **no incluye cupos** por grupo (ver `docs/api-http.md`: solo `scores.seats` si se pide el criterio, y es el mínimo de la combinación). Las corridas `sl-*` (`DM_SOMBRA=1`) no cambian el resultado (viejas 48,9 / 24,6 / 13,5 % frente a 48,2 / 24,1 / 14,8 %).
+
+**Cupo que el motor creía que quedaba en la combinación (el menor entre sus grupos) cuando la sugerencia terminó siendo vieja** (porcentaje acumulado de las viejas):
+
+| Corrida | Viejas medidas | menor cupo ≤ 1 | ≤ 2 | ≤ 3 | ≤ 5 | ≤ 10 |
+|---|---:|---:|---:|---:|---:|---:|
+| `sl-fijo2000` (2 s) | 4.627 | 35 % | 60 % | 71 % | **87 %** | 99 % |
+| `sl-adaptable` | 1.863 | 50 % | 73 % | 86 % | **97 %** | 100 % |
+| `sl-min200` | 927 | 65 % | 88 % | 94 % | **99 %** | 100 % |
+
+(Los grupos tienen entre 15 y 22 cupos en esta simulación, así que "≤ 5 % de su capacidad" es lo mismo que "≤ 1 cupo": 1 cupo de 15 a 22 es 4,5 a 6,7 %.) **El grupo exacto que falló** (medición `SOMBRA=2`, que pregunta el cupo de cada grupo cuando el menor es ≤ 5; es la corrida `sf-adaptable`, algo perturbada por las llamadas extra, 2.977 viejas): el motor creía que le quedaba **≤ 1 cupo en el 60 %**, **≤ 2 en el 73 %** y **≤ 5 en el 85 %**; ≤ 5 % de su capacidad: 46 %. (Un 20 % de esas viejas ya tenían cupo 0 en el motor unos milisegundos después de sugerirlas: se agotaron "justo ahora" para el motor; se cuentan como "≤ 1".)
+
+**Costo de evitarlos: las inscripciones que sí salieron con grupos casi llenos** (porcentaje de las inscripciones exitosas cuya combinación tenía menor cupo ≤ k):
+
+| Corrida | Inscripciones exitosas | ≤ 1 | ≤ 2 | ≤ 5 | ≤ 10 |
+|---|---:|---:|---:|---:|---:|
+| `sl-fijo2000` | 4.172 | 2,9 % (121) | 7,5 % (313) | 27,6 % (1.152) | 59,7 % |
+| `sl-adaptable` | 4.223 | 2,9 % | 8,1 % | 30,4 % | 63,8 % |
+| `sl-min200` | 4.259 | 3,6 % | 9,2 % | 32,7 % | 65,6 % |
+
+**Cuánto sirve cada nivel de cupo** (`sl-adaptable`, todos los intentos de inscripción; 11.809 con medición):
+
+| Menor cupo de la combinación según el motor | Intentos | Se inscribió | Vieja | Carrera |
+|---|---:|---:|---:|---:|
+| 1 | 2.326 (20 %) | 5 % | 40 % | 55 % |
+| 2 | 1.780 (15 %) | 12 % | 24 % | 63 % |
+| 3 a 5 | 3.602 (31 %) | 26 % | 12 % | 62 % |
+| 6 a 10 | 2.481 (21 %) | 57 % | 2 % | 41 % |
+| 11 a 20 | 1.599 (14 %) | 95 % | 0 % | 5 % |
+
+La combinación con ≤ 2 cupos es **el 35 % de los intentos pero solo el ~8 % de los éxitos, el 73 % de las viejas y el 42 % de las carreras**: evitarlas elimina mucho trabajo inútil y casi no quita éxitos (los que quitarían se desplazan a otra combinación). Cuidado: **no se puede leer** de aquí que bastaría "no ofrecer grupos con ≤ 2 cupos", porque los estudiantes desplazados se irían a otros grupos y los llenarían; para saber cuánto ayuda de verdad hay que probar el cambio.
+
+**Experimento: "más cupo primero" por defecto** (sin cambiar código del motor: `DM_FORZAR_CRITERIOS=seats` hace que los estudiantes que no eligieron criterios, ~70 %, pidan `criteria: ["seats"]`, que el motor ya soporta y ordena por **mayor menor-cupo**). Comparado con `cl-adaptable` (misma configuración del SDK):
+
+| | `cl-adaptable` | `cl-cupo-primero` | `cl-min200-cupo-primero` (piso de 200 ms + cupo primero) |
+|---|---:|---:|---:|
+| `sin_cupo` totales | 7.463 | **2.533 (−66 %)** | **2.036 (−73 %)** |
+| Sugerencias viejas | 1.798 | **458 (−75 %)** | **248 (−86 %)** |
+| Éxito de los estudiantes / inscritos | 54,5 % / 4.228 | 54,0 % / 4.288 | 54,1 % / 4.290 |
+| Intentos por estudiante (media) | 1,99 | **1,34** | **1,26** |
+| Llamadas a `/alternatives` | 6.214 | **2.259** | 1.845 |
+| Inscripción p50 / p95 | 18 / 55 ms | **16 / 34 ms** | 17 / 39 ms |
+| CPU de PostgreSQL media / p95 | 57 / 101 % | **39 / 77 %** | 40 / 76 % |
+| CPU de la API (media) | 69 % | **50 %** | 50 % |
+| Grupos llenos al final | 663 | 518 | 515 |
+| Cupos ocupados | 23.352 | 23.701 | 23.719 |
+| `/combinations` en el motor (tiempo medio en el servidor / p95 del cliente) | 0,87 ms / 3 ms | 0,94 ms / 3 ms | 0,86 ms / 3 ms |
+
+El éxito no sube (el límite es la cantidad de cupos de las asignaturas populares: más estudiantes quedan "sin opciones", 2.277 → 3.376, porque ven antes que no hay nada), pero **se llega al mismo resultado con un tercio menos de intentos**, menos carga en la base y la API (−31 y −27 % de CPU) y menos grupos agotados. La repartición de demanda no empeoró (el temor del [ADR 0011](../../docs/adr/0011-repartir-la-demanda-entre-grupos.md): que todos corran al mismo grupo "más libre"): las carreras bajaron de 5.665 a 2.075. Una sola corrida de cada una; con el efecto de este tamaño no parece ruido.
+
+**Si el estudiante pudiera reordenar solo dentro de lo que ya recibe (sin tocar el solver)** (corrida `rl-adaptable`, `DM_SOMBRA=3`: para 1 de cada 4 estudiantes se midió el menor cupo de **cada una** de las ~5 combinaciones que devolvió `/combinations`; 1.472 listas): en el 27 % de las listas (398) la primera tenía menor cupo ≤ 2, pero solo en 99 de ellas había otra con ≥ 3 y en 47 con ≥ 6: las cinco combinaciones casi siempre comparten el mismo grupo agotándose. El éxito esperado al primer intento pasaría de 52,0 % a 59,5 % si tomara la de más cupo de la lista, frente a los −33 % de intentos del experimento que sí cambia el orden de búsqueda. **Reordenar solo el top 5 no basta.**
+
+### 4. Qué cambio de producto recomiendo (y qué le pasa al camino caliente del motor)
+
+Orden recomendado, de más a menos efecto por esfuerzo y riesgo. Cifras de reducción de sugerencias viejas sobre `cl-adaptable` (1.798 viejas, 24 %), una corrida por configuración:
+
+1. **Subir a "más cupo primero" por defecto cuando el estudiante no elige criterios** (o, equivalente y más barato, penalizar/dejar para el final las combinaciones cuyo menor cupo sea ≤ 2 o ≤ 3; el experimento usó `seats` completo). Efecto medido: **−75 % viejas, −66 % `sin_cupo`, −33 % intentos, −31 % CPU de la base y −27 % de la API**, mismo éxito. **Costo en el camino caliente: sí, hay que medirlo.** El criterio `seats` sube el tiempo del solver de ~17 µs a ~122 µs de media y de 65 µs a 917 µs de p99 en el escenario real ([`criterios-de-orden.md`](criterios-de-orden.md#2-costo-con-criterios-searcheffort-150-ms-3-pasadas-una-jvm-y-un-hilo), ~7 veces; 1 solicitud de 34.349 llega al tope de 150 ms); en la corrida de punta a punta casi no se ve (servidor 0,87 → 0,94 ms de media, p95 del cliente 3 ms; el 30 % de los estudiantes ya pedía criterios propios). Por lo tanto: o se acepta el costo (sigue por debajo del milisegundo), o se implementa **sin tocar la búsqueda**: antes de buscar, apartar los grupos con cupo ≤ N de cada asignatura **siempre que haya otro grupo con más cupo** (si todos son escasos se mantienen). Esa variante **achica** el espacio de búsqueda en vez de agrandar su costo, no cambia el solver y no se midió (hay que probarla: lo que está medido es `seats` completo).
+2. **Bajar el piso por defecto del intervalo adaptable de 500 a 200 ms** (`INTERVALO_MIN_MS_POR_DEFECTO`, `sdk/.../Configuracion.java`). Efecto medido: **−43 % viejas (1.798 → 1.023)** y la repetición de reintentos con grupos ya vistos llenos de 4,9 a 0,7 %. Costo: 2,1 veces más lecturas, ~+1 % de un hilo de la base, +3 puntos de CPU del SDK; CPU de PostgreSQL y éxito sin cambio. Solo el SDK y la base; **el motor no se toca**. El adaptable ya vuelve a 2 s en reposo, así que fuera de la matrícula no cuesta. (Ojo: la medición de 2026-12-10 con 5 matrículas por segundo veía poca ganancia de 250 ms; con la carga de 8.000 sí se ve.)
+3. **Enviar los cambios del SDK en paralelo (sin esperar cada confirmación)**, manteniendo el orden del `seq`: de **~0,4 s a ~0,1 s** del retraso de los casos rápidos (el envío en serie es el 58 a 73 % del retraso medio con el intervalo en 0,5 a 0,2 s, y el 41 % con 2 s) y evita saturar el SDK por encima de 8.000 estudiantes (hoy el pico ya es de 390 a 430 cambios por segundo con un techo estimado de 400 a 650). Cambio en el SDK y el ingest; **no toca el solver**. No se probó (el efecto 0,4 → 0,1 s es una estimación).
+4. **Marcar en la respuesta los grupos casi llenos** (`seats` por grupo, o `low_seats: true` cuando queden ≤ N): no cambia las estadísticas por sí solo (depende de que el cliente avise o elija otra cosa) pero es lo único de la lista que ayudaría a la persona real a decidir; se calcula con los grupos de la respuesta (≤ ~35 objetos), **sin tocar la búsqueda**. Es complementario a la 1, no un reemplazo (el estudiante sigue escogiendo "lo bonito" aunque quede 1 cupo).
+5. **Que el cliente le diga al motor qué grupos ya vio llenos** (campo opcional en `/combinations` y `/alternatives`): cubre los reintentos con grupos ya vistos llenos (22,6 % de los reintentos con 2 s; 4,9 % con el adaptable). Con 1 y 2 aplicados es poco; se anota solo como idea.
+
+**Efecto esperado de combinar 1 y 2** (medido en `cl-min200-cupo-primero`): **viejas de 4.545 (2 s fijos) a 248 (−95 %)**, `sin_cupo` de 9.425 a 2.036 (−78 %), intentos por estudiante de 2,18 a 1,26, la misma tasa de éxito (54,1 %), CPU de la base 59 → 40 %. Con 3 se esperaría llegar aún más abajo, pero no hay medición.
+
+**Lo que no ayuda:** bajar el piso más allá de 200 ms (ya queda ~0,36 s de envío en serie; ver arriba) y reordenar solo dentro del top 5.
+
+### Cambios hechos al arnés (nada de producto)
+
+- [`bench/load-matricula.js`](../load-matricula.js): `SOMBRA` (1 a 3, ver encabezado) guarda en cada intento el `catalog_seq` de la sugerencia y el menor cupo que tenía el motor; `FORZAR_CRITERIOS` (experimento "cupo primero"). El resto del flujo (decisiones, generador aleatorio) no cambia con `SOMBRA`.
+- [`bench/matricula_resumen.py`](../matricula_resumen.py): análisis de riesgo de cupo (`sin_cupo.riesgo_cupo` en cada `nivel-*.json`), volcados en `crudos/` (`*.agotado.json`, `*.capacidad.json`, `*.series.json` con las series de Prometheus de 5 s: pendientes del seguidor, intervalo del SDK, retraso y cambios por segundo), subcomandos nuevos `riesgo` (recalcula desde los crudos, sin la base), `sonda` y `rafaga`, y nuevas métricas del SDK (`sdk_intervalo_medio_s`, `sdk_lectura_total_s`, `motor_seguidor_pendientes_max`).
+- [`bench/dia-de-matricula.sh`](../dia-de-matricula.sh): variables `DM_SOMBRA`, `DM_FORZAR_CRITERIOS` y `DM_SONDA`.
+
+Corridas (todas con `DM_LOGIN=omitir DM_POBLACION=8000 DM_NIVELES=8000`; etiqueta = `DM_ETIQUETA`; resultados en `bench/results/dia-de-matricula/nivel-<etiqueta>-8000.json` y `tablas-<etiqueta>.md`):
+
+| Etiqueta | Qué cambia | Para qué |
+|---|---|---|
+| `cl-fijo2000`, `cl-adaptable`, `cl-min200` | `DM_SDK_INTERVALO_MS=2000`; ninguna; `DM_SDK_INTERVALO_MIN_MS=200` | tabla principal (sin medición extra) |
+| `cl-cupo-primero`, `cl-min200-cupo-primero` | `DM_FORZAR_CRITERIOS=seats` (la segunda con `DM_SDK_INTERVALO_MIN_MS=200` y `DM_SOMBRA=1`) | experimento "cupo primero" |
+| `sl-fijo2000`, `sl-adaptable`, `sl-min200` | las tres de arriba con `DM_SOMBRA=1` | cupo que tenía el motor al sugerir |
+| `rl-adaptable` | `DM_SOMBRA=3` | cupo de cada combinación de la lista |
+| `sf-adaptable`, `sf-min200`, `sf-cupo-primero` | `DM_SOMBRA=2 DM_SONDA=20` | cupo exacto de cada grupo y sonda de propagación (**perturban** la prueba: ver abajo) |
+| `cl-adaptable` con `DM_NIVELES=5000` | | nivel de 5.000 |
+| `rafaga-*.json` | `DM_CONSERVAR=1` con un nivel mínimo y `matricula_resumen.py rafaga` | costo por confirmación del SDK |
+
+### Qué no se verificó (y limitaciones)
+
+- **Una corrida por configuración.** Hay repeticiones solo para las tres del intervalo y el adaptable (±1 a 2 puntos de viejas; el p99 de inscripción es ruidoso). El experimento "cupo primero" tiene una repetición solo en parte (`cl-cupo-primero` y `cl-min200-cupo-primero`, que lo confirman en dirección).
+- **El reparto del retraso es un modelo**, no una medición directa: el SDK no registra cuánto dura la fase de envío. Se obtiene de `retraso medio = intervalo/2 + lectura + envío` (restando) y se contrasta con la sonda y las ráfagas, que son ruidosas (11 ráfagas, 1,0 a 2,8 s). Para medirlo bien haría falta una métrica de duración del envío por ciclo en el SDK.
+- **La medición `SOMBRA=2` perturba la prueba** (decenas de miles de llamadas extra al motor: CPU de las réplicas ~108 %, p95 de `/combinations` de 242 ms, 0 a 188 mensajes pendientes del seguidor en 5 s); por eso la tabla principal y la del cupo del combo salen de las corridas `cl-*` y `sl-*` y las de `sf-*` solo se usan para el cupo exacto del grupo que falló. Una primera corrida con `SOMBRA=2` y 2 s fijos (`sf-fijo2000`) salió además anómala (edades de hasta 65 s, inscripción p95 de 875 ms) y se **descartó**: no se versiona (sí su sonda).
+- **"Cupo primero" usa `seats` completo**, no una penalización por umbral ni la variante de apartar grupos escasos; esas no se midieron. Tampoco se midió el efecto sobre el motor con otras cargas (el costo del criterio se tomó de [`criterios-de-orden.md`](criterios-de-orden.md)).
+- Los estudiantes de k6 eligen la primera combinación el 60 % de las veces y piensan 1 a 3 s: las "carreras" y el efecto manada dependen de eso. La CPU de las réplicas del motor salió de ~28 a 33 % por réplica en las corridas nuevas frente a 14 % en `cs-sesion` con las mismas latencias del cliente (causa no investigada; no cambia la conclusión).
+- La sonda y las ráfagas se hicieron con el SDK en reposo (el adaptable vuelve a 2 s: por eso en esas mediciones el "piso" no se nota).
+- Todo sigue valiendo solo para esta máquina de 16 hilos y esta configuración de núcleos.
