@@ -29,6 +29,16 @@ public record Combinations(
         List<CourseId> coursesWithoutOptions,
         EmptyReason emptyReason) {
 
+    /**
+     * Copias defensivas: las listas del registro no cambian aunque quien lo creó siga con la suya. Una lista ya
+     * inmutable (como la de {@code coursesWithoutOptions}) no se copia; la de combinaciones tiene a lo sumo
+     * {@code maxResults} elementos (unidades o decenas de referencias), nada frente a la búsqueda que la produjo.
+     */
+    public Combinations {
+        schedules = List.copyOf(schedules);
+        coursesWithoutOptions = List.copyOf(coursesWithoutOptions);
+    }
+
     /** Sin motivo de respuesta vacía. */
     public Combinations(
             long catalogSeq,

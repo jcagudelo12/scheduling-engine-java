@@ -25,6 +25,7 @@ import sched.solver.Scored;
 import sched.solver.SearchResult;
 import sched.solver.SectionCost;
 import sched.solver.Solver;
+import sched.solver.SolverKind;
 
 /**
  * Exporta a JSON problemas del solver con la salida exacta de {@link ForwardCheckingSolver} y de
@@ -324,8 +325,8 @@ public final class ExportSolverCases {
     // ---- JSON ----
 
     private static void write(StringBuilder out, Case c) {
-        SearchResult fc = new ForwardCheckingSolver().search(c.problem());
-        SearchResult bt = new BacktrackingSolver().search(c.problem());
+        SearchResult fc = SolverKind.FORWARD_CHECKING.create().search(c.problem());
+        SearchResult bt = SolverKind.BACKTRACKING.create().search(c.problem());
         List<String> tags = new ArrayList<>(c.tags());
         derivedTags(c, fc, tags);
 

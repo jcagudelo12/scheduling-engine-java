@@ -6,6 +6,7 @@ import io.grpc.Server;
 import io.grpc.ServerCredentials;
 import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
@@ -26,6 +27,8 @@ final class IngestGrpcServer {
     private final List<BindableService> services;
     private volatile Server server;
     private Thread starter;
+    /** Los ejecutores de gRPC que se pasan al constructor no los cierra gRPC: se cierran en {@link #stop()}. */
+    private volatile ExecutorService executor;
 
     /** {@code port = 0} elige un puerto libre; {@link #boundPort()} dice cuál. */
     IngestGrpcServer(int port, ServerCredentials credentials, Readiness readiness, List<BindableService> services) {
@@ -41,8 +44,8 @@ final class IngestGrpcServer {
                 while (!readiness.isCaughtUp()) {
                     Thread.sleep(100);
                 }
-                var builder = Grpc.newServerBuilderForPort(port, credentials)
-                        .executor(Executors.newVirtualThreadPerTaskExecutor());
+                executor = Executors.newVirtualThreadPerTaskExecutor();
+                var builder = Grpc.newServerBuilderForPort(port, credentials).executor(executor);
                 services.forEach(builder::addService);
                 server = builder.build().start();
                 log.info("ingesta escuchando en gRPC :{}", server.getPort());
@@ -62,8 +65,15 @@ final class IngestGrpcServer {
 
     void stop() throws InterruptedException {
         starter.interrupt();
-        if (server != null) {
-            server.shutdown().awaitTermination(5, TimeUnit.SECONDS);
+        try {
+            if (server != null) {
+                server.shutdown().awaitTermination(5, TimeUnit.SECONDS);
+            }
+        } finally {
+            ExecutorService toClose = executor;
+            if (toClose != null) {
+                toClose.shutdown();
+            }
         }
     }
 }

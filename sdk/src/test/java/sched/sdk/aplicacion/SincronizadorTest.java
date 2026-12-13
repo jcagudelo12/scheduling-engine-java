@@ -2,6 +2,7 @@ package sched.sdk.aplicacion;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -32,6 +33,12 @@ class SincronizadorTest {
     static class FuenteFalsa implements FuenteAcademica {
         FotoCatalogo actual;
         int fallos;
+        boolean cerrada;
+
+        @Override
+        public void cerrar() {
+            cerrada = true;
+        }
 
         @Override
         public FotoCatalogo leer() throws FuenteNoDisponible {
@@ -58,6 +65,7 @@ class SincronizadorTest {
         int fallosDeCarga;
         int fallosDeApertura;
         boolean cerrado;
+        RuntimeException falloAlCerrar;
         /** Guiones, uno por canal abierto; si se agotan, Ack a todo. */
         final Deque<Guion> guiones = new ArrayDeque<>();
 
@@ -108,6 +116,9 @@ class SincronizadorTest {
         @Override
         public void close() {
             cerrado = true;
+            if (falloAlCerrar != null) {
+                throw falloAlCerrar;
+            }
         }
     }
 
@@ -368,6 +379,18 @@ class SincronizadorTest {
         sync.iniciar();
         sync.cerrar();
         assertTrue(motor.cerrado);
+        assertEquals(1L, estado.guardado);
+    }
+
+    @Test
+    void cerrarLiberaLaFuenteYGuardaElEstadoAunqueElMotorFalleAlCerrar() {
+        fuente.actual = foto(grupo("A", 5));
+        sync.iniciar();
+        motor.falloAlCerrar = new IllegalStateException("el motor no cierra");
+
+        assertThrows(IllegalStateException.class, sync::cerrar);
+
+        assertTrue(fuente.cerrada);
         assertEquals(1L, estado.guardado);
     }
 

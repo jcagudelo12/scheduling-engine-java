@@ -65,7 +65,8 @@ import tools.jackson.databind.json.JsonMapper;
  * cuando, pasado el mínimo, {@link #QUIET_WINDOWS} ventanas seguidas compilan menos de
  * {@link #QUIET_MS} ms; o al llegar al máximo, pase lo que pase. Se hace una sola vez por proceso:
  * una réplica que queda desactualizada y se recupera no vuelve a calentarse. Si falla con una excepción
- * se registra y la instancia queda marcada como calentada igualmente.
+ * se registra ({@link #failed()}, y el gauge {@code sched.warmup.failed}) y la instancia queda marcada como calentada
+ * igualmente; un {@link Error} se propaga después de marcarla.
  *
  * <p>Nunca se registran datos de estudiantes ni tokens (los casos son sintéticos). Al apagar el contexto
  * se interrumpe.
@@ -89,6 +90,10 @@ final class Warmup implements SmartLifecycle {
     /** Fallos de conexión a localhost tras los cuales un hilo deja de intentar el calentamiento HTTP. */
     private static final int MAX_HTTP_FAILURES = 20;
     private static final Duration CATALOG_POLL = Duration.ofMillis(50);
+    /** Cuánto se espera a que un hilo (el coordinador o un trabajador) termine tras interrumpirlo. */
+    private static final Duration JOIN_TIMEOUT = Duration.ofSeconds(5);
+    /** Tiempo máximo de cada {@code GET /health} del calentamiento HTTP. */
+    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(5);
 
     /** Resultado del calentamiento, para el log y las métricas. */
     record Report(Duration elapsed, long searches, String reason, long jitMillis) {
@@ -109,6 +114,7 @@ final class Warmup implements SmartLifecycle {
 
     private final AtomicLong searches = new AtomicLong();
     private volatile boolean stopRequested;
+    private volatile boolean failed;
     private volatile Report report;
     private volatile Thread thread;
 
@@ -174,6 +180,11 @@ final class Warmup implements SmartLifecycle {
         return report;
     }
 
+    /** {@code true} si el calentamiento terminó con una excepción (la instancia queda lista igualmente). */
+    boolean failed() {
+        return failed;
+    }
+
     long searches() {
         return searches.get();
     }
@@ -195,7 +206,7 @@ final class Warmup implements SmartLifecycle {
         if (running != null) {
             running.interrupt();
             try {
-                running.join(Duration.ofSeconds(5));
+                running.join(JOIN_TIMEOUT);
             } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
@@ -232,13 +243,23 @@ final class Warmup implements SmartLifecycle {
                     report.elapsed().toMillis(), report.searches(), report.reason(), report.jitMillis());
         } catch (InterruptedException _) {
             log.info("calentamiento interrumpido por el apagado");
-        } catch (Throwable e) {
-            log.warn("el calentamiento falló y se omite; la instancia se marca como calentada: {}: {}",
-                    e.getClass().getSimpleName(), e.getMessage());
-            report = new Report(since(started), searches.get(), "falló: " + e.getClass().getSimpleName(), 0);
+        } catch (Exception e) {
+            recordFailure(e, started);
+        } catch (Error e) {
+            // Un Error (memoria agotada, etc.) no se traga: se anota, se marca la instancia lista y se propaga.
+            recordFailure(e, started);
+            throw e;
         } finally {
             readiness.markWarmedUp();
         }
+    }
+
+    /** Anota que el calentamiento falló: la instancia igualmente queda lista (ver {@link Readiness}). */
+    private void recordFailure(Throwable e, long started) {
+        failed = true;
+        log.warn("el calentamiento falló y se omite; la instancia se marca como calentada: {}: {}",
+                e.getClass().getSimpleName(), e.getMessage());
+        report = new Report(since(started), searches.get(), "falló: " + e.getClass().getSimpleName(), 0);
     }
 
     private Report warmUp() throws InterruptedException, AppException.CatalogUnavailable {
@@ -280,11 +301,12 @@ final class Warmup implements SmartLifecycle {
                 worker.interrupt();
             }
             for (Thread worker : workers) {
-                worker.join(Duration.ofSeconds(5));
+                worker.join(JOIN_TIMEOUT);
             }
         }
         Throwable error = failure.get();
         if (error != null) {
+            failed = true;
             log.warn("un hilo de calentamiento falló: {}: {}", error.getClass().getSimpleName(), error.getMessage());
         }
         return new Report(since(started), searches.get(), reason, compileMillis.getAsLong() - jitStart);
@@ -320,11 +342,11 @@ final class Warmup implements SmartLifecycle {
 
     private void work(int index, int threads, List<WarmupCases.Case> cases, WarmupTokens tokens) throws Exception {
         HttpClient client = settings.http() && httpPort != null
-                ? HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build()
+                ? LocalHttp.newClient()
                 : null;
         HttpRequest probe = client == null ? null
                 : HttpRequest.newBuilder(URI.create("http://localhost:" + httpPort.getAsInt() + "/health"))
-                        .timeout(Duration.ofSeconds(5)).GET().build();
+                        .timeout(PROBE_TIMEOUT).GET().build();
         int httpFailures = 0;
         for (long i = 0; !stopRequested && !Thread.currentThread().isInterrupted(); i++) {
             if (client != null && httpFailures < MAX_HTTP_FAILURES) {

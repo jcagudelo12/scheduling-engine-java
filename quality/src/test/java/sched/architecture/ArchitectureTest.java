@@ -14,7 +14,9 @@ import com.tngtech.archunit.library.dependencies.SliceIdentifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -94,6 +96,18 @@ class ArchitectureTest {
         slices().assignedFrom(adapters()).should().notDependOnEachOther().check(classes);
     }
 
+    /** Protege la regla anterior de quedarse vacía: los cinco adaptadores de hoy se descubren como rebanadas. */
+    @Test
+    void adaptersAreDiscoveredAutomatically() {
+        Set<String> packages = adapterPackages();
+        Set<String> found = new HashSet<>();
+        for (String pkg : packages) {
+            found.add(adapterOf(pkg, packages));
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(
+                found.containsAll(Set.of("http", "grpc.catalog", "grpc.events", "nats", "inmemory")), found.toString());
+    }
+
     @Test
     void nothingDependsOnServerOrSimulation() {
         ArchRule rule = noClasses().that().resideOutsideOfPackages("sched.server..", "sched.simulation..")
@@ -120,6 +134,15 @@ class ArchitectureTest {
         rule.check(classes);
     }
 
+    /** {@code sched.sdk} (Configuracion y Main) es la raíz de composición: lo demás del SDK no la conoce. */
+    @Test
+    void sdkRootPackageIsTheCompositionRoot() {
+        ArchRule rule = noClasses().that().resideInAnyPackage(
+                        "sched.sdk.dominio..", "sched.sdk.aplicacion..", "sched.sdk.adaptadores..")
+                .should().dependOnClassesThat().resideInAPackage("sched.sdk");
+        rule.check(classes);
+    }
+
     @Test
     void sdkDomainIsPure() {
         ArchRule rule = classes().that().resideInAPackage("sched.sdk.dominio..")
@@ -139,22 +162,47 @@ class ArchitectureTest {
         slices().matching("sched.(*)..").should().beFreeOfCycles().check(classes);
     }
 
-    /** Raíces de los adaptadores: cada una es un módulo y una "rebanada" de la regla. */
-    private static final List<String> ADAPTERS =
-            List.of("http", "grpc.catalog", "grpc.events", "nats", "inmemory");
+    private static final String ADAPTERS_BASE = "sched.adapters.";
 
+    /** Paquetes bajo {@code sched.adapters} que tienen clases propias. */
+    private static Set<String> adapterPackages() {
+        Set<String> packages = new HashSet<>();
+        for (JavaClass javaClass : classes) {
+            if (javaClass.getPackageName().startsWith(ADAPTERS_BASE)) {
+                packages.add(javaClass.getPackageName());
+            }
+        }
+        return packages;
+    }
+
+    /**
+     * El adaptador de un paquete: el ancestro más corto (o el propio paquete) bajo {@code sched.adapters} que tiene
+     * clases, sin ese prefijo ({@code http} incluye {@code http.auth}; {@code grpc.catalog} y {@code grpc.events} son
+     * dos). {@code null} si el paquete no es de un adaptador.
+     */
+    private static String adapterOf(String pkg, Set<String> packagesWithClasses) {
+        if (!pkg.startsWith(ADAPTERS_BASE)) {
+            return null;
+        }
+        String[] parts = pkg.split("\\.");
+        StringBuilder candidate = new StringBuilder(parts[0]);
+        for (int i = 1; i < parts.length; i++) {
+            candidate.append('.').append(parts[i]);
+            if (packagesWithClasses.contains(candidate.toString())) {
+                return candidate.substring(ADAPTERS_BASE.length());
+            }
+        }
+        return null;
+    }
+
+    /** Cada adaptador es una rebanada; se calculan de las clases importadas, así uno nuevo entra sin tocar esta prueba. */
     private static SliceAssignment adapters() {
+        Set<String> packages = adapterPackages();
         return new SliceAssignment() {
             @Override
             public SliceIdentifier getIdentifierOf(JavaClass javaClass) {
-                String pkg = javaClass.getPackageName();
-                for (String adapter : ADAPTERS) {
-                    String root = "sched.adapters." + adapter;
-                    if (pkg.equals(root) || pkg.startsWith(root + ".")) {
-                        return SliceIdentifier.of(adapter);
-                    }
-                }
-                return SliceIdentifier.ignore();
+                String adapter = adapterOf(javaClass.getPackageName(), packages);
+                return adapter == null ? SliceIdentifier.ignore() : SliceIdentifier.of(adapter);
             }
 
             @Override

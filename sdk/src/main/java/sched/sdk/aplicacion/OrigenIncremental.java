@@ -11,7 +11,12 @@ import sched.sdk.dominio.Grupo;
  * Puerto de salida de la lectura incremental (ADR 0010, opción B): lo que hace falta de la base para no leerla entera
  * en cada ciclo. Cada llamada es UNA transacción de solo lectura. {@link LectorIncremental} lo usa para armar la foto.
  */
-public interface OrigenIncremental {
+public interface OrigenIncremental extends AutoCloseable {
+
+    /** Libera lo que el origen tenga abierto (la conexión a la base). Por defecto no hay nada que liberar. */
+    @Override
+    default void close() {
+    }
 
     /**
      * Resumen barato de lo que la marca de modificación no deja ver: cuántos grupos hay y una huella de sus

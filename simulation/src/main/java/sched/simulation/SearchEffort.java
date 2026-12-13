@@ -35,7 +35,8 @@ import sched.domain.StudentFilters;
 import sched.domain.StudentId;
 import sched.domain.TimeSlot;
 import sched.domain.Weekday;
-import sched.solver.ForwardCheckingSolver;
+import sched.solver.Solver;
+import sched.solver.SolverKind;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -146,7 +147,7 @@ public final class SearchEffort {
                 .execute(1, scenario.sections(), scenario.courses(), scenario.rules());
 
         Capture capture = new Capture();
-        ForwardCheckingSolver solver = new ForwardCheckingSolver();
+        Solver solver = SolverKind.FORWARD_CHECKING.create();
         GenerateCombinations generate = new GenerateCombinations(solver, replica, maxCombinations, timeout, capture);
         SuggestAlternatives suggest = new SuggestAlternatives(solver, replica, maxAlternatives, timeout, capture);
 
