@@ -3,6 +3,7 @@ package sched.adapters.http;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -55,6 +56,10 @@ public class CombinationsController {
      * día que las franjas: {@code monday} ... {@code sunday}), {@code maxDailyMinutes} (tope de minutos de clase en un
      * mismo día, de 1 a 1440) y {@code minCredits} (créditos mínimos que deben sumar los cursos pedidos). Los dos
      * números son enteros: un decimal es un 400.
+     *
+     * <p>{@code dropOrder} (opcional): ids de {@code eligible_courses} que se pueden quitar si no caben todas, del que
+     * se sacrifica primero (menos importante) al que se sacrifica al final; las demás son obligatorias. Sin repetir.
+     * Ausente, {@code null} o vacío = todas obligatorias, como siempre.
      */
     public record StudentContextDto(
             String studentId,
@@ -66,7 +71,24 @@ public class CombinationsController {
             List<String> criteria,
             List<String> freeDays,
             Number maxDailyMinutes,
-            Number minCredits) {
+            Number minCredits,
+            List<String> dropOrder) {
+
+        /** Sin prioridad por materia: todas las materias son obligatorias. */
+        public StudentContextDto(
+                String studentId,
+                List<String> eligibleCourses,
+                List<SlotDto> avoid,
+                List<String> shifts,
+                List<String> campuses,
+                List<SlotDto> allowed,
+                List<String> criteria,
+                List<String> freeDays,
+                Number maxDailyMinutes,
+                Number minCredits) {
+            this(studentId, eligibleCourses, avoid, shifts, campuses, allowed, criteria, freeDays, maxDailyMinutes,
+                    minCredits, null);
+        }
 
         /** Sin días libres, tope diario ni mínimo de créditos. */
         public StudentContextDto(
@@ -103,6 +125,7 @@ public class CombinationsController {
      * cursos pedidos que se quedaron sin ningún grupo (por cupo o por los filtros); vacía si no hay.
      * {@code emptyReason} solo aparece cuando la respuesta está vacía por algo que no son los grupos
      * ({@code "min_credits_not_met"}: los cursos pedidos no suman el mínimo de créditos); sin él, el JSON es el de siempre.
+     * {@code droppedCourses}: cursos que se quitaron por la prioridad del estudiante; solo aparece cuando no está vacía.
      */
     public record CombinationsResponse(
             long catalogSeq,
@@ -112,7 +135,22 @@ public class CombinationsController {
             List<ScheduleDto> schedules,
             boolean complete,
             List<String> coursesWithoutOptions,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String emptyReason) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) String emptyReason,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> droppedCourses) {
+
+        /** Sin cursos quitados. */
+        public CombinationsResponse(
+                long catalogSeq,
+                boolean stale,
+                int totalCredits,
+                int maxCredits,
+                List<ScheduleDto> schedules,
+                boolean complete,
+                List<String> coursesWithoutOptions,
+                String emptyReason) {
+            this(catalogSeq, stale, totalCredits, maxCredits, schedules, complete, coursesWithoutOptions, emptyReason,
+                    List.of());
+        }
 
         /** Sin motivo de respuesta vacía. */
         public CombinationsResponse(
@@ -220,15 +258,16 @@ public class CombinationsController {
             throw new InvalidRequestException("falta el cuerpo de la solicitud");
         }
         List<TimeSlot> avoid = parseAvoid(request.avoid(), limits);
+        List<String> eligible = RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits);
         StudentContext student = new StudentContext(
                 new StudentId(RequestIdentity.studentId(request.studentId(), verified, limits)),
-                RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits)
-                        .stream().map(CourseId::new).toList(),
+                eligible.stream().map(CourseId::new).toList(),
                 new Preferences(avoid),
                 parseFilters(request.shifts(), request.campuses(), request.allowed(), request.freeDays(),
                         request.maxDailyMinutes(), request.minCredits(), limits),
                 effectiveCriteria(request.criteria(), !avoid.isEmpty(), defaults));
-        Combinations result = generate.execute(student);
+        List<CourseId> dropOrder = parseDropOrder(request.dropOrder(), eligible, limits);
+        Combinations result = generate.execute(student, dropOrder);
         boolean showScores = request.criteria() != null;
         return new CombinationsResponse(
                 result.catalogSeq(),
@@ -238,7 +277,28 @@ public class CombinationsController {
                 result.schedules().stream().map(scored -> toDto(scored, showScores, result.seatsLeft(), defaults)).toList(),
                 result.complete(),
                 result.coursesWithoutOptions().stream().map(CourseId::value).toList(),
-                emptyReasonDto(result.emptyReason()));
+                emptyReasonDto(result.emptyReason()),
+                result.droppedCourses().stream().map(CourseId::value).toList());
+    }
+
+    /**
+     * Materias que se pueden quitar, de la menos a la más importante: ids válidos, sin repetir y presentes en las
+     * materias de la solicitud ({@code eligible}, las del cuerpo o las del token). Ausente o vacío = ninguna.
+     */
+    static List<CourseId> parseDropOrder(List<String> dropOrder, List<String> eligible, RequestLimits limits) {
+        List<String> ids = RequestValidation.optionalIdList("drop_order", dropOrder, eligible.size(), limits);
+        Set<String> known = new HashSet<>(eligible);
+        Set<String> seen = new HashSet<>();
+        for (String id : ids) {
+            if (!known.contains(id)) {
+                throw new InvalidRequestException(
+                        "drop_order: '" + id + "' no está en eligible_courses");
+            }
+            if (!seen.add(id)) {
+                throw new InvalidRequestException("drop_order: '" + id + "' está repetido");
+            }
+        }
+        return ids.stream().map(CourseId::new).toList();
     }
 
     /** Nombre en la API del motivo de respuesta vacía; {@code null} si no hay (el campo se omite). */
