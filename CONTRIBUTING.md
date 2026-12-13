@@ -16,7 +16,7 @@ Convenciones para trabajar en el motor. Para correrlo, empieza por
    tiene que pasar antes de integrarlo.
 
 Qué revisa la CI en cada pull request y en `main`, en trabajos paralelos: `./mvnw verify` (Java 25),
-las tres suites de Python (`bench`, `lab`, `university`, Python 3.12) y la construcción, sin publicar,
+las tres suites de Python (`bench`, `lab`, `university`, Python 3.14) y la construcción, sin publicar,
 de las imágenes Docker del motor, del simulador (`--target simulator`) y del SDK (`--target sdk`). Una
 ejecución nueva en la misma rama cancela la anterior. También puede lanzarse a mano desde la pestaña
 Actions (`workflow_dispatch`).
@@ -94,9 +94,9 @@ Para medir rendimiento: microbenchmarks con `bench/micro.sh` y prueba de carga c
 
 - Todo cambio de comportamiento lleva su prueba en el módulo más interno posible.
 - Las pruebas usan JUnit 5. Solo las de integración (`JetStreamIntegrationTest` y
-  `EngineEndToEndTest`) necesitan **Docker**, para levantar `nats:2` con Testcontainers; sin Docker
+  `EngineEndToEndTest`) necesitan **Docker**, para levantar `nats:2.15.3-alpine` con Testcontainers; sin Docker
   se saltan limpiamente (`@Testcontainers(disabledWithoutDocker = true)`) y el resto pasa. Con
-  Docker disponible, `./mvnw verify` las corre; en la CI siempre corren. La imagen `nats:2` se
+  Docker disponible, `./mvnw verify` las corre; en la CI siempre corren. La imagen `nats:2.15.3-alpine` se
   descarga la primera vez.
 - Si una prueba nueva tarda más de unos 30 s, no la dejes en `verify`: muévela a un perfil Maven
   `integration`. Hoy no hace falta: la más lenta tarda unos 10 s.
@@ -175,7 +175,7 @@ Cada carpeta tiene su `requirements.txt` y se prueba por separado, igual que la 
 virtual limpio por suite; aquí con [`uv`](https://docs.astral.sh/uv/), con `python -m venv` también vale):
 
 ```sh
-uv venv -p 3.12 /tmp/venv-bench && uv pip install -p /tmp/venv-bench -r bench/requirements.txt pytest
+uv venv -p 3.14 /tmp/venv-bench && uv pip install -p /tmp/venv-bench -r bench/requirements.txt pytest
 (cd bench && ..//tmp/venv-bench/bin/python -m pytest -q -rs)
 # igual con lab/ y university/ (cambia el nombre del entorno y la carpeta; el entorno vive fuera del repo)
 # university/ separa lo que necesita la imagen (requirements.txt) de lo que solo necesitan las pruebas (requirements-dev.txt: pytest, httpx...):
@@ -201,7 +201,9 @@ aviso) porque hoy tienen hallazgos pendientes de corregir:
 | `shellcheck --severity=error` | Errores graves en los `.sh` de `scripts/`, `deploy/`, `university/` | Bloquea |
 | `hadolint --failure-threshold error` | Errores en los `Dockerfile` | Bloquea |
 | `shellcheck` y `hadolint` con avisos | Mala práctica (no errores) | Solo informa |
-| `pip-audit` y Trivy (repositorio e imagen del motor) | Vulnerabilidades HIGH/CRITICAL | Solo informa |
+| `pip-audit` (`university`, `bench`, `lab`) | Vulnerabilidades conocidas en las dependencias de Python | Bloquea |
+| Trivy (repositorio e imagen del motor) | Vulnerabilidades CRITICAL (y secretos y errores de Dockerfile en el repositorio) | Bloquea |
+| Trivy, HIGH | Vulnerabilidades HIGH | Solo informa |
 | CodeQL (Java y Python) | Fallos de seguridad en el código | Solo informa |
 | `osv-scanner` (semanal) | Vulnerabilidades en dependencias | Solo informa |
 
@@ -222,7 +224,7 @@ python3 -m venv /tmp/venv-lint
 /tmp/venv-lint/bin/ruff check university/
 /tmp/venv-lint/bin/shellcheck scripts/*.sh deploy/*.sh university/*.sh
 /tmp/venv-lint/bin/hadolint Dockerfile lab/Dockerfile university/Dockerfile
-/tmp/venv-lint/bin/pip-audit -r university/requirements.txt
+for r in university bench lab; do /tmp/venv-lint/bin/pip-audit -r $r/requirements.txt; done
 ```
 
 (`shellcheck` y `hadolint` también existen como paquetes del sistema.) Para las vulnerabilidades del
