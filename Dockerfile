@@ -15,7 +15,7 @@
 # reintentos (Maven Central a veces responde "absent" por un fallo pasajero) y dejándolos en la capa cacheada: así los
 # compiladores de abajo no los descargan. Las versiones se leen del pom.xml (protobuf.version y grpc.version) con sed, sin repetirlas y sin
 # usar la red (help:evaluate necesitaría bajar un plugin más, y si fallaba se tragaba el error).
-FROM maven:3.9.16-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS deps
+FROM maven:3.10.2-eclipse-temurin-27@sha256:f290c21ed5f807f94c4d9cb4bfd7d73fa2be3b3905ee508130352935eea0e23f AS deps
 WORKDIR /app
 COPY pom.xml ./
 COPY .mvn .mvn
@@ -96,7 +96,7 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "--enable-native-access=ALL-UNNAM
 
 # Llaves desechables SOLO para el entrenamiento de la caché AOT (ver el final): se crean aquí, se montan durante un único
 # RUN del build y no quedan en ninguna capa de la imagen final. No son las de ningún servicio real.
-FROM maven:3.9.16-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS aot-keys
+FROM maven:3.10.2-eclipse-temurin-27@sha256:f290c21ed5f807f94c4d9cb4bfd7d73fa2be3b3905ee508130352935eea0e23f AS aot-keys
 RUN mkdir -p /aot-keys/public \
     && openssl genpkey -algorithm ED25519 -out /aot-keys/private.pem \
     && openssl pkey -in /aot-keys/private.pem -pubout -out /aot-keys/public/aot-training.pem \
