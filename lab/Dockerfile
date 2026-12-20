@@ -9,7 +9,7 @@
 # no obliga a reconstruir. Construye con lab/start.sh (pasa tu UID y GID) o con docker compose (ver lab/docker-compose.yml).
 
 # Cliente de Docker y plugin Compose: se copian de la imagen oficial, que ya los trae con versión fija.
-FROM docker:29.10.1-cli@sha256:960ff7847fdf81be967b26b92fb38d89a2c887452d9c4e235e82b39737183967 AS dockercli
+FROM docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS dockercli
 
 FROM eclipse-temurin:25.0.5.1_2-jdk-noble@sha256:e1a6ad3d4280bd8c0e501c240b51c85534caf2322a2ae9156fc64ed263f3892f
 
