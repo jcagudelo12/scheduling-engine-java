@@ -108,7 +108,7 @@ Criterios que guían estos controles:
   de la institución.
 
 Los contenedores de `deploy/` también llevan límites de memoria y CPU, comprobaciones de salud
-(*healthchecks*) y versiones de imagen fijas (`nats:2.15.3-alpine`, `traefik:v3.8.2`): detalle en
+(*healthchecks*) y versiones de imagen fijas (`nats:2.15.3-alpine`, `traefik:v3.8.3`): detalle en
 [`deploy/README.md`](../deploy/README.md). Las revisiones automáticas de seguridad de la CI (CodeQL,
 Trivy, Dependabot) están en [CONTRIBUTING.md](../CONTRIBUTING.md#revisiones-automáticas-ci) y la política para reportar fallos en
 [SECURITY.md](../SECURITY.md).
