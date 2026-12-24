@@ -3690,9 +3690,9 @@
     "semantic_hash": ""
   },
   "university/app/deps.py": {
-    "mtime": 1797124481.155006,
-    "seen": 1797124502.4971159,
-    "ast_hash": "17aae1cc34ac0aecee7ecaaa4d206dcf",
+    "mtime": 1798129366.9945433,
+    "seen": 1798129374.9611986,
+    "ast_hash": "1a9e6d73c917d2edb8b600b56abaf506",
     "semantic_hash": ""
   },
   "university/app/esquemas.py": {
@@ -3714,9 +3714,9 @@
     "semantic_hash": ""
   },
   "university/app/rutas/admin.py": {
-    "mtime": 1797124481.155006,
-    "seen": 1797124502.4972062,
-    "ast_hash": "000e8c382ea6aebadf83f9e95bc16525",
+    "mtime": 1798129366.9947207,
+    "seen": 1798129374.96143,
+    "ast_hash": "1efd382563f35c37228ac741253a6240",
     "semantic_hash": ""
   },
   "university/app/rutas/auth.py": {
@@ -3726,21 +3726,21 @@
     "semantic_hash": ""
   },
   "university/app/rutas/catalogo.py": {
-    "mtime": 1797124481.155006,
-    "seen": 1797124502.497212,
-    "ast_hash": "fb611e4fa95ad774347cd66609fd72ac",
+    "mtime": 1798129366.994861,
+    "seen": 1798129374.9614744,
+    "ast_hash": "365be02a1e89adbfeb294490cd563ff4",
     "semantic_hash": ""
   },
   "university/app/rutas/estudiante.py": {
-    "mtime": 1797124481.155006,
-    "seen": 1797124502.4972146,
-    "ast_hash": "10bedd15e1e08f14fc129ca7d93bf60c",
+    "mtime": 1798129366.9950118,
+    "seen": 1798129374.9614768,
+    "ast_hash": "77045f1ca587394c3d9045d53b79ae6e",
     "semantic_hash": ""
   },
   "university/app/rutas/general.py": {
-    "mtime": 1797124481.155006,
-    "seen": 1797124502.4972172,
-    "ast_hash": "6b25561c42ec67e1438c4eb4f1054a1d",
+    "mtime": 1798129366.995153,
+    "seen": 1798129374.9614797,
+    "ast_hash": "245d24e1de157eb906a44e779448e758",
     "semantic_hash": ""
   },
   "university/tests/golden_contrato.json": {
@@ -4383,6 +4383,24 @@
     "mtime": 1797181630.2743554,
     "seen": 1797181795.0926468,
     "ast_hash": "50b86981841061758890ef3e8594e5c0",
+    "semantic_hash": ""
+  },
+  ".vscode/settings.json": {
+    "mtime": 1798128098.8792813,
+    "seen": 1798129374.9369054,
+    "ast_hash": "c1d228011df346fb592265221517f7ec",
+    "semantic_hash": ""
+  },
+  "adapters/gateway-http/src/main/resources/static/app/styles.css": {
+    "mtime": 1797153761.9727376,
+    "seen": 1798129374.9383078,
+    "ast_hash": "064b02b0950927da86b2e831d93351fd",
+    "semantic_hash": ""
+  },
+  "university/tests/test_commit_antes_de_responder.py": {
+    "mtime": 1798129366.9952729,
+    "seen": 1798129374.9618552,
+    "ast_hash": "580d71091e0bf77a0c8b7d86013de25a",
     "semantic_hash": ""
   }
 }
