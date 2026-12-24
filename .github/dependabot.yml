@@ -9,18 +9,26 @@
 #   - Las imágenes se fijan por etiqueta exacta Y huella (image:tag@sha256:...). Dependabot actualiza las dos juntas.
 #   - Los saltos de línea (Spring Boot 4.1 -> 4.2, Java 25 -> 26 o 27, Python 3.14 -> 3.15) se hacen a propósito, con sus
 #     pruebas; por eso se ignoran aquí. Para adoptarlos, quite la regla "ignore" correspondiente.
+#   - Las actualizaciones se agrupan ("groups"): un PR por entrada de "updates", para que haya pocos.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    # Todas en un PR. Importa sobre todo en github/codeql-action: init y analyze fallan si quedan en versiones distintas.
+    groups:
+      acciones:
+        patterns: ["*"]
 
   # ---- Java (Maven) ------------------------------------------------------------------------------------------------
   - package-ecosystem: maven
     directory: /
     schedule:
       interval: weekly
+    groups:
+      maven:
+        patterns: ["*"]
     ignore:
       # Spring Boot (y con él las versiones que gestiona: JUnit, Jackson, controladores JDBC...): solo parches de la línea
       # actual (4.1.x). Subir de línea es una decisión aparte.
@@ -32,16 +40,23 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      imagenes-raiz:
+        patterns: ["*"]
     ignore:
       # Solo Java LTS: la raíz usa Temurin 25. Los Java que no son LTS (26, 27...) y los que vengan después se adoptan a mano.
       - dependency-name: "eclipse-temurin"
         versions: [">= 26"]
+      # Maven se sube a mano junto con Java: la etiqueta trae el Java en el sufijo (p. ej. -temurin-27, no LTS) y las reglas
+      # por versión no lo miran. Solo se usa para construir; no va en la imagen final.
       - dependency-name: "maven"
-        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /university
     schedule:
       interval: weekly
+    groups:
+      imagenes-university:
+        patterns: ["*"]
     ignore:
       # Python 3.14 es la línea elegida; 3.15 y siguientes, a mano (sus paquetes necesitan versiones compatibles).
       - dependency-name: "python"
@@ -50,15 +65,22 @@ updates:
     directory: /lab
     schedule:
       interval: weekly
+    groups:
+      imagenes-lab:
+        patterns: ["*"]
     ignore:
       - dependency-name: "eclipse-temurin"
         versions: [">= 26"]
 
   # ---- Docker Compose (imágenes públicas de deploy/, bench/ y university/) -----------------------------------------
+  # deploy/ y bench/ comparten entrada porque tienen las mismas reglas.
   - package-ecosystem: docker-compose
-    directory: /deploy
+    directories: [/deploy, /bench]
     schedule:
       interval: weekly
+    groups:
+      compose:
+        patterns: ["*"]
     ignore:
       # Prometheus: solo su línea LTS (3.13.x); las versiones normales (3.14...) duran poco.
       - dependency-name: "prom/prometheus"
@@ -66,18 +88,12 @@ updates:
       - dependency-name: "traefik"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
-    directory: /bench
-    schedule:
-      interval: weekly
-    ignore:
-      - dependency-name: "prom/prometheus"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "traefik"
-        update-types: ["version-update:semver-major"]
-  - package-ecosystem: docker-compose
     directory: /university
     schedule:
       interval: weekly
+    groups:
+      compose-university:
+        patterns: ["*"]
     ignore:
       # PostgreSQL: solo parches de la 17 (cambiar de versión mayor exige migrar los datos).
       - dependency-name: "postgres"
@@ -85,14 +101,9 @@ updates:
 
   # ---- Python ------------------------------------------------------------------------------------------------------
   - package-ecosystem: pip
-    directory: /university
+    directories: [/university, /bench, /lab]
     schedule:
       interval: weekly
-  - package-ecosystem: pip
-    directory: /bench
-    schedule:
-      interval: weekly
-  - package-ecosystem: pip
-    directory: /lab
-    schedule:
-      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]

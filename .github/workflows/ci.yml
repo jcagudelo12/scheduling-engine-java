@@ -182,8 +182,8 @@ jobs:
         continue-on-error: true
         run: ./hadolint --failure-threshold warning Dockerfile lab/Dockerfile university/Dockerfile
 
-  # Vulnerabilidades en dependencias, código e imágenes. pip-audit BLOQUEA (0 conocidas). Trivy y CodeQL solo informan salvo
-  # donde se indica abajo.
+  # Vulnerabilidades en dependencias, código e imágenes. pip-audit BLOQUEA (un solo CVE exceptuado en bench y lab, ver abajo).
+  # Trivy y CodeQL solo informan salvo donde se indica abajo.
   seguridad:
     name: Seguridad (pip-audit, Trivy)
     # Reutiliza la caché de la imagen del motor que deja el job "docker".
@@ -195,10 +195,16 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - name: pip-audit (dependencias de Python)  # BLOQUEA: hoy no hay vulnerabilidades conocidas en ninguna de las tres
+      # BLOQUEA cualquier vulnerabilidad conocida en las tres, con una única excepción, solo para bench y lab:
+      # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9), Pillow <= 13.0.0, sin versión corregida al 2026-12-24. En bench, Pillow
+      # llega con matplotlib (gráficas) y pdfplumber (leer PDF); en lab, con Streamlit. El fallo exige operar ImageMath sobre
+      # un TIFF manipulado, y ni el código de bench/ y lab/ ni matplotlib, pdfplumber 0.11.11 o streamlit 1.68.0 usan
+      # ImageMath (comprobado buscando en sus paquetes). TODO: quitar la excepción en ambas cuando haya versión corregida.
+      - name: pip-audit (dependencias de Python)  # BLOQUEA
         run: |
           pip install pip-audit==2.10.1
-          for r in university bench lab; do pip-audit -r "$r/requirements.txt"; done
+          pip-audit -r university/requirements.txt
+          for r in bench lab; do pip-audit -r "$r/requirements.txt" --ignore-vuln CVE-2026-137940; done
       # Trivy: CRITICAL bloquea (hoy hay 0 en el repositorio y en las imágenes); HIGH solo informa (hoy: glibc del sistema base,
       # con corrección ya publicada, que llega al reconstruir la imagen base).
       - name: Trivy sobre el repositorio (dependencias, secretos, Dockerfile), CRITICAL  # BLOQUEA

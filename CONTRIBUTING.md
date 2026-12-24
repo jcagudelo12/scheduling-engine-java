@@ -12,8 +12,10 @@ Convenciones para trabajar en el motor. Para correrlo, empieza por
 2. Haz commits pequeños, cada uno con un solo propósito (ver [Commits](#commits)).
 3. Antes de subir, corre `./mvnw verify` (y las pruebas de Python si tocaste `bench/`, `lab/` o
    `university/`, ver [Pruebas de Python](#pruebas-de-python)). Es lo mismo que corre la CI.
-4. Abre un pull request hacia `main`. La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
-   tiene que pasar antes de integrarlo.
+4. Abre un pull request hacia `main`. Todo cambio entra así: una regla de GitHub bloquea la subida
+   directa (`git push` a `main`). La CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
+   tiene que pasar antes de integrarlo; GitHub exige en verde los checks "Compilar y probar",
+   "Punta a punta (universidad + SDK + motor)" y "Python (university)".
 
 Qué revisa la CI en cada pull request y en `main`, en trabajos paralelos: `./mvnw verify` (Java 25),
 las tres suites de Python (`bench`, `lab`, `university`, Python 3.14) y la construcción, sin publicar,
@@ -201,7 +203,7 @@ aviso) porque hoy tienen hallazgos pendientes de corregir:
 | `shellcheck --severity=error` | Errores graves en los `.sh` de `scripts/`, `deploy/`, `university/` | Bloquea |
 | `hadolint --failure-threshold error` | Errores en los `Dockerfile` | Bloquea |
 | `shellcheck` y `hadolint` con avisos | Mala práctica (no errores) | Solo informa |
-| `pip-audit` (`university`, `bench`, `lab`) | Vulnerabilidades conocidas en las dependencias de Python | Bloquea |
+| `pip-audit` (`university`, `bench`, `lab`) | Vulnerabilidades conocidas en las dependencias de Python (única excepción: CVE-2026-137940 en `bench` y `lab`, explicada en `ci.yml`) | Bloquea |
 | Trivy (repositorio e imagen del motor) | Vulnerabilidades CRITICAL (y secretos y errores de Dockerfile en el repositorio) | Bloquea |
 | Trivy, HIGH | Vulnerabilidades HIGH | Solo informa |
 | CodeQL (Java y Python) | Fallos de seguridad en el código | Solo informa |
@@ -224,7 +226,8 @@ python3 -m venv /tmp/venv-lint
 /tmp/venv-lint/bin/ruff check university/
 /tmp/venv-lint/bin/shellcheck scripts/*.sh deploy/*.sh university/*.sh
 /tmp/venv-lint/bin/hadolint Dockerfile lab/Dockerfile university/Dockerfile
-for r in university bench lab; do /tmp/venv-lint/bin/pip-audit -r $r/requirements.txt; done
+/tmp/venv-lint/bin/pip-audit -r university/requirements.txt
+for r in bench lab; do /tmp/venv-lint/bin/pip-audit -r $r/requirements.txt --ignore-vuln CVE-2026-137940; done  # excepción explicada en ci.yml
 ```
 
 (`shellcheck` y `hadolint` también existen como paquetes del sistema.) Para las vulnerabilidades del
