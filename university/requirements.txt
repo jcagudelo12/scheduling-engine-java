@@ -1,6 +1,6 @@
 # Dependencias de ejecución (lo que instala el Dockerfile). Para probar: requirements-dev.txt.
-fastapi==0.168.2
-starlette==1.10.0
+fastapi==0.168.4
+starlette==1.11.2
 uvicorn==0.58.0
 psycopg[binary]==3.3.10
 psycopg-pool==3.3.4
