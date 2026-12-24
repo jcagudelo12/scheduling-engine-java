@@ -203,7 +203,7 @@ aviso) porque hoy tienen hallazgos pendientes de corregir:
 | `shellcheck --severity=error` | Errores graves en los `.sh` de `scripts/`, `deploy/`, `university/` | Bloquea |
 | `hadolint --failure-threshold error` | Errores en los `Dockerfile` | Bloquea |
 | `shellcheck` y `hadolint` con avisos | Mala práctica (no errores) | Solo informa |
-| `pip-audit` (`university`, `bench`, `lab`) | Vulnerabilidades conocidas en las dependencias de Python (única excepción: CVE-2026-137940 en `bench`, explicada en `ci.yml`) | Bloquea |
+| `pip-audit` (`university`, `bench`, `lab`) | Vulnerabilidades conocidas en las dependencias de Python (única excepción: CVE-2026-137940 en `bench` y `lab`, explicada en `ci.yml`) | Bloquea |
 | Trivy (repositorio e imagen del motor) | Vulnerabilidades CRITICAL (y secretos y errores de Dockerfile en el repositorio) | Bloquea |
 | Trivy, HIGH | Vulnerabilidades HIGH | Solo informa |
 | CodeQL (Java y Python) | Fallos de seguridad en el código | Solo informa |
@@ -226,8 +226,8 @@ python3 -m venv /tmp/venv-lint
 /tmp/venv-lint/bin/ruff check university/
 /tmp/venv-lint/bin/shellcheck scripts/*.sh deploy/*.sh university/*.sh
 /tmp/venv-lint/bin/hadolint Dockerfile lab/Dockerfile university/Dockerfile
-for r in university lab; do /tmp/venv-lint/bin/pip-audit -r $r/requirements.txt; done
-/tmp/venv-lint/bin/pip-audit -r bench/requirements.txt --ignore-vuln CVE-2026-137940  # excepción explicada en ci.yml
+/tmp/venv-lint/bin/pip-audit -r university/requirements.txt
+for r in bench lab; do /tmp/venv-lint/bin/pip-audit -r $r/requirements.txt --ignore-vuln CVE-2026-137940; done  # excepción explicada en ci.yml
 ```
 
 (`shellcheck` y `hadolint` también existen como paquetes del sistema.) Para las vulnerabilidades del
