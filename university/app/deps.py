@@ -14,9 +14,16 @@ async def cupo_db(request: Request):
         yield
 
 
-def conexion(request: Request, _: None = Depends(cupo_db)):
+def conexion(request: Request, _: None = Depends(cupo_db, scope="function")):
     with request.app.state.pool.connection() as con:   # confirma al salir bien, revierte si hay error
         yield con
+
+
+# Las rutas piden la conexión SOLO así: `con=CONEXION`. Con `scope="function"` lo que sigue al `yield` corre antes de enviar la
+# respuesta; por defecto FastAPI lo corre después, y el cliente recibía un 201 sin que la transacción estuviera confirmada (su
+# siguiente lectura no veía el cambio, y un fallo del commit ya no podía avisarse). `cupo_db` usa el mismo alcance para liberar el
+# cupo justo después de que la conexión vuelve al pool.
+CONEXION = Depends(conexion, scope="function")
 
 
 def estudiante_actual(request: Request, cred: HTTPAuthorizationCredentials | None = Depends(esquema_bearer)) -> str:

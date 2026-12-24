@@ -1,12 +1,12 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
 from .. import esquemas
-from ..deps import conexion
+from ..deps import CONEXION
 
 router = APIRouter()
 
 
 @router.get("/salud", tags=["general"], summary="Estado del servicio", response_model=esquemas.Salud)
-def salud(con=Depends(conexion)):
+def salud(con=CONEXION):
     con.execute("SELECT 1")
     return {"estado": "ok"}

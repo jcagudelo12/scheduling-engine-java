@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .. import esquemas, reglas
-from ..deps import conexion, solo_admin
+from ..deps import CONEXION, solo_admin
 
 router = APIRouter(tags=["administración"], dependencies=[Depends(solo_admin)])
 
@@ -12,13 +12,13 @@ def _horario_tuplas(horario: list[esquemas.Franja]):
 
 
 @router.post("/admin/grupos", status_code=201, summary="Crear un grupo", response_model=esquemas.GrupoRef)
-def admin_crear(g: esquemas.GrupoNuevo, con=Depends(conexion)):
+def admin_crear(g: esquemas.GrupoNuevo, con=CONEXION):
     reglas.crear_grupo(con, g.codigo, g.asignatura, g.cupo_total, g.cupo_libre, g.jornada, g.sede, _horario_tuplas(g.horario))
     return {"grupo": g.codigo}
 
 
 @router.put("/admin/grupos/{codigo}", summary="Cambiar cupo, jornada, sede u horario de un grupo", response_model=esquemas.GrupoRef)
-def admin_cambiar(codigo: str, g: esquemas.GrupoCambios, con=Depends(conexion)):
+def admin_cambiar(codigo: str, g: esquemas.GrupoCambios, con=CONEXION):
     """Solo se cambia lo que se envía (un campo en null borra jornada o sede). Al cambiar `cupo_total`, `cupo_libre`
     se mueve lo mismo, así los cupos ya ocupados se conservan."""
     cambios = {k: getattr(g, k) for k in g.model_fields_set}
@@ -34,17 +34,17 @@ def admin_cambiar(codigo: str, g: esquemas.GrupoCambios, con=Depends(conexion)):
 
 
 @router.delete("/admin/grupos/{codigo}", summary="Borrar un grupo", response_model=esquemas.GrupoBorrado)
-def admin_borrar(codigo: str, forzar: bool = Query(False, description="Borra también las inscripciones del grupo"), con=Depends(conexion)):
+def admin_borrar(codigo: str, forzar: bool = Query(False, description="Borra también las inscripciones del grupo"), con=CONEXION):
     return {"grupo": codigo, "inscripciones_borradas": reglas.borrar_grupo(con, codigo, forzar)}
 
 
 @router.put("/admin/asignaturas/{codigo}/creditos", summary="Cambiar los créditos de una asignatura",
             response_model=esquemas.CreditosCambiados)
-def admin_creditos(codigo: str, c: esquemas.Creditos, con=Depends(conexion)):
+def admin_creditos(codigo: str, c: esquemas.Creditos, con=CONEXION):
     reglas.poner_creditos(con, codigo, c.creditos)
     return {"asignatura": codigo, "creditos": c.creditos}
 
 
 @router.put("/admin/periodo/max-creditos", summary="Cambiar el tope de créditos del periodo activo", response_model=esquemas.TopeCambiado)
-def admin_tope(t: esquemas.Tope, con=Depends(conexion)):
+def admin_tope(t: esquemas.Tope, con=CONEXION):
     return {"periodo": reglas.poner_tope_creditos(con, t.max_creditos), "max_creditos": t.max_creditos}
