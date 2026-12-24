@@ -87,6 +87,10 @@ updates:
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "traefik"
         update-types: ["version-update:semver-major"]
+      # docker-socket-proxy publica versiones v0.x. La etiqueta 3.4 no es ninguna versión publicada del proxy (parece la del
+      # HAProxy que lleva dentro); Dependabot la propuso en el PR 32.
+      - dependency-name: "tecnativa/docker-socket-proxy"
+        versions: [">= 1"]
   - package-ecosystem: docker-compose
     directory: /university
     schedule:

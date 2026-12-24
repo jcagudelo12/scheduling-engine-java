@@ -20,7 +20,7 @@ un despliegue real: NATS, una instancia de ingesta, tres de consulta y Traefik c
 ## De qué depende y quién lo usa
 
 - **Depende de:** la imagen del motor, que se construye con el [`Dockerfile`](../Dockerfile) de la raíz (`sched-engine-java:dev`),
-  y de las imágenes públicas `nats:2.15.3-alpine`, `traefik:v3.8.2`, `tecnativa/docker-socket-proxy:v0.5.0`, `prom/prometheus:v3.13.7` (LTS), `grafana/grafana:13.4.0` y
+  y de las imágenes públicas `nats:2.15.3-alpine`, `traefik:v3.8.3`, `tecnativa/docker-socket-proxy:v0.5.0`, `prom/prometheus:v3.13.7` (LTS), `grafana/grafana:13.4.0` y
   `ghcr.io/google/cadvisor:v0.61.1` (las tres últimas solo con el perfil `observability`).
 - **Lo usa:** la persona que desarrolla (camino B del [inicio rápido](../docs/inicio-rapido.md#b-sistema-completo-con-docker)).
 

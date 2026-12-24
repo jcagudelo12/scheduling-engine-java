@@ -167,7 +167,7 @@ http_ok() { [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://localhos
   echo "| Imagen | $(docker image inspect -f '{{.Id}}' sched-engine-java:dev | cut -c8-19) |"
   echo "| Java | $(docker run --rm --entrypoint java sched-engine-java:dev -version 2>&1 | head -1) |"
   echo "| k6 | $(docker run --rm "$K6_IMAGEN" version 2>/dev/null | head -1) |"
-  echo "| Traefik | $(docker run --rm traefik:v3.8.2@sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267 version 2>/dev/null | awk '/Version/ {print $2; exit}') |"
+  echo "| Traefik | $(docker run --rm traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09 version 2>/dev/null | awk '/Version/ {print $2; exit}') |"
   echo "| Núcleos | motor 1 \`$ENGINE1_CPUS\`, motor 2 \`$ENGINE2_CPUS\`, motor 3 \`$ENGINE3_CPUS\`, Traefik \`$LB_CPUS\`, NATS e ingesta \`$NATS_CPUS\`, k6 \`$K6_CPUS_1R\` (1 réplica) o \`$K6_CPUS_3R\` (3), ráfaga \`$STORM_CPUS\` |"
   echo "| Motor | 2 CPUs y 1 GB por réplica; SCHED_SEARCH_TIMEOUT_MS=$SEARCH_TIMEOUT_MS, SCHED_MAX_COMBINATIONS=$MAX_COMBINATIONS |"
   echo "| Camino de k6 | $([ "$DIRECT" = 1 ] && echo 'directo a la réplica, sin Traefik' || echo 'Traefik, con 2 núcleos (4 hilos)') |"
