@@ -78,7 +78,7 @@ services:
     cpuset: ${ENGINE3_CPUS:-12,14}
 
   lb:
-    image: traefik:v3.8.2@sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968
+    image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
     cpuset: ${LB_CPUS:-0,1}
     command:
       - --providers.docker=true
@@ -103,7 +103,7 @@ services:
 
   # Traefik NO monta el socket de Docker: habla con este proxy, que solo deja leer contenedores (ver deploy/docker-compose.yml).
   docker-socket-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    image: tecnativa/docker-socket-proxy:3.4@sha256:c515059ceacd2c91caae8c89476d2bdd16d5380cd87fd408dabc11a1ba106c78
     environment:
       CONTAINERS: "1"
       POST: "0"
