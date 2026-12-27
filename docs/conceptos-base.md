@@ -32,11 +32,11 @@ el código.
 12. [Pruebas](#pruebas-automáticas): [JUnit 5](#junit-5) · [jqwik](#pruebas-basadas-en-propiedades-jqwik) · [Testcontainers](#testcontainers) · [ArchUnit](#archunit) · [JaCoCo](#jacoco-y-la-cobertura)
 13. [Medición de rendimiento](#medición-de-rendimiento): [JMH](#jmh) · [k6](#k6) · [Panel web de k6](#panel-web-de-k6) · [async-profiler y JFR](#async-profiler-y-jfr) · [Python y matplotlib](#python-y-matplotlib)
 14. [Streamlit y el laboratorio de pruebas](#streamlit-y-el-laboratorio-de-pruebas) · [Socket de Docker](#socket-de-docker)
-15. [GitHub Actions](#github-actions-integración-continua)
+15. [GitHub Actions](#github-actions-integración-continua) · [Revisiones automáticas](#revisiones-automáticas-seguridad-y-calidad)
 16. [El problema del horario y el solver](#el-problema-del-horario-y-el-solver): [CSP](#csp-problema-de-satisfacción-de-restricciones) · [Backtracking](#backtracking) · [Forward checking](#forward-checking) · [MRV](#mrv) · [Ramificación y poda](#ramificación-y-poda)
 17. [Estadística del simulador, a nivel intuitivo](#estadística-del-simulador-a-nivel-intuitivo)
 18. [Convenciones](#convenciones-del-repositorio): [Mermaid](#mermaid) · [Conventional Commits](#conventional-commits) · [ADR](#adr-decisiones-de-arquitectura)
-19. [Piezas del SDK propuesto](#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc)
+19. [Piezas del SDK](#piezas-del-sdk-sql-jdbc-postgresql-yaml-y-cdc)
 
 ---
 
@@ -473,6 +473,11 @@ El `subjectAltName` lista los nombres para los que vale el certificado (`ingest`
 conectas con otro nombre, la verificación falla: es el error `ssl exception` de
 [solución de problemas](solucion-de-problemas.md).
 
+**Formatos que verás al configurarlo.** Las llaves y certificados se guardan como texto **PEM** (un bloque
+entre líneas `-----BEGIN …-----` y `-----END …-----`). **PKCS#8** es la forma estándar de escribir una llave
+**privada** dentro de ese texto: empieza con `BEGIN PRIVATE KEY`. **SAN** es la lista de nombres válidos de un
+certificado (el `subjectAltName` de arriba).
+
 **Para aprender más.** [MDN: Transport Layer Security (en inglés)](https://developer.mozilla.org/en-US/docs/Web/Security/Transport_Layer_Security),
 [grpc.io: Autenticación](https://grpc.io/docs/guides/auth/) y [openssl.org](https://docs.openssl.org/).
 
@@ -591,7 +596,7 @@ necesita un NATS con JetStream (`-js`), aun en un solo proceso.
 **Dónde aparece.** `adapters/nats-bus/` (`JetStreamCatalogLog` escribe, `CatalogFollower` lee),
 `deploy/nats/nats.conf` (dos usuarios, `ingest` y `query`, TLS y permisos mínimos), variables `SCHED_NATS_*`.
 
-**Cómo verlo.** Para desarrollo local: `docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2.15.3 -js` (sin usuarios; en `deploy/` hay uno que publica, `ingest`, y otro que solo lee, `query`). La métrica
+**Cómo verlo.** Para desarrollo local: `docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2.15.4 -js` (sin usuarios; en `deploy/` hay uno que publica, `ingest`, y otro que solo lee, `query`). La métrica
 `sched_follower_lag` (en el [puerto de administración](#actuator)) indica cuántos mensajes del historial
 le faltan por leer a una instancia (`0` = al día). La prueba `JetStreamIntegrationTest` levanta un NATS
 real y muestra todo el flujo.
@@ -849,7 +854,7 @@ el solver rápido tiene que dar lo mismo que el simple, para cualquier catálogo
 **Qué es.** Una librería que **levanta contenedores Docker desde las propias pruebas** y los apaga al
 terminar, para probar contra el servicio real en vez de un doble.
 
-**Para qué lo usamos.** `JetStreamIntegrationTest` y `EngineEndToEndTest` arrancan un `nats:2.15.3-alpine` real. Si no
+**Para qué lo usamos.** `JetStreamIntegrationTest` y `EngineEndToEndTest` arrancan un `nats:2.15.4-alpine` real. Si no
 hay Docker, esas pruebas se **saltan** (`disabledWithoutDocker = true`) y las demás pasan; en la CI siempre
 corren.
 
@@ -1028,6 +1033,26 @@ el reporte de cobertura como artefacto. Un pull request no se integra mientras l
 **Cómo verla.** En la pestaña *Actions* del repositorio en GitHub.
 
 **Para aprender más.** [docs.github.com/actions](https://docs.github.com/es/actions).
+
+### Revisiones automáticas: seguridad y calidad
+
+Además de las pruebas, hay programas que revisan el repositorio solos. Unas revisiones **bloquean** un pull
+request si fallan y otras **solo informan**; cuál hace qué está en
+[CONTRIBUTING.md](../CONTRIBUTING.md#revisiones-automáticas-ci).
+
+- **CVE** (*Common Vulnerabilities and Exposures*): el número con que se identifica públicamente un fallo de
+  seguridad conocido, por ejemplo `CVE-2026-137940`.
+- **SBOM** (*Software Bill of Materials*): la lista de componentes (librerías y versiones) que van dentro de un
+  programa o imagen, como la lista de ingredientes de un producto. Sirve para saber si un CVE nuevo lo afecta.
+- **Trivy** busca vulnerabilidades en las dependencias y en la imagen Docker del motor, y también secretos y
+  errores en los `Dockerfile` del repositorio.
+- **CodeQL** es la herramienta de GitHub que analiza el código fuente (Java y Python) en busca de fallos de seguridad.
+- **Dependabot** es el servicio de GitHub que abre pull requests cada semana con versiones nuevas de las dependencias.
+- **osv-scanner** (dependencias de Java y Python) y **pip-audit** (solo Python) comparan las versiones usadas con
+  bases de datos de vulnerabilidades conocidas.
+- **hadolint** (`Dockerfile`), **shellcheck** (scripts `.sh`) y **ruff** (Python) son revisores de estilo y
+  errores: leen el código sin ejecutarlo.
+- **Maven Enforcer** hace fallar la compilación si no se cumplen reglas del proyecto, como usar Java 25.
 
 ---
 
@@ -1246,8 +1271,8 @@ de diseño importante**: el contexto, qué se decidió, las consecuencias y las 
 fecha y estado (*Propuesto*, *Aceptado*, *Reemplazado*). Responde la pregunta "¿por qué se hizo así?"
 seis meses después.
 
-**Para qué lo usamos.** Hay 11 en [`docs/adr/`](adr/), desde la arquitectura hexagonal (0001) hasta el
-reparto de la demanda entre grupos (0011). Un ADR aceptado no se reescribe: se le añaden **notas
+**Para qué lo usamos.** Están en [`docs/adr/`](adr/), con un [índice](adr/README.md) que dice el estado de cada
+uno; el primero es la arquitectura hexagonal (0001). Un ADR aceptado no se reescribe: se le añaden **notas
 fechadas** (de implementación o de revisión) o se crea otro que lo reemplace
 ([CONTRIBUTING.md](../CONTRIBUTING.md#decisiones-de-arquitectura-adr)). Plantilla:
 [`0000-plantilla.md`](adr/0000-plantilla.md).
@@ -1256,26 +1281,30 @@ fechadas** (de implementación o de revisión) o se crea otro que lo reemplace
 
 ---
 
-## Piezas del SDK propuesto: SQL, JDBC, PostgreSQL, YAML y CDC
+<a id="piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc"></a>
 
-El **SDK** (el agente que cada universidad instalaría) **todavía no existe**: es una propuesta
-([sdk.md](sdk.md), [ADR 0007](adr/0007-sdk-de-integracion-propio.md)). Estos términos aparecen en ese
-diseño y en el [ADR 0010](adr/0010-deteccion-de-cambios-en-el-sdk.md); ninguno forma parte del motor actual.
+## Piezas del SDK: SQL, JDBC, PostgreSQL, YAML y CDC
+
+El **SDK** (el agente que cada universidad instala para enviar su catálogo) está en el módulo
+[`sdk/`](../sdk/README.md); su diseño se explica en [sdk.md](sdk.md) y en el
+[ADR 0007](adr/0007-sdk-de-integracion-propio.md). Estos son los términos que aparecen al hablar de él.
 
 - **Base de datos y SQL.** Una base de datos guarda información en tablas (filas y columnas). **SQL** es el
   lenguaje para consultarla (`SELECT … FROM … WHERE …`). La universidad ya tiene su sistema académico en una
-  base de datos; el agente leería de ahí los grupos y cupos con una consulta que la propia universidad configura.
-- **PostgreSQL.** Una base de datos relacional muy popular. Aparece solo como **ejemplo** de la base
-  académica (`jdbc:postgresql://…`); el diseño sirve para cualquier base compatible. [postgresql.org/docs](https://www.postgresql.org/docs/).
+  base de datos; el agente lee de ahí los grupos y cupos con consultas que la propia universidad puede configurar.
+- **PostgreSQL.** Una base de datos relacional muy popular. Es la de la universidad simulada y una de las
+  cinco que el SDK sabe leer: PostgreSQL, MySQL, MariaDB, SQL Server y Oracle
+  ([ADR 0016](adr/0016-sdk-para-cualquier-base-sql.md)). Otra base necesita código nuevo. [postgresql.org/docs](https://www.postgresql.org/docs/).
 - **JDBC** (*Java Database Connectivity*). El estándar de Java para hablar con bases de datos: el programa
-  usa una API común y un *driver* (controlador) por cada tipo de base. Por eso el agente propuesto se escribiría
-  en Java. [Tutorial JDBC](https://docs.oracle.com/javase/tutorial/jdbc/).
+  usa una API común y un *driver* (controlador) por cada tipo de base. El agente está escrito en Java y lo usa. [Tutorial JDBC](https://docs.oracle.com/javase/tutorial/jdbc/).
 - **YAML.** Un formato de texto para configuración, legible por humanos: pares `clave: valor` y listas
-  organizados por indentación. El agente se configuraría con un `config.yml` (conexión, consulta SQL,
-  intervalo), sin escribir código. (También son YAML los archivos de Docker Compose y de GitHub Actions.)
+  organizados por indentación. En el proyecto son YAML los archivos de Docker Compose y de GitHub Actions.
+  El SDK **no** usa un archivo YAML propio: se configura con variables de entorno
+  ([sdk/README.md](../sdk/README.md#configuración)).
   [yaml.org](https://yaml.org/spec/1.2.2/).
 - **CDC** (*Change Data Capture*). Técnicas para detectar **qué cambió** en una base sin releerla entera:
   **Debezium** lee el registro de transacciones de la base y emite los cambios; un **trigger** es un
   procedimiento que la base ejecuta al insertar o actualizar una fila. El ADR 0010 las compara con la
   opción simple (releer todo cada pocos segundos y comparar) y con la lectura incremental por fecha de
-  modificación. [debezium.io](https://debezium.io/documentation/).
+  modificación. La lectura incremental está implementada y es la que se usa por defecto; CDC **no** está
+  implementado. [debezium.io](https://debezium.io/documentation/).

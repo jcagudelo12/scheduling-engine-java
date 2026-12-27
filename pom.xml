@@ -58,7 +58,7 @@
         <archunit.version>1.5.1</archunit.version>
         <jacoco.version>0.8.16</jacoco.version>
         <!-- Versiones de plugins y de la API de anotaciones (antes literales en los pom de los módulos). -->
-        <!-- Esta propiedad también la define Spring Boot (5.1.8): aquí se sobrescribe. -->
+        <!-- Versión de protobuf-maven-plugin. Spring Boot 4.1.4 define esta misma propiedad (hoy con el mismo valor); manda la de aquí. -->
         <protobuf-maven-plugin.version>5.1.13</protobuf-maven-plugin.version>
         <exec-maven-plugin.version>3.8.0</exec-maven-plugin.version>
         <lint.args>-Xlint:all,-processing</lint.args>

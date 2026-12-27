@@ -350,6 +350,7 @@ configuración y criterios en [docs/arquitectura.md](docs/arquitectura.md#seguri
 - **Sin datos personales en el motor:** no hay base de datos y los logs nunca incluyen el token.
 - **Secretos fuera del repositorio:** `deploy/setup-dev.sh` genera los de desarrollo (ignorados por git).
   `SCHED_AUTH=none` y `SCHED_GRPC_TLS=disabled` existen solo para desarrollo y pruebas, y el motor lo advierte al arrancar.
+  Además, las instancias que atienden consultas no arrancan con `SCHED_AUTH=none` sin el permiso explícito `SCHED_ALLOW_INSECURE_AUTH=true`.
 
 Qué debe hacer la institución: [contrato](docs/contrato-institucion.md#seguridad-qué-debe-hacer-la-institución).
 
@@ -370,7 +371,10 @@ Qué debe hacer la institución: [contrato](docs/contrato-institucion.md#segurid
 - **Lo que falta del [ADR 0006](docs/adr/0006-mejores-combinaciones-con-ramificacion-y-poda.md#nota-2026-12-08-criterios-ordenados-del-estudiante)**: la prioridad por materia en las alternativas (en `/combinations` ya está, [ADR 0020](docs/adr/0020-prioridad-por-materia-en-combinaciones.md)). La ramificación y poda exacta, los filtros (jornada, sede, franjas permitidas, días libres, máximo de minutos por día y mínimo de créditos, [ADR 0013](docs/adr/0013-filtros-estrictos-del-estudiante.md#nota-2026-12-08-días-libres-máximo-de-minutos-por-día-y-mínimo-de-créditos)) y los criterios ordenados (huecos, días, cupo, cambios de sede) ya están hechos.
 - **SDK de integración, lo que falta**: métricas, detección de cambios de menor latencia (CDC; la lectura incremental ya está, [ADR 0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md)) y la guía de instalación para universidades reales. La versión base ya existe ([`sdk/`](sdk/README.md), [ADR 0007](docs/adr/0007-sdk-de-integracion-propio.md)).
 - **Avisos de cupo en vivo por WebSocket** y, cuando exista, verificar el mismo token al abrirlo.
-- ADR todavía *Propuestos* y sin implementar: [0008](docs/adr/0008-grupos-llenos-en-el-pico-de-matricula.md) (grupos llenos en el pico), [0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md) (detección de cambios en el SDK) y [0011](docs/adr/0011-repartir-la-demanda-entre-grupos.md) (repartir la demanda).
+- ADR que siguen *Propuestos* (la decisión aún no está cerrada), con distinto avance en el código:
+  - [0008](docs/adr/0008-grupos-llenos-en-el-pico-de-matricula.md) (grupos llenos en el pico): ya existe la señal `almost_full` en la respuesta ([ADR 0019](docs/adr/0019-orden-por-defecto-mas-cupo-primero.md)), que solo avisa: no reordena ni descarta. Faltan las opciones del ADR, como revalidar antes de matricular o empujar los cambios a la pantalla.
+  - [0010](docs/adr/0010-deteccion-de-cambios-en-el-sdk.md) (detección de cambios en el SDK): están la lectura completa y la incremental (el modo por defecto). El intervalo entre lecturas ya se adapta a si hay cambios y a cuánto tarda la lectura. Falta CDC (leer el registro de transacciones de la base).
+  - [0011](docs/adr/0011-repartir-la-demanda-entre-grupos.md) (repartir la demanda): sin implementar.
 - Rotación automática de certificados (ver [arquitectura](docs/arquitectura.md#seguridad)).
 
 ## Nota histórica: la comparación con Rust

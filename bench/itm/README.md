@@ -217,7 +217,7 @@ por tener la ligadura rota o una nota pegada (por ejemplo `Elec va I` con `Elect
   siendo sintéticos. Reglas y ejemplo en [`bench/README.md`](../README.md#con-materias-y-créditos-reales-del-itm---plans);
   el [laboratorio](../../lab/README.md#1-escenario) lo ofrece con una casilla. Con `--jornada-sede` además se inventan
   jornada y sede para los grupos y los estudiantes filtran por ellas
-  ([`bench/README.md`](../README.md#escenario-realista---plans---jornada-sede)).
+  ([`bench/README.md`](../README.md#escenario-realista---plans----jornada-sede)).
 - **Catálogo de demostración** (hecho): `demo-catalog` (y `lab/run-demo.sh`) lee `bench/itm/planes.json` y arma el catálogo
   de la demo con las materias y créditos reales: `RealDemoCatalog` en el simulador. Aplica las mismas reglas que el generador
   de `bench/` (solo programas validados, sin repetir los que comparten malla, una materia por nombre y créditos, casillas

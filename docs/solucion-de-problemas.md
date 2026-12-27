@@ -46,7 +46,7 @@ Lo necesitan el camino B, la imagen del motor y las pruebas de integración con 
 El motor siempre necesita NATS, incluso con `SCHED_ROLE=all`. Levántalo:
 
 ```sh
-docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2.15.3 -js
+docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2.15.4 -js
 ```
 
 Si NATS está en otra dirección, indícala con `SCHED_NATS_URL`. El `-js` es obligatorio: sin
@@ -118,7 +118,20 @@ Los certificados vencen: regenera con `deploy/setup-dev.sh --force`.
 
 Es intencional: con la seguridad por defecto el motor no arranca sin llaves públicas ni
 certificados. Configúralos (ver la [tabla de seguridad](inicio-rapido.md#seguridad)) o, solo en
-desarrollo, usa `SCHED_AUTH=none` y `SCHED_GRPC_TLS=disabled`.
+desarrollo, usa `SCHED_AUTH=none` (con `SCHED_ALLOW_INSECURE_AUTH=true`) y `SCHED_GRPC_TLS=disabled`.
+
+### El motor no arranca: `SCHED_AUTH=none deja la API de consultas sin autenticación`
+
+Sin token, cualquiera que llegue al puerto HTTP puede consultar como cualquier estudiante, así que el
+motor exige que lo pidas a propósito. En un entorno real usa `SCHED_AUTH=jwt` (el valor por defecto) con
+`SCHED_JWT_PUBLIC_KEYS`, `SCHED_JWT_ISSUER` y `SCHED_JWT_AUDIENCE`. Solo en desarrollo o pruebas, agrega
+`SCHED_ALLOW_INSECURE_AUTH=true`. Si el mensaje es `SCHED_ALLOW_INSECURE_AUTH inválido`, los únicos
+valores aceptados son `true` y `false`.
+
+### `con SCHED_AUTH=jwt el entrenamiento necesita SCHED_AOT_TRAINING_KEY`
+
+`SCHED_AOT_TRAINING` y `SCHED_AOT_TRAINING_KEY` son variables internas: solo las usa el `Dockerfile` al
+construir la imagen. Si ves este error al arrancar el motor, quita `SCHED_AOT_TRAINING` de tu entorno.
 
 ### La API responde `401 {"error":"unauthorized"}`
 

@@ -158,7 +158,7 @@ con `SDK_HUELLA_MODO=java` PostgreSQL puede usar el mismo cálculo.
 **Zonas horarias.** Lo más simple y seguro es que `updated_at` esté **en UTC**: es lo que hacen los esquemas de referencia y lo que el SDK espera por defecto. En PostgreSQL con
 `timestamptz` no hay nada que hacer. En las otras tres, el SDK interpreta las fechas "sin zona" en la zona de `SDK_DB_ZONA` (UTC por defecto) y fija la zona de la sesión en UTC (MySQL y Oracle). Si la universidad
 guarda **hora local**, hay dos caminos: que la vista convierta a UTC (recomendado), o poner `SDK_DB_ZONA=America/Bogota` y `SDK_SQL_AHORA` con la hora **local** del servidor (por ejemplo `SELECT SYSDATETIME() AS db_now` en SQL Server).
-Si la zona está mal, el SDK ve los cambios con horas de retraso o los relee todo el tiempo: se nota enseguida en `sdk_retraso_publicacion_segundos` y en el tamaño de cada lectura.
+Si la zona está mal, el SDK ve los cambios con horas de retraso o los relee todo el tiempo: se nota enseguida en `sdk_retraso_publicacion_seconds` y en el tamaño de cada lectura.
 
 **Precisión de `updated_at`.** PostgreSQL, MySQL (`TIMESTAMP(6)`), SQL Server (`DATETIME2(6)`) y Oracle (`TIMESTAMP(6)`) guardan microsegundos. Si la columna de la universidad es menos precisa
 (`DATETIME`/`TIMESTAMP` de MySQL a secas y `DATE` de Oracle: **1 segundo**; `DATETIME` de SQL Server: ~3 ms; `SMALLDATETIME`: 1 minuto) el efecto es que la marca de un cambio puede quedar hasta esa precisión
@@ -232,7 +232,7 @@ Las mismas pruebas de contrato (`FuenteJdbcContratoTest`: lectura completa y por
 | Las cinco bases (MySQL 8.4, MariaDB 11.4, SQL Server 2022, Oracle 23ai Free) | `./mvnw -B -pl sdk test -Psdk-multibase` | ~3 min, imágenes de ~7 GB en disco en total (la primera vez, la descarga) |
 | Medir el costo por ciclo de cada base (2 000 grupos; deja `sdk/target/medida-multibase/*.txt`) | `./mvnw -B -pl sdk test -Psdk-medida` | ~3 min |
 
-En CI las cuatro bases extra corren en un job aparte (`SDK en cada base`), ver [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
+En CI las cuatro bases extra corren en un job aparte (`SDK en cada base`), ver [`.github/workflows/sdk-multibase.yml`](../.github/workflows/sdk-multibase.yml).
 
 ## Cómo ejecutarlo
 
@@ -408,7 +408,7 @@ antes); los siguientes de la ráfaga ya se ven en 0,2 s. Los números que justif
 
 Es decir: durante una matrícula se comporta como el fijo de 500 ms, y en reposo cuesta casi lo mismo que el fijo de 2 s.
 
-**Con cualquier base SQL.** Toda la lógica está en la capa de aplicación (`IntervaloAdaptable` y `Sincronizador`): solo necesita saber si
+**Con las cinco bases soportadas.** Toda la lógica está en la capa de aplicación (`IntervaloAdaptable` y `Sincronizador`): solo necesita saber si
 el ciclo trajo cambios y cuánto tardó la lectura; no usa nada de PostgreSQL (ni `LISTEN/NOTIFY` ni otra cosa propia de un motor).
 
 **Intervalo fijo.** `SDK_INTERVALO_MS=2000` (la configuración de siempre) o `SDK_INTERVALO_MIN_MS=SDK_INTERVALO_MAX_MS` dejan el intervalo

@@ -59,8 +59,9 @@ dar pistas: `401` con `WWW-Authenticate: Bearer` y `{ "error": "unauthorized" }`
 (genérico) y el `kid` quedan en el log del motor; el token y su contenido, nunca.
 
 Para desarrollo, `SCHED_AUTH=none` desactiva la verificación (el contexto vuelve a llegar en el
-cuerpo, sin firmar) y el motor lo advierte en el log al arrancar. **No lo use fuera de desarrollo
-ni de pruebas.** Para generar tokens de prueba: `keygen` y `token` del
+cuerpo, sin firmar). Como deja la API abierta, una instancia que atiende consultas solo arranca así
+si además se define `SCHED_ALLOW_INSECURE_AUTH=true`, y lo advierte en el log. **No lo use fuera de
+desarrollo ni de pruebas.** Para generar tokens de prueba: `keygen` y `token` del
 [simulador](simulador.md#token-firmado-de-prueba).
 
 Todos los nombres JSON van en `snake_case`.

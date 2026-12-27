@@ -15,7 +15,7 @@ import sched.sdk.aplicacion.Metricas;
  * etiqueta ni crear objetos). Nombres, en español como el resto del SDK, con prefijo {@code sdk_}:
  *
  * <ul>
- *   <li>{@code sdk_ciclos_total{tipo}} y {@code sdk_lectura_duracion_segundos{tipo}}: lecturas de la base, por tipo
+ *   <li>{@code sdk_ciclos_total{tipo}} y {@code sdk_lectura_duracion_seconds{tipo}}: lecturas de la base, por tipo
  *       {@code incremental} o {@code completo}, y cuánto tarda cada una;</li>
  *   <li>{@code sdk_filas_leidas_total{tipo}}: filas que devolvió la base;</li>
  *   <li>{@code sdk_huellas_total{estado}}: huellas del catálogo {@code calculada} u {@code omitida} (ver
@@ -24,13 +24,13 @@ import sched.sdk.aplicacion.Metricas;
  *       {@code actualizado}, {@code borrado}) y {@code sdk_cargas_completas_total};</li>
  *   <li>{@code sdk_envio_duracion_seconds}: cuánto tarda el envío de los cambios de un ciclo (del primero escrito a la
  *       confirmación del último), solo en los ciclos que confirmaron cambios; y {@code sdk_envio_cambios_por_ciclo};</li>
- *   <li>{@code sdk_retraso_publicacion_segundos}: del cambio en la base a su confirmación por el motor;</li>
+ *   <li>{@code sdk_retraso_publicacion_seconds}: del cambio en la base a su confirmación por el motor;</li>
  *   <li>{@code sdk_errores_total{origen}} ({@code base}, {@code motor}, {@code stream}) y
  *       {@code sdk_reconexiones_jdbc_total};</li>
  *   <li>intervalo de lectura: {@code sdk_intervalo_actual_seconds} (lo que se espera entre lecturas),
  *       {@code sdk_intervalo_cambios_total{sentido}} ({@code baja} o {@code sube}) y
  *       {@code sdk_intervalo_protegido_total} (ciclos en que la lectura lenta mantuvo el intervalo alto);</li>
- *   <li>estado: {@code sdk_ultima_sincronizacion_ok} (1 o 0), {@code sdk_ultima_sincronizacion_exitosa_segundos}
+ *   <li>estado: {@code sdk_ultima_sincronizacion_ok} (1 o 0), {@code sdk_ultima_sincronizacion_exitosa_seconds}
  *       (hora de la última sincronización sin errores), {@code sdk_ultimo_seq} y {@code sdk_stream_abierto}.</li>
  * </ul>
  */

@@ -68,3 +68,9 @@ Un **único adaptador JDBC genérico** y un **dialecto** por base que encapsula 
 - **Controladores aparte, por classpath** (jar liviano más una carpeta `lib/`). Ahorra ~13 MB de 35, pero obliga al usuario a bajar un controlador, ponerlo en el classpath (cambia `java -jar` por `java -cp ... Main`) y la imagen Docker del SDK
   necesitaría un volumen o una variante por base. El tamaño (35 MB) es irrelevante frente a la comodidad; Oracle es la mitad del aumento (7,8 MB).
 - **Cargar solo el controlador que se usa** (jar con los cuatro, pero un cargador de clases por dialecto): complejidad sin beneficio, el jar ya está en disco.
+
+## Nota (2026-12-27): alcance de "cualquier base SQL"
+
+El título se refiere a las **cinco bases con dialecto**: PostgreSQL, MySQL, MariaDB, SQL Server y Oracle. No es cualquier base
+SQL: para otra (por ejemplo DB2 o Informix) hay que escribir un dialecto nuevo y probarlo. Lo demás que no se soporta está en las
+[limitaciones conocidas para otras universidades](../contrato-institucion.md#limitaciones-conocidas-para-otras-universidades).
