@@ -29,6 +29,19 @@ def fake_script(folder, body):
     return path
 
 
+def is_dead(pid):
+    """¿Ya murió el proceso? Lee /proc/<pid>/stat de una sola vez: el proceso puede desaparecer en cualquier momento.
+
+    Un zombi (estado Z: terminó, pero su padre aún no lo ha recogido) también cuenta como muerto.
+    """
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            data = f.read()
+    except (FileNotFoundError, ProcessLookupError):   # no existe, o desapareció entre abrirlo y leerlo
+        return True
+    return data.rsplit(")", 1)[1].split()[0] == "Z"
+
+
 def wait_for(condition, seconds=10):
     deadline = time.time() + seconds
     while time.time() < deadline:
@@ -114,7 +127,7 @@ def test_only_one_run_at_a_time_and_stop_cleans_the_whole_group(sandbox):
 
     assert stopped["status"] == "stopped" and left == []
     assert (out / "trap-ran").exists(), "el trap de INT del script debe ejecutarse (así se apagan los contenedores)"
-    assert wait_for(lambda: not os.path.exists(f"/proc/{sampler}") or open(f"/proc/{sampler}/stat").read().rsplit(")", 1)[1].split()[0] == "Z"), \
+    assert wait_for(lambda: is_dead(sampler)), \
         "el muestreador en segundo plano también debe morir"
     assert runner.active_run() is None
     runner.start(runner.RunConfig(), script=fake_script(sandbox, "exit 0\n"))   # ya se puede lanzar otra
