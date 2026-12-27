@@ -85,7 +85,7 @@ wait_until() { local what=$1; shift; local deadline=$(( $(date +%s) + 120 ))
 
 echo "==> NATS e ingesta"
 docker rm -f perfil-nats >/dev/null 2>&1 || true
-docker run -d --name perfil-nats --cpuset-cpus "$NATS_CPUS" -p 127.0.0.1:4222:4222 nats:2.15.3@sha256:6d7d130826bfe0aab94096ad635de3475b963b128e0a5788ba84fe9f76c51961 -js >/dev/null
+docker run -d --name perfil-nats --cpuset-cpus "$NATS_CPUS" -p 127.0.0.1:4222:4222 nats:2.15.4@sha256:a12897667ebef56d372cf2d3cc18bdea3491c1af362e641e28668f71e83fe23d -js >/dev/null
 wait_until nats bash -c 'exec 3<>/dev/tcp/127.0.0.1/4222'
 SCHED_ROLE=ingest SCHED_NATS_URL=nats://127.0.0.1:4222 SCHED_AUTH=none SCHED_GRPC_TLS=disabled \
   SCHED_HTTP_PORT=8082 SCHED_MANAGEMENT_PORT=8083 LOGGING_LEVEL_ROOT=warn \
@@ -113,7 +113,7 @@ if [ "$AUTH" = jwt ]; then
   engine_env+=(SCHED_AUTH=jwt SCHED_JWT_PUBLIC_KEYS="$WORK/jwt/pub" SCHED_JWT_ISSUER="$ISSUER" SCHED_JWT_AUDIENCE="$AUDIENCE")
   k6_env=(-v "$WORK/jwt:/tokens:ro" -e TOKENS_COMBOS_FILE=/tokens/tokens-combos.json -e TOKENS_ALTS_FILE=/tokens/tokens-alts.json)
 else
-  engine_env+=(SCHED_AUTH=none)
+  engine_env+=(SCHED_AUTH=none SCHED_ALLOW_INSECURE_AUTH=true)
 fi
 
 echo "==> Motor (núcleos $ENGINE_CPUS, heap $ENGINE_HEAP, auth=$AUTH)"

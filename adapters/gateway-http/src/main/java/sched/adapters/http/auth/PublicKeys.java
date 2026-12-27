@@ -43,7 +43,7 @@ public final class PublicKeys {
             throw new IllegalArgumentException(
                     "SCHED_JWT_PUBLIC_KEYS no está configurado: indique las llaves públicas Ed25519 con que la "
                             + "institución firma los tokens (kid=ruta.pem, un archivo o un directorio de *.pem), "
-                            + "o use SCHED_AUTH=none solo para desarrollo");
+                            + "o use SCHED_AUTH=none solo para desarrollo (exige además SCHED_ALLOW_INSECURE_AUTH=true)");
         }
         Map<String, PublicKey> keys = new LinkedHashMap<>();
         for (String entry : spec.split(",")) {

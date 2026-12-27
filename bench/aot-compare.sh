@@ -39,7 +39,7 @@ cleanup() { docker rm -f aotcmp-engine aotcmp-ingest aotcmp-nats >/dev/null 2>&1
 trap cleanup EXIT
 cleanup
 docker network create "$NET" >/dev/null
-docker run -d --name aotcmp-nats --network "$NET" --network-alias nats --cpuset-cpus "$NATS_CPUS" nats:2.15.3@sha256:6d7d130826bfe0aab94096ad635de3475b963b128e0a5788ba84fe9f76c51961 -js >/dev/null
+docker run -d --name aotcmp-nats --network "$NET" --network-alias nats --cpuset-cpus "$NATS_CPUS" nats:2.15.4@sha256:a12897667ebef56d372cf2d3cc18bdea3491c1af362e641e28668f71e83fe23d -js >/dev/null
 docker run -d --name aotcmp-ingest --network "$NET" --cpuset-cpus "$NATS_CPUS" -m 1g -p "127.0.0.1:$GRPC_PORT:50051" \
   -e SCHED_ROLE=ingest -e SCHED_NATS_URL=nats://nats:4222 -e SCHED_AUTH=none -e SCHED_GRPC_TLS=disabled \
   -e LOGGING_LEVEL_ROOT=warn "$INGEST_IMAGE" >/dev/null
@@ -58,7 +58,7 @@ run_one() { # etiqueta imagen env n
   for kv in ${envs//+/ }; do [ "$kv" = "-" ] || env_args+=(-e "$kv"); done
   docker rm -f aotcmp-engine >/dev/null 2>&1 || true
   docker run -d --name aotcmp-engine --network "$NET" --cpuset-cpus "$ENGINE_CPUS" -m 1g -p "127.0.0.1:$HTTP_PORT:8080" \
-    -e SCHED_ROLE=query -e SCHED_NATS_URL=nats://nats:4222 -e SCHED_AUTH=none -e SCHED_MAX_COMBINATIONS=5 \
+    -e SCHED_ROLE=query -e SCHED_NATS_URL=nats://nats:4222 -e SCHED_AUTH=none -e SCHED_ALLOW_INSECURE_AUTH=true -e SCHED_MAX_COMBINATIONS=5 \
     -e LOGGING_LEVEL_ROOT=warn -e LOGGING_LEVEL_SCHED_SERVER=info "${env_args[@]}" "$image" >/dev/null
   local t0 ready_at=""
   t0=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' aotcmp-engine)" +%s.%N)

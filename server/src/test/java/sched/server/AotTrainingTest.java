@@ -24,6 +24,7 @@ import sched.application.Readiness;
         "sched.aot-training=on",
         "sched.role=query",
         "sched.auth=none",
+        "sched.allow-insecure-auth=true",
         "management.server.port=0",
         "sched.warmup=on",
         "sched.warmup.min-s=1",
