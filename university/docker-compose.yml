@@ -2,8 +2,24 @@
 # Se arranca con university/start.sh (que prepara university/.env). Ver university/README.md.
 name: universidad
 
+# Mínimo privilegio (ver deploy/README.md, "Endurecimiento de los contenedores"): sin permisos especiales de Linux, sin poder
+# ganar más, y con el sistema de archivos en solo lectura ("tmpfs" = carpeta en memoria para lo que sí se escribe).
+x-sin-privilegios: &sin-privilegios
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+  read_only: true
+
 services:
   db:
+    <<: *sin-privilegios
+    # Arranca directamente como el usuario "postgres" de la imagen, no como root: así no necesita ninguna capability (como root
+    # necesitaría varias para cambiar el dueño de los datos y cambiar de usuario). Los datos de un volumen ya creado son suyos.
+    user: postgres
+    tmpfs:
+      # El socket local y su archivo de bloqueo (lo usan psql y pg_isready). 70 = usuario "postgres" de la imagen alpine.
+      - /var/run/postgresql:size=1m,uid=70,gid=70,mode=3775
+      - /tmp:size=16m
     image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     # pg_stat_statements: estadísticas por consulta (cuánto tiempo gasta cada una). Es barato y sirve para medir
     # cuánto le cuesta el SDK a la base (sdk/medidas/). Se activa con CREATE EXTENSION al medir (ver university/README.md).
@@ -23,6 +39,9 @@ services:
       retries: 20
 
   api:
+    <<: *sin-privilegios
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=64m
     build: .
     image: universidad-api:dev
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
