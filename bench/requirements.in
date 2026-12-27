@@ -1,0 +1,6 @@
+# Dependencias DIRECTAS de las herramientas de medición. requirements.txt se genera a partir de este archivo
+# (ver CONTRIBUTING.md, "Dependencias de Python"). pytest no va aquí: se instala aparte para las pruebas.
+matplotlib==3.11.2
+cryptography==51.0.1
+pdfplumber==0.11.11
+requests==2.34.2

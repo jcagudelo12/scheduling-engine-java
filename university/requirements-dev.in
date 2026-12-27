@@ -1,0 +1,8 @@
+# Dependencias DIRECTAS de desarrollo y pruebas (incluye las de ejecución).
+# requirements-dev.txt se genera a partir de este archivo (ver CONTRIBUTING.md, "Dependencias de Python").
+-r requirements.in
+# Restricción: lo que comparte con la imagen queda en la misma versión que en requirements.txt.
+-c requirements.txt
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx==0.29.0   # lo usa el TestClient de Starlette

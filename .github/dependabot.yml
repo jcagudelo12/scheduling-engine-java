@@ -104,6 +104,9 @@ updates:
         update-types: ["version-update:semver-major"]
 
   # ---- Python ------------------------------------------------------------------------------------------------------
+  # Cada carpeta tiene pares requirements*.in (dependencias directas, se editan a mano) y requirements*.txt (generados con
+  # pip-compile, con todo fijado). Dependabot los reconoce como par por el nombre y por el comando de la cabecera del .txt,
+  # y actualiza los dos a la vez; por eso no hace falta ninguna opción aquí. No borre ni cambie esa cabecera.
   - package-ecosystem: pip
     directories: [/university, /bench, /lab]
     schedule:

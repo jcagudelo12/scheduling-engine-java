@@ -2,7 +2,10 @@ name: Vulnerabilidades de dependencias (semanal)
 
 # Busca vulnerabilidades conocidas en las dependencias de Maven y de Python con osv-scanner (base OSV).
 # Es lento, así que NO corre en cada pull request: una vez por semana y a mano (pestaña Actions).
-# HOY SOLO INFORMA (no hace fallar el job): hay hallazgos conocidos. TODO: corregirlos y activar fail-on-vuln.
+# Las dependencias de Python están fijadas completas (directas e indirectas) en los requirements*.txt, así que el escáner
+# revisa las versiones que de verdad se instalan.
+# HOY SOLO INFORMA (no hace fallar el job). Al 2026-12-27 queda un hallazgo conocido sin versión corregida: Pillow en bench
+# y lab (ver la excepción en ci.yml). TODO: cuando se corrija o se anote como excepción del escáner, activar fail-on-vuln.
 on:
   schedule:
     - cron: "43 5 * * 1"   # lunes 05:43 UTC
