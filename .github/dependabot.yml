@@ -34,6 +34,10 @@ updates:
       # actual (4.1.x). Subir de línea es una decisión aparte.
       - dependency-name: "org.springframework.boot:*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Buscadores externos de comparison/ (perfil -Pcomparacion): la CI no compila ese módulo, así que un PR saldría en
+      # verde sin probarse, y los resultados publicados valen para estas versiones. Se suben a mano, repitiendo la medición.
+      - dependency-name: "com.google.ortools:*"
+      - dependency-name: "org.choco-solver:*"
 
   # ---- Imágenes de Docker (Dockerfile) -----------------------------------------------------------------------------
   - package-ecosystem: docker

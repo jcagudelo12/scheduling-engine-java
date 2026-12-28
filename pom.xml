@@ -287,4 +287,18 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!--
+          Comparación con buscadores externos (comparison/). Va en un perfil para que ni ./mvnw verify, ni la CI, ni las
+          imágenes Docker descarguen OR-Tools (binarios nativos, más de 100 MB) ni cambien de comportamiento.
+          Uso: ./mvnw -Pcomparacion -pl comparison -am package   (ver comparison/README.md)
+        -->
+        <profile>
+            <id>comparacion</id>
+            <modules>
+                <module>comparison</module>
+            </modules>
+        </profile>
+    </profiles>
 </project>
