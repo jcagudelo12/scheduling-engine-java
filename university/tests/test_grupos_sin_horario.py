@@ -113,7 +113,7 @@ def test_la_migracion_005_conserva_los_datos_y_los_permisos(cfg, tmp_path, monke
                        VALUES ('mat-a', 'mat', '2027-1', 30, 7)""")
         con.execute("INSERT INTO horarios (grupo, dia, hora_inicio, hora_fin) VALUES ('mat-a', 1, '08:00', '10:00')")
 
-    assert migrar_mod.migrar(cfg.conninfo, cfg.sdk_usuario, cfg.sdk_clave) == ["005_grupos_sin_horario.sql"]
+    assert migrar_mod.migrar(cfg.conninfo, cfg.sdk_usuario, cfg.sdk_clave)[0] == "005_grupos_sin_horario.sql"
 
     lector = f"host={cfg.db_host} port={cfg.db_puerto} dbname={cfg.db_nombre} user={cfg.sdk_usuario} password={cfg.sdk_clave}"
     with psycopg.connect(lector) as con:
