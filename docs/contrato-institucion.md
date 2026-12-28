@@ -88,11 +88,11 @@ Un **grupo** (`Section`) es la unidad del catálogo:
 |---|---|
 | `section_id` | Identificador único del grupo, por ejemplo `MAT101-01`. Obligatorio |
 | `course_id` | Curso al que pertenece. Obligatorio |
-| `slots` | Franjas semanales: `day` (`WEEKDAY_MONDAY` … `WEEKDAY_SUNDAY`), `start_minute` y `end_minute` en minutos desde la medianoche, con `0 ≤ inicio < fin ≤ 1440` |
+| `slots` | Franjas semanales: `day` (`WEEKDAY_MONDAY` … `WEEKDAY_SUNDAY`), `start_minute` y `end_minute` en minutos desde la medianoche, con `0 ≤ inicio < fin ≤ 1440`. **Vacío** = grupo sin horario (ver [Grupos sin horario](#grupos-sin-horario-virtuales)) |
 | `capacity` | Cupo total |
 | `available_seats` | Cupo disponible ahora. Con 0 el grupo no se ofrece a los estudiantes |
-| `shift` | **Opcional.** Jornada del grupo, en texto libre y con los nombres que use la institución (por ejemplo `diurna`, `nocturna`, `sabatina`). Sirve para que el estudiante filtre por jornada; un grupo sin jornada no aparece cuando lo hace. Hasta 64 caracteres, sin caracteres de control |
-| `campus` | **Opcional.** Sede del grupo, en texto libre (por ejemplo `Sede Norte`). Igual que la jornada: sirve para filtrar por sede y, sin ella, el grupo queda fuera de esos filtros. Hasta 64 caracteres |
+| `shift` | **Opcional.** Jornada del grupo, en texto libre y con los nombres que use la institución (por ejemplo `diurna`, `nocturna`, `sabatina`). Sirve para que el estudiante filtre por jornada; un grupo sin jornada no aparece cuando lo hace (salvo que sea un [grupo sin horario](#grupos-sin-horario-virtuales)). Hasta 64 caracteres, sin caracteres de control |
+| `campus` | **Opcional.** Sede del grupo, en texto libre (por ejemplo `Sede Norte`). Igual que la jornada: sirve para filtrar por sede y, sin ella, el grupo queda fuera de esos filtros (salvo que no tenga horario). Hasta 64 caracteres |
 
 `shift` y `campus` son campos nuevos (números 6 y 7 de `Section`, marcados `optional`), así que
 una carga sin ellos sigue siendo válida y equivale a «sin jornada ni sede»; los mensajes viejos que ya
@@ -100,6 +100,17 @@ están en el historial se leen igual. El motor no calcula la jornada desde las h
 de nombres: usa lo que envíe la institución, sin distinguir mayúsculas ni espacios en los extremos
 ([ADR 0013](adr/0013-filtros-estrictos-del-estudiante.md)). Cambiar la jornada o la sede de un grupo se
 envía como un `section_upserted` del grupo.
+
+### Grupos sin horario (virtuales)
+
+Un grupo sin clases a una hora fija (virtual asincrónico) se envía con `slots` vacío
+([ADR 0022](adr/0022-grupos-sin-horario.md)). Nunca se cruza con otro grupo y cuenta cupo y créditos como cualquiera. No hay
+que inventar franjas: crearían cruces falsos.
+
+- **Con un cliente gRPC propio:** envíe la `Section` sin `slots`.
+- **Con el [SDK](sdk.md):** marque el grupo en la vista de grupos (y en la de cambios) con la columna opcional
+  `no_schedule = 1`; llega en una sola fila con `day`, `start_minute` y `end_minute` en `NULL`. Sin la marca, el SDK no lo
+  envía (ver [`sdk/README.md`](../sdk/README.md#grupos-sin-horario-virtuales)).
 
 ### Créditos y reglas del periodo
 
@@ -223,7 +234,7 @@ Lo que hoy **no** se soporta. Conviene revisarlo antes de adoptar el motor en ot
 
 | Qué no soporta hoy | Qué efecto tiene | Qué puede hacer la universidad |
 |---|---|---|
-| **Grupos sin horario** (virtuales asincrónicos) con el SDK. El motor los acepta por gRPC (no exige franjas), pero el SDK los descarta (`sin franjas horarias`) | Esos grupos no llegan al motor; si una materia solo tiene grupos así, no sale ninguna combinación que la incluya (aparece en `courses_without_options`) | No pedir esas materias al motor (dejarlas fuera de `courses` en el token) y matricularlas aparte, o enviar el catálogo con un cliente gRPC propio. No conviene inventar franjas: crean cruces falsos |
+| **Elegir o evitar grupos virtuales** con un filtro propio | Los [grupos sin horario](#grupos-sin-horario-virtuales) se ofrecen junto a los demás; el estudiante no puede pedir solo virtuales ni excluirlos. Además, el SDK solo envía los que estén marcados con `no_schedule = 1` | Marcarlos en la vista. Si hace falta distinguirlos, ponerles una sede como `Virtual`: el estudiante la incluye o la deja fuera con el filtro por sede |
 | **Un solo grupo por materia** en cada combinación | No se puede exigir "un grupo de teoría y uno de laboratorio" como elecciones separadas | Si se inscriben juntos, enviar cada pareja válida como un grupo combinado: todas las franjas en el mismo `section_id`, con un solo cupo. Su sistema debe saber traducir ese identificador a las dos inscripciones |
 | **Clases de medio semestre o en semanas alternas**: una franja solo tiene día y hora | Cuentan como si fueran todo el periodo: dos clases que nunca coinciden de verdad se tratan como un cruce | No hay forma de expresarlo hoy. Esos casos hay que resolverlos en el sistema de matrícula |
 | **Un solo tope de créditos** por periodo, en números enteros e igual para todos | No hay topes distintos por programa, promedio o estudiante, ni medios créditos | Enviar `max_credits = 0` (sin tope) y validar el tope en su sistema. Para medios créditos, multiplicar por 2 todos los créditos y el tope, y dividir al mostrarlos |

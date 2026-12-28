@@ -19,6 +19,7 @@ el contrato cuando es distinto. Las tecnologías se explican desde cero, con eje
 | **Curso** (`CourseId`, `course_id`) | Asignatura, por ejemplo `MAT101`. Un estudiante elige un grupo de cada curso |
 | **Grupo** (`Section`, `section_id`) | Una oferta concreta de un curso, con horario y cupo propios, por ejemplo `MAT101-01`. En el código y en el contrato se llama *section* |
 | **Franja** (`TimeSlot`, `slot`) | Bloque semanal de clase: día, minuto de inicio y minuto de fin. Es `[inicio, fin)`, así que una clase que termina a las 08:00 no se cruza con otra que empieza a las 08:00 |
+| **Grupo sin horario** | Grupo sin ninguna franja, por ejemplo un virtual asincrónico. No ocupa tiempo, así que no se cruza con ningún otro. La universidad debe marcarlo a propósito (columna `no_schedule` del SDK) para no confundirlo con un horario sin cargar ([ADR 0022](adr/0022-grupos-sin-horario.md)) |
 | **Cupo** (`capacity`, `available_seats`) | `capacity` es el cupo total; `available_seats` es lo que queda libre. Un grupo sin cupo libre no se ofrece |
 | **Créditos** (`credits`) | Valor de una asignatura, igual para todos sus grupos. Lo informa la institución en la carga completa; un curso sin créditos informados cuenta 0 |
 | **Tope de créditos** (`max_credits`, `EnrollmentRules`) | Máximo de créditos que un estudiante puede matricular en el periodo, parametrizado por la institución. 0 = sin tope. Se verifica antes de la búsqueda; si se supera, la API responde `422` |

@@ -5,6 +5,17 @@ la universidad real ya tiene sus tablas. Lo único que importa son las **vistas*
 (mismos nombres de vista y de columna en todas las bases; contrato en [`sdk/README.md`](../README.md#qué-lee)) y el usuario de **solo lectura**.
 Las tablas mínimas (`periodos`, `asignaturas`, `grupos`, `horarios`) existen para poder probar las vistas; use sus propias tablas en las vistas.
 
+## Grupos sin horario (virtuales)
+
+`sdk_grupos` y `sdk_grupos_cambios` tienen una columna **opcional**, `no_schedule` (entero 0 o 1,
+[ADR 0022](../../docs/adr/0022-grupos-sin-horario.md)). En estos ejemplos sale de la columna `grupos.sin_horario`, y las
+vistas usan `LEFT JOIN` con `horarios`: un grupo aparece si tiene franjas **o** si está marcado. El marcado llega en una sola
+fila con `day`, `start_minute` y `end_minute` nulos. Un grupo sin franjas y sin marcar no aparece, como siempre.
+
+Si ya creó las vistas sin esa columna, **siguen funcionando sin cambiar nada**. Para enviar grupos virtuales, agregue en sus
+tablas la forma de marcarlos, vuelva a crear las dos vistas como en `002` y `003`, y vuelva a dar los permisos si su base los
+pierde al recrear una vista. Primero actualice el SDK y después las vistas: un SDK anterior descarta las filas sin franja.
+
 | Base | Carpeta | Probado con |
 |---|---|---|
 | PostgreSQL | [`university/db/`](../../university/db) (la universidad simulada) | PostgreSQL 17 |

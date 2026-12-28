@@ -10,10 +10,13 @@ import java.util.Map;
  * Agrupa las filas (una por franja) en grupos con sus franjas ordenadas, y deja fuera los grupos que el motor
  * rechazaría, con el motivo en {@link #descartados()}: si no, un dato malo en la base de la universidad
  * bloquearía toda la sincronización (el motor descarta una carga completa entera por un solo grupo inválido).
+ *
+ * <p>Un grupo sin franjas solo se acepta si viene marcado ({@code no_schedule = 1}, ADR 0022). El motor lo admitiría
+ * igual sin marca, pero aquí una fila sin franja y sin marca suele ser un dato incompleto, no un grupo virtual.
  */
 public final class ConstructorDeFoto {
 
-    private record Acumulado(String curso, Integer cupo, Integer libres, String jornada, String sede,
+    private record Acumulado(String curso, Integer cupo, Integer libres, String jornada, String sede, int sinHorario,
                              List<Franja> franjas, List<String> problemas) {
     }
 
@@ -24,9 +27,10 @@ public final class ConstructorDeFoto {
 
     public ConstructorDeFoto agregar(FilaGrupo fila) {
         Acumulado acumulado = porGrupo.get(fila.idGrupo());
+        int marca = fila.sinHorario() == null ? 0 : fila.sinHorario();
         if (acumulado == null) {
             acumulado = new Acumulado(fila.idCurso(), fila.cupo(), fila.cuposLibres(),
-                    fila.jornada(), fila.sede(), new ArrayList<>(), new ArrayList<>());
+                    fila.jornada(), fila.sede(), marca, new ArrayList<>(), new ArrayList<>());
             porGrupo.put(fila.idGrupo(), acumulado);
         } else if (!java.util.Objects.equals(acumulado.curso(), fila.idCurso())
                 || !java.util.Objects.equals(acumulado.cupo(), fila.cupo())
@@ -34,13 +38,26 @@ public final class ConstructorDeFoto {
                 || !java.util.Objects.equals(acumulado.jornada(), fila.jornada())
                 || !java.util.Objects.equals(acumulado.sede(), fila.sede())) {
             acumulado.problemas().add("las filas del grupo no coinciden entre sí");
+        } else if (acumulado.sinHorario() != marca) {
+            acumulado.problemas().add("las filas del grupo tienen marcas no_schedule distintas");
         }
-        if (fila.dia() == null || fila.inicio() == null || fila.fin() == null) {
-            acumulado.problemas().add("franja con valores nulos");
+        agregarFranja(acumulado, fila, marca);
+        return this;
+    }
+
+    private static void agregarFranja(Acumulado acumulado, FilaGrupo fila, int marca) {
+        boolean completa = fila.dia() != null && fila.inicio() != null && fila.fin() != null;
+        if (marca != 0 && marca != 1) {
+            acumulado.problemas().add("no_schedule debe ser 0 o 1");
+        } else if (marca == 1) {
+            if (fila.dia() != null || fila.inicio() != null || fila.fin() != null) {
+                acumulado.problemas().add("contradictorio: marcado sin horario (no_schedule = 1) pero trae franjas");
+            }
+        } else if (!completa) {
+            acumulado.problemas().add("franja con valores nulos (si el grupo es virtual, sin horario, márquelo con no_schedule = 1)");
         } else {
             acumulado.franjas().add(new Franja(fila.dia(), fila.inicio(), fila.fin()));
         }
-        return this;
     }
 
     public ConstructorDeFoto agregarCreditos(String idCurso, Integer creditos) {

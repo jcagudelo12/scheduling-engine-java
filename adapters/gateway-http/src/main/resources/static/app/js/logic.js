@@ -40,11 +40,21 @@ export function hhmmToMinutes(text) {
   return h * 60 + m;
 }
 
-/** "Lun 06:00–08:00, Mié 06:00–08:00". */
+/** Texto de un grupo sin franjas (por ejemplo, virtual asincrónico). */
+export const NO_SCHEDULE_TEXT = 'sin horario fijo';
+
+/** "Lun 06:00–08:00, Mié 06:00–08:00"; sin franjas, {@link NO_SCHEDULE_TEXT}. */
 export function slotsText(slots) {
+  if (slots.length === 0) return NO_SCHEDULE_TEXT;
   return slots
     .map((s) => `${dayByKey.get(s.day)?.short ?? s.day} ${minutesToHHMM(s.start_minute)}–${minutesToHHMM(s.end_minute)}`)
     .join(', ');
+}
+
+/** Aviso bajo el calendario con las asignaturas cuyo grupo no se pinta por no tener franjas; null si no hay. */
+export function calendarNote(sections) {
+  const courses = sections.filter((s) => s.slots.length === 0).map((s) => s.course_id);
+  return courses.length === 0 ? null : `No se pinta en el calendario (${NO_SCHEDULE_TEXT}): ${courses.join(', ')}.`;
 }
 
 // Franjas a evitar y franjas permitidas (misma grilla y mismo formato de ventana)

@@ -39,7 +39,8 @@ import sched.sdk.dominio.Franja;
  * catálogo; solo cambia cómo se arranca la base, su esquema y cómo se "mata" una conexión. Se saltan sin Docker.
  *
  * <p>Los datos: periodo activo 2027-1 (tope 21) y uno inactivo; MAT1 (4 créditos) y FIS1 (3); un grupo sin horario, otro de
- * un periodo inactivo, una asignatura sin grupos (que no deben salir).
+ * un periodo inactivo, una asignatura sin grupos (que no deben salir). Los grupos sin horario marcados a propósito
+ * (columna {@code no_schedule}, ADR 0022) los crea y borra cada prueba que los usa.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class FuenteJdbcContratoTest {
@@ -398,6 +399,88 @@ abstract class FuenteJdbcContratoTest {
         assertEquals(base.grupos() - 1, huellas(enJava).grupos());
         admin(horario("FIS1-1", 5, "00:00", "23:59"));
         assertEquals(base, huellas(enJava));
+    }
+
+    // ---- Grupos sin horario (ADR 0022) ----
+
+    private String grupoVirtual(String codigo) {
+        return "INSERT INTO grupos (codigo, asignatura, periodo, cupo_total, cupo_libre, sin_horario) VALUES ('" + codigo
+                + "', 'FIS1', '2027-1', 40, 40, " + literal(true) + ")";
+    }
+
+    @ParameterizedTest(name = "huellas en Java = {0}")
+    @MethodSource("modosDeHuella")
+    void unGrupoMarcadoSinHorarioSaleSinFranjasYCuentaEnLaHuella(boolean enJava) throws Exception {
+        Huellas base = huellas(enJava);
+        admin(grupoVirtual("VIRT-1"));
+        try (FuenteJdbc f = fuente(enJava)) {
+            var lectura = f.leerCompleta();
+            var virtual = lectura.foto().grupos().get("VIRT-1");
+            assertEquals(List.of(), virtual.franjas());
+            assertEquals(40, virtual.cuposLibres());
+            assertTrue(!lectura.foto().grupos().containsKey("SIN-HORARIO"), "sin marca sigue sin salir");
+            assertEquals(base.grupos() + 1, lectura.huellas().grupos());
+            LecturaCambios cambios = f.leerCambios(Instant.now().minus(Duration.ofMinutes(10)));
+            assertEquals(virtual, cambios.grupos().get("VIRT-1"), "la lectura de cambios trae lo mismo");
+        } finally {
+            admin("DELETE FROM grupos WHERE codigo = 'VIRT-1'");
+        }
+        assertEquals(base, huellas(enJava));
+    }
+
+    @Test
+    void pasarDeConHorarioAVirtualYAlRevesSeLeeYSePublicaComoActualizacion() throws Exception {
+        admin("INSERT INTO grupos (codigo, asignatura, periodo, cupo_total, cupo_libre) VALUES ('CAMBIA', 'FIS1', '2027-1', 5, 5)",
+                horario("CAMBIA", 2, "08:00", "10:00"));
+        try (FuenteJdbc f = fuente()) {
+            FotoCatalogo presencial = f.leer();
+            admin("DELETE FROM horarios WHERE grupo = 'CAMBIA'",
+                    "UPDATE grupos SET sin_horario = " + literal(true) + " WHERE codigo = 'CAMBIA'");
+            marcarAhora("CAMBIA");
+            FotoCatalogo virtual = f.leer();
+            assertEquals(List.of(), virtual.grupos().get("CAMBIA").franjas());
+            assertEquals(virtual.grupos().get("CAMBIA"),
+                    f.leerCambios(Instant.now().minus(Duration.ofMinutes(1))).grupos().get("CAMBIA"));
+            assertEquals(new sched.sdk.dominio.Diferencias.Cambios(
+                    List.of(new sched.sdk.dominio.Cambio.GrupoActualizado(virtual.grupos().get("CAMBIA")))),
+                    sched.sdk.dominio.Diferencias.entre(presencial, virtual));
+
+            admin("UPDATE grupos SET sin_horario = " + literal(false) + " WHERE codigo = 'CAMBIA'",
+                    horario("CAMBIA", 2, "08:00", "10:00"));
+            assertEquals(presencial, f.leer());
+        } finally {
+            admin("DELETE FROM grupos WHERE codigo = 'CAMBIA'");
+        }
+    }
+
+    @Test
+    void unGrupoMarcadoQueTambienTieneFranjasSeDescarta() throws Exception {
+        admin(grupoVirtual("RARO"), horario("RARO", 2, "08:00", "10:00"));
+        try (FuenteJdbc f = fuente()) {
+            assertEquals(Set.of("FIS1-1", "MAT1-1"), f.leer().grupos().keySet());
+            LecturaCambios cambios = f.leerCambios(Instant.now().minus(Duration.ofMinutes(10)));
+            assertTrue(cambios.idsLeidos().contains("RARO"), "llega, para reemplazarlo");
+            assertTrue(!cambios.grupos().containsKey("RARO"), "pero no se envía");
+        } finally {
+            admin("DELETE FROM grupos WHERE codigo = 'RARO'");
+        }
+    }
+
+    /** Vistas creadas antes de la columna opcional: mismas columnas de siempre, sin {@code no_schedule}. */
+    @Test
+    void unaVistaViejaSinLaColumnaSigueFuncionando() throws Exception {
+        String columnas = "section_id, course_id, capacity, available_seats, shift, campus, day, start_minute, end_minute";
+        admin(grupoVirtual("VIRT-1"));
+        try (FuenteJdbc f = new FuenteJdbc(url(), usuarioLector(), claveLector(), dialecto(), UTC,
+                "SELECT " + columnas + " FROM sdk_grupos", FuenteJdbc.SQL_ASIGNATURAS, FuenteJdbc.SQL_REGLAS,
+                "SELECT " + columnas + ", updated_at FROM sdk_grupos_cambios WHERE updated_at > ?", null,
+                dialecto().sqlAhora(), FuenteJdbc.TIEMPO_CONSULTA_MS)) {
+            assertEquals(Set.of("FIS1-1", "MAT1-1"), f.leerCompleta().foto().grupos().keySet(),
+                    "sin la columna no hay marca: la fila sin franja se descarta como siempre");
+            assertEquals(Set.of("FIS1-1", "MAT1-1"), f.leerCambios(Instant.EPOCH).grupos().keySet());
+        } finally {
+            admin("DELETE FROM grupos WHERE codigo = 'VIRT-1'");
+        }
     }
 
     // ---- Marcas de tiempo ----

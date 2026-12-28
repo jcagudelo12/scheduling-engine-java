@@ -101,6 +101,14 @@ class Prueba:
         exigir(estado == 200, f"grupos de {asignatura}: {estado} {r}")
         return {g["codigo"]: g for g in r["grupos"]}
 
+    def admin_crear(self, grupo):
+        estado, r = http("POST", f"{self.uni}/admin/grupos", grupo, cabeceras=self.admin)
+        exigir(estado == 201, f"crear {grupo['codigo']}: {estado} {r}")
+
+    def admin_borrar(self, grupo):
+        estado, r = http("DELETE", f"{self.uni}/admin/grupos/{grupo}", cabeceras=self.admin)
+        exigir(estado == 200, f"borrar {grupo}: {estado} {r}")
+
     def admin_grupo(self, grupo, cambios):
         estado, r = http("PUT", f"{self.uni}/admin/grupos/{grupo}", cambios, cabeceras=self.admin)
         exigir(estado == 200, f"cambiar {grupo}: {estado} {r}")
@@ -148,6 +156,39 @@ def horario_uni(grupo):
         h, m = t.split(":")[:2]
         return int(h) * 60 + int(m)
     return sorted((DIAS[f["dia"]], minutos(f["inicio"]), minutos(f["fin"])) for f in grupo["horario"])
+
+
+def grupo_sin_horario(t, token, combinacion):
+    """Crea un grupo virtual en una asignatura de la combinación, comprueba que el motor lo ofrece y deja todo como estaba.
+    Mientras dura, los demás grupos de esa asignatura quedan sin cupo: así toda combinación tiene que usar el virtual."""
+    asignatura, codigo = combinacion["sections"][0]["course_id"], "E2E-VIRTUAL"
+    originales = t.grupos_de(token, asignatura)
+    sedes = sorted({g["sede"] for s in combinacion["sections"] for g in t.grupos_de(token, s["course_id"]).values() if g["sede"]})
+    exigir(sedes, "las asignaturas de la combinación no tienen sedes para probar el filtro")
+
+    def virtual_en(cuerpo):
+        """La sección virtual de la primera combinación, o None si el motor todavía no la ofrece."""
+        estado, c = t.combinaciones(token, cuerpo)
+        if estado != 200 or not c["schedules"]:
+            return None
+        return next((s for s in c["schedules"][0]["sections"] if s["section_id"] == codigo), None)
+
+    t.admin_crear({"codigo": codigo, "asignatura": asignatura, "cupo_total": 5, "sin_horario": True})
+    exigir(t.grupos_de(token, asignatura)[codigo]["horario"] == [], "la universidad le puso horario al grupo virtual")
+    for grupo in originales:
+        t.admin_grupo(grupo, {"cupo_libre": 0})
+    esperar(f"/combinations ofrece el grupo virtual {codigo} sin franjas",
+            lambda: (s := virtual_en({})) is not None and s["slots"] == [] and s["campus"] is None)
+    esperar(f"un filtro por sede no pierde a {codigo}, que no tiene sede", lambda: virtual_en({"campuses": sedes}) is not None)
+
+    t.admin_borrar(codigo)
+    for grupo, antes in originales.items():
+        t.admin_grupo(grupo, {"cupo_libre": antes["cupo_libre"]})
+    sel = seleccion_de(combinacion)
+    # El borrado no deja marca: el SDK lo ve por la huella (hasta ~12 s).
+    esperar("al borrarlo y devolver los cupos, el catálogo queda como estaba",
+            lambda: virtual_en({}) is None and not sin_cupo(t.alternativas(token, sel))
+            and t.alternativas(token, {**sel, asignatura: codigo})["selection_valid"] is False)
 
 
 def main():
@@ -223,7 +264,10 @@ def main():
     t.admin_grupo(id2, {"horario": [{"dia": f["dia"], "inicio": f["inicio"], "fin": f["fin"]} for f in orig2["horario"]]})
     esperar("el cruce desaparece al restaurar el horario", lambda: not cruces(t.alternativas(token_a, sel)))
 
-    print("5. Flujo del estudiante: combinaciones -> inscripción en la universidad -> el motor ve el cupo", flush=True)
+    print("5. Un grupo sin horario (virtual) llega al motor", flush=True)
+    grupo_sin_horario(t, token_a, primera)
+
+    print("6. Flujo del estudiante: combinaciones -> inscripción en la universidad -> el motor ve el cupo", flush=True)
     ids = sorted(sel.values())
     for g in ids:   # cada grupo con un solo cupo: la inscripción lo deja en cero
         t.admin_grupo(g, {"cupo_libre": 1})
@@ -252,7 +296,7 @@ def main():
     ok(f"{est_b} recibe 'sin_cupo' en {r['grupo']} y no queda inscrito en nada (todo o nada)")
 
     if a.metricas:
-        print("6. El SDK publica sus métricas", flush=True)
+        print("7. El SDK publica sus métricas", flush=True)
         salida = subprocess.run(a.metricas, capture_output=True, text=True, timeout=60)
         exigir(salida.returncode == 0, f"no pude leer /metrics del SDK: {salida.stderr.strip()[:300]}")
         lineas = salida.stdout.splitlines()

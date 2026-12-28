@@ -139,12 +139,27 @@ llene ese campo en cada endpoint de la sección *administración*.
 |---|---|
 | Crear un grupo (con horario, jornada, sede y cupo) | `POST /admin/grupos` |
 | Cambiar cupo, cupo libre, jornada, sede u horario | `PUT /admin/grupos/{codigo}` |
+| Crear un grupo virtual sin horario (`"sin_horario": true`, sin `horario`) | `POST /admin/grupos` |
+| Volver virtual un grupo, o volver a ponerle horario | `PUT /admin/grupos/{codigo}` |
 | Borrar un grupo (con inscripciones, solo con `?forzar=true`) | `DELETE /admin/grupos/{codigo}` |
 | Cambiar los créditos de una asignatura | `PUT /admin/asignaturas/{codigo}/creditos` |
 | Cambiar el tope de créditos del periodo | `PUT /admin/periodo/max-creditos` |
 
 Al cambiar `cupo_total`, `cupo_libre` se mueve lo mismo, así los cupos ocupados no se pierden. Son los tipos de
 cambio que el SDK tendrá que propagar: cupos, altas, bajas y, con créditos o reglas, una carga completa.
+
+### Grupos sin horario (virtuales)
+
+Un grupo virtual asincrónico no tiene clases a una hora fija. Se marca con `sin_horario`
+([ADR 0022](../docs/adr/0022-grupos-sin-horario.md)); las reglas son:
+
+- Un grupo normal necesita **al menos una franja** en `horario`.
+- `{"sin_horario": true}` exige `horario` vacío o ausente. En un grupo que ya existe, **borra sus franjas**.
+- Mandar un `horario` con franjas quita la marca.
+- `{"sin_horario": false}` sin franjas, en un grupo marcado, y cualquier combinación contradictoria responden `422`.
+
+En las respuestas (grupos de una asignatura y mis inscripciones) el grupo trae `"horario": []` y `"sin_horario": true`.
+Se inscribe como cualquiera: gasta cupo y créditos, y nunca choca con otro. La semilla no crea ninguno.
 
 ## Lo que lee el SDK
 
@@ -154,13 +169,18 @@ solo se reescriben las vistas. Muestran solo el periodo activo.
 
 | Vista | Columnas | Una fila por |
 |---|---|---|
-| `sdk_grupos` | `section_id`, `course_id`, `capacity`, `available_seats`, `shift` (jornada), `campus` (sede), `day` (1 a 7), `start_minute`, `end_minute` (minutos desde la medianoche) | franja horaria de cada grupo (un grupo sin horario no aparece) |
+| `sdk_grupos` | `section_id`, `course_id`, `capacity`, `available_seats`, `shift` (jornada), `campus` (sede), `day` (1 a 7), `start_minute`, `end_minute` (minutos desde la medianoche), `no_schedule` (0 o 1) | franja horaria de cada grupo; un grupo marcado sin horario, una sola fila con la franja en `NULL`; un grupo sin franjas y sin marca no aparece |
 | `sdk_asignaturas` | `course_id`, `credits` | asignatura con grupos |
 | `sdk_reglas` | `max_credits` (0 = sin tope) | periodo activo |
 | `sdk_grupos_cambios` | las de `sdk_grupos` más `updated_at` (cuándo se modificó el grupo por última vez) | franja horaria de cada grupo |
 | `sdk_huellas` | `group_count`, `group_id_hash`, `credits_hash`, `max_credits` | una sola fila |
 
-Las dos últimas las agrega la migración [db/004_lectura_incremental.sql](db/004_lectura_incremental.sql) para la **lectura
+La columna `no_schedule` la agrega la migración [db/005_grupos_sin_horario.sql](db/005_grupos_sin_horario.sql), junto con la
+columna `grupos.sin_horario`. Se aplica sola al arrancar la API, también sobre una base que ya tenga datos. `sdk_huellas`
+cuenta los grupos con horario o marcados. Con un SDK anterior hay que actualizarlo antes de marcar grupos: descartaría la fila
+sin franja.
+
+Las dos últimas vistas de la tabla las agrega la migración [db/004_lectura_incremental.sql](db/004_lectura_incremental.sql) para la **lectura
 incremental** del SDK ([ADR 0010](../docs/adr/0010-deteccion-de-cambios-en-el-sdk.md), opción B): solo crea esas dos vistas, un
 índice (`grupos(actualizado_en)`) y sus permisos. **No cambia ninguna tabla ni usa disparadores**: es lo que cualquier universidad
 podría aceptar. Cómo funciona, en [sdk/README.md](../sdk/README.md#detección-de-cambios-modo-incremental-y-modo-completa).

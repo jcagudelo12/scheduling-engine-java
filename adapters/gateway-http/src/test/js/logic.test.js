@@ -7,7 +7,7 @@ import {
   courseColors, creditsText, decodeTokenPayload, dropOrderFrom, droppedText, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters, hhmmToMinutes, minutesToHHMM,
   noOptionsText, parseCourses, parseFilterList, reasonText, sectionExtraText, seatsText, selectionFrom, slotsText, timeoutFromQuery,
   UNIVERSITY_BASE, buildEnrollRequest, buildLoginRequest, enrollmentErrorMessage, enrollmentSuccessText, loginErrorMessage,
-  sessionText, studentText,
+  sessionText, studentText, calendarNote, NO_SCHEDULE_TEXT,
 } from '../../main/resources/static/app/js/logic.js';
 
 const b64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -94,6 +94,15 @@ test('conflictos, créditos y franjas en texto', () => {
   assert.match(creditsText(7, 0), /no tiene tope/);
   assert.equal(slotsText([{ day: 'monday', start_minute: 360, end_minute: 480 }, { day: 'wednesday', start_minute: 360, end_minute: 480 }]),
     'Lun 06:00–08:00, Mié 06:00–08:00');
+});
+
+test('un grupo sin franjas se muestra como sin horario fijo y se explica que no se pinta', () => {
+  const slot = { day: 'monday', start_minute: 360, end_minute: 480 };
+  assert.equal(NO_SCHEDULE_TEXT, 'sin horario fijo');
+  assert.equal(slotsText([]), 'sin horario fijo');
+  assert.equal(calendarNote([{ course_id: 'MAT', slots: [slot] }]), null);
+  assert.equal(calendarNote([{ course_id: 'MAT', slots: [slot] }, { course_id: 'ETI', slots: [] }, { course_id: 'ING', slots: [] }]),
+    'No se pinta en el calendario (sin horario fijo): ETI, ING.');
 });
 
 test('mensajes para 400, 401, 413, 422 y 503', () => {

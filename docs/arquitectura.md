@@ -146,7 +146,8 @@ Si llega un `seq` con hueco (por ejemplo 5 cuando se esperaba 3), la ingesta res
 `ResyncRequired`, escribe `SyncLost` en el historial y todas las réplicas pasan a marcar sus
 respuestas con `stale = true` hasta la siguiente carga completa. Lo mismo ocurre si se cierra
 la conexión de cambios. El protocolo completo está en
-[contrato-institucion.md](contrato-institucion.md). Lo que hoy no soporta (clases virtuales, medio semestre,
+[contrato-institucion.md](contrato-institucion.md). Los grupos sin horario fijo (virtuales asincrónicos) se envían
+con `slots` vacío ([ADR 0022](adr/0022-grupos-sin-horario.md)). Lo que hoy no soporta (medio semestre,
 rotación de llaves sin reiniciar, etc.) está en sus
 [limitaciones conocidas para otras universidades](contrato-institucion.md#limitaciones-conocidas-para-otras-universidades).
 

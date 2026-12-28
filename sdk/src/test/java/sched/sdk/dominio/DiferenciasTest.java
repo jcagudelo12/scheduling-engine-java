@@ -125,4 +125,14 @@ class DiferenciasTest {
         }
         assertEquals(despues, resultado);
     }
+
+    @Test
+    void pasarDeConHorarioASinHorarioYAlRevesEsUnaActualizacion() {
+        Grupo conHorario = grupo("A", 5);
+        Grupo virtual = new Grupo("A", "MAT1", 30, 5, "diurna", "Norte", List.of());
+        assertEquals(List.of(new Cambio.GrupoActualizado(virtual)),
+                cambios(foto(0, Map.of(), conHorario), foto(0, Map.of(), virtual)));
+        assertEquals(List.of(new Cambio.GrupoActualizado(conHorario)),
+                cambios(foto(0, Map.of(), virtual), foto(0, Map.of(), conHorario)));
+    }
 }

@@ -258,13 +258,20 @@ Lo único que adapta cada universidad es la consulta: cómo se llaman sus tablas
 vistas ([university/db/002_vistas_sdk.sql](../university/db/002_vistas_sdk.sql)):
 
 ```sql
--- sdk_grupos: una fila POR FRANJA de cada grupo (shift y campus pueden ser NULL)
-SELECT section_id, course_id, capacity, available_seats, shift, campus, day, start_minute, end_minute FROM sdk_grupos;
+-- sdk_grupos: una fila POR FRANJA de cada grupo (shift y campus pueden ser NULL). Columnas: section_id, course_id,
+-- capacity, available_seats, shift, campus, day, start_minute, end_minute y, opcional, no_schedule
+SELECT * FROM sdk_grupos;
 -- sdk_asignaturas: créditos por asignatura con grupos
 SELECT course_id, credits FROM sdk_asignaturas;
 -- sdk_reglas: una fila con el tope de créditos del periodo (0 = sin tope)
 SELECT max_credits FROM sdk_reglas;
 ```
+
+La columna opcional `no_schedule` (0 o 1) marca los **grupos sin horario** (virtuales asincrónicos,
+[ADR 0022](adr/0022-grupos-sin-horario.md)): con `1`, el grupo llega en una sola fila con `day`, `start_minute` y
+`end_minute` en `NULL` y el SDK lo envía al motor con `slots` vacío. Sin la columna (o con `0` o `NULL`) todo es como
+siempre, y una fila sin franja se descarta con un aviso. La tabla completa de casos está en
+[`sdk/README.md`](../sdk/README.md#grupos-sin-horario-virtuales).
 
 Esto es igual en **PostgreSQL, MySQL/MariaDB, SQL Server y Oracle** ([ADR 0016](adr/0016-sdk-para-cualquier-base-sql.md)): el SDK tiene un
 adaptador JDBC genérico (`FuenteJdbc`) y un `Dialecto` por base que solo encapsula lo que cambia (la hora del servidor, los tipos de fecha, el aislamiento

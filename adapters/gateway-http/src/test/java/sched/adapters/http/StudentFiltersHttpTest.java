@@ -36,6 +36,7 @@ class StudentFiltersHttpTest {
 
     private final JsonMapper mapper = JsonMapper.builder()
             .propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
+    private final CatalogReplica replica = new CatalogReplica();
     private MockMvc mvc;
 
     private static Section section(String id, String course, int start, String shift, String campus) {
@@ -45,7 +46,6 @@ class StudentFiltersHttpTest {
 
     @BeforeEach
     void engine() throws Exception {
-        CatalogReplica replica = new CatalogReplica();
         new ApplyLogEntry(replica).execute(new CatalogLogEntry.Snapshot(1, List.of(
                 new SectionSeats(section("MAT-AM", "MAT", 360, "diurna", "Norte"), 5),
                 new SectionSeats(section("MAT-PM", "MAT", 1080, "nocturna", "Centro"), 5),
@@ -98,6 +98,36 @@ class StudentFiltersHttpTest {
         JsonNode last = body.get("schedules").get(2).get("sections").get(0);
         assertTrue(last.get("shift").isNull());
         assertTrue(last.get("campus").isNull());
+    }
+
+    /** Un curso con un grupo presencial y otro sin horario fijo y sin sede. */
+    private void loadGroupWithoutSlots() throws Exception {
+        new ApplyLogEntry(replica).execute(new CatalogLogEntry.Snapshot(2, List.of(
+                new SectionSeats(section("MAT-AM", "MAT", 360, "diurna", "Norte"), 5),
+                new SectionSeats(new Section(new SectionId("MAT-V"), new CourseId("MAT"), List.of(), 30), 5)),
+                List.of(new Course(new CourseId("MAT"), 3)), EnrollmentRules.NONE));
+    }
+
+    @Test
+    void aGroupWithoutSlotsAnswersAnEmptyListAndPassesTheFilters() throws Exception {
+        loadGroupWithoutSlots();
+        JsonNode body = ok("/combinations", "\"campuses\":[\"Sur\"],\"free_days\":[\"monday\"]");
+        assertEquals(List.of("MAT-V"), sectionIds(body.get("schedules")));
+        JsonNode slots = body.get("schedules").get(0).get("sections").get(0).get("slots");
+        assertTrue(slots.isArray());
+        assertEquals(0, slots.size());
+    }
+
+    @Test
+    void aChosenGroupWithoutSlotsOrCampusIsNotFiltered() throws Exception {
+        loadGroupWithoutSlots();
+        JsonNode body = ok("/alternatives", "\"selection\":{\"MAT\":\"MAT-V\"},\"campuses\":[\"Norte\"]");
+        assertTrue(body.get("selection_valid").asBoolean());
+        JsonNode same = body.get("alternatives").get(0);
+        assertEquals(0, same.get("distance").asInt());
+        assertEquals(0, same.get("changes").size());
+        assertEquals("MAT-V", same.get("sections").get(0).get("section_id").asString());
+        assertEquals(0, same.get("sections").get(0).get("slots").size());
     }
 
     @Test

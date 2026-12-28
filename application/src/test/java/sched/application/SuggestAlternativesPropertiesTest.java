@@ -28,7 +28,10 @@ import sched.solver.ForwardCheckingSolver;
 /** Las alternativas son las de menor (distancia, penalización) según un oráculo de fuerza bruta. */
 class SuggestAlternativesPropertiesTest {
 
-    /** Catálogo aleatorio: 1 a 4 cursos, 1 a 3 grupos cada uno, franjas en 3 días y 4 bloques. */
+    /**
+     * Catálogo aleatorio: 1 a 4 cursos, 1 a 3 grupos cada uno, franjas en 3 días y 4 bloques. Un bloque negativo es un
+     * grupo sin franjas (sin horario fijo).
+     */
     record Scenario(List<SectionSeats> sections, int courses, long selectionSeed, int avoidMask, int max) {
     }
 
@@ -36,7 +39,7 @@ class SuggestAlternativesPropertiesTest {
     Arbitrary<Scenario> scenarios() {
         Arbitrary<Integer> block = Arbitraries.integers().between(0, 11);
         Arbitrary<List<Integer>> perCourse = Arbitraries.integers().between(1, 3).flatMap(n ->
-                Arbitraries.integers().between(0, 11).list().ofSize(n));
+                Arbitraries.integers().between(-3, 11).list().ofSize(n));
         return Arbitraries.integers().between(1, 4).flatMap(courses ->
                 perCourse.list().ofSize(courses).flatMap(blocks ->
                         Arbitraries.integers().between(0, 3).list().ofSize(courses * 3).flatMap(seats ->
@@ -57,10 +60,10 @@ class SuggestAlternativesPropertiesTest {
     }
 
     private static Section section(int course, int group, int block) {
-        Weekday day = Weekday.values()[block / 4];
-        int start = 420 + (block % 4) * 60;
+        Weekday day = Weekday.values()[Math.max(block, 0) / 4];
+        int start = 420 + (Math.max(block, 0) % 4) * 60;
         return new Section(new SectionId("C" + course + "-" + group), new CourseId("C" + course),
-                List.of(TimeSlot.of(day, start, start + 60).orElseThrow()), 30);
+                block < 0 ? List.of() : List.of(TimeSlot.of(day, start, start + 60).orElseThrow()), 30);
     }
 
     private record Eval(List<Section> sections, int distance, long penalty) {

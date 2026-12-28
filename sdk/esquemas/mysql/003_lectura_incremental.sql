@@ -15,10 +15,12 @@ SELECT g.codigo     AS section_id,
        h.dia        AS day,
        CAST(HOUR(h.hora_inicio) * 60 + MINUTE(h.hora_inicio) AS SIGNED) AS start_minute,
        CAST(HOUR(h.hora_fin) * 60 + MINUTE(h.hora_fin) AS SIGNED)       AS end_minute,
-       g.actualizado_en AS updated_at
+       g.actualizado_en AS updated_at,
+       CAST(g.sin_horario AS SIGNED) AS no_schedule
 FROM grupos g
 JOIN periodos p ON p.codigo = g.periodo AND p.activo = 1
-JOIN horarios h ON h.grupo = g.codigo;
+LEFT JOIN horarios h ON h.grupo = g.codigo
+WHERE h.grupo IS NOT NULL OR g.sin_horario = 1;
 
 -- Con este índice, "los grupos modificados después de X" lee solo esos grupos y no la tabla entera.
 CREATE INDEX grupos_actualizado_en ON grupos (actualizado_en);

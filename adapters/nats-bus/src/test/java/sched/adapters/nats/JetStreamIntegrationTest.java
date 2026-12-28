@@ -86,7 +86,10 @@ class JetStreamIntegrationTest {
 
     private static Section section(int i) {
         return new Section(new SectionId(String.format("G%04d", i)), new CourseId(String.format("C%03d", i % 400)),
-                List.of(TimeSlot.of(Weekday.values()[i % 5], 420 + (i % 10) * 60, 480 + (i % 10) * 60).orElseThrow()),
+                // Uno de cada nueve grupos va sin franjas (sin horario fijo): también debe cruzar el historial.
+                i % 9 == 0 ? List.of()
+                        : List.of(TimeSlot.of(Weekday.values()[i % 5], 420 + (i % 10) * 60, 480 + (i % 10) * 60)
+                                .orElseThrow()),
                 30);
     }
 

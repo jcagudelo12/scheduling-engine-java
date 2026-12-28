@@ -15,6 +15,7 @@ import net.jqwik.api.Combinators;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
+import net.jqwik.api.Tuple;
 import sched.domain.CourseId;
 import sched.domain.Schedule;
 import sched.domain.Section;
@@ -77,7 +78,10 @@ class SolverPropertiesTest {
                     int end = Math.min(start + len * 30, 22 * 60);
                     return TimeSlot.of(day, start, end).orElseThrow();
                 });
-        return slot.list().ofMinSize(1).ofMaxSize(3);
+        // Uno de cada cinco grupos no tiene franjas (sin horario fijo).
+        return Arbitraries.frequencyOf(
+                Tuple.of(1, Arbitraries.just(List.<TimeSlot>of())),
+                Tuple.of(4, slot.list().ofMinSize(1).ofMaxSize(3)));
     }
 
     // ---- Oráculo ----

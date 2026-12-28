@@ -11,6 +11,7 @@ import net.jqwik.api.Combinators;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
+import net.jqwik.api.Tuple;
 import org.junit.jupiter.api.Test;
 import sched.domain.CourseId;
 import sched.domain.Criterion;
@@ -45,7 +46,10 @@ class TailPruningTest {
             List.of(slot(Weekday.TUESDAY, 10, 13), slot(Weekday.WEDNESDAY, 10, 12)),
             List.of(slot(Weekday.WEDNESDAY, 8, 9)),
             List.of(slot(Weekday.MONDAY, 14, 16), slot(Weekday.TUESDAY, 14, 16)),
-            List.of(slot(Weekday.WEDNESDAY, 14, 18)));
+            List.of(slot(Weekday.WEDNESDAY, 14, 18)),
+            // Grupos sin horario fijo (dos entradas: uno de cada cinco grupos).
+            List.of(),
+            List.of());
 
     private record Case(Problem problem) {
     }
@@ -156,7 +160,10 @@ class TailPruningTest {
                         Arbitraries.integers().between(7, 15),
                         Arbitraries.integers().between(1, 3))
                 .as((day, from, hours) -> slot(day, from, from + hours));
-        return one.list().ofMinSize(1).ofMaxSize(2).map(list -> list.stream().distinct().toList());
+        // Uno de cada seis grupos no tiene franjas (sin horario fijo).
+        return Arbitraries.frequencyOf(
+                Tuple.of(1, Arbitraries.just(List.<TimeSlot>of())),
+                Tuple.of(5, one.list().ofMinSize(1).ofMaxSize(2).map(list -> list.stream().distinct().toList())));
     }
 
     private static Arbitrary<List<Section>> weekSectionsOf(int course) {

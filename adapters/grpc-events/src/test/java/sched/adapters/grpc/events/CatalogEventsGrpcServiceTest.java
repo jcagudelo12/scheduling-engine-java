@@ -108,6 +108,22 @@ class CatalogEventsGrpcServiceTest {
     }
 
     @Test
+    void anUpsertedGroupWithoutSlotsReachesTheReplica() throws Exception {
+        loadCatalog(1);
+        var group = sched.proto.institution.v1.Section.newBuilder()
+                .setSectionId("V1").setCourseId("MAT").setCapacity(30).setAvailableSeats(8);
+        request.onNext(CatalogEvent.newBuilder().setSeq(2)
+                .setSectionUpserted(sched.proto.institution.v1.SectionUpserted.newBuilder().setSection(group))
+                .build());
+        assertTrue(next().hasAck());
+        replica.read((catalog, stale) -> {
+            assertTrue(catalog.sectionOf(new SectionId("V1")).orElseThrow().slots().isEmpty());
+            assertEquals(8, catalog.available(new SectionId("V1")).orElseThrow());
+            return null;
+        });
+    }
+
+    @Test
     void aGapAsksForAResyncWithTheExpectedAndReceivedSeq() throws Exception {
         loadCatalog(1);
         request.onNext(seats(5, "S1", 4));

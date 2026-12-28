@@ -64,7 +64,7 @@ _HORARIO_JSON = """COALESCE((SELECT json_agg(json_build_object('dia', h.dia, 'in
 def inscripciones_de(con, estudiante: str) -> dict:
     """«Mis inscripciones»: el periodo activo (o None), los créditos y cada inscripción con su horario, en 2 consultas."""
     filas = con.execute(
-        """SELECT i.grupo, g.asignatura, a.nombre AS asignatura_nombre, a.creditos, g.jornada, g.sede, i.creada_en, """
+        """SELECT i.grupo, g.asignatura, a.nombre AS asignatura_nombre, a.creditos, g.jornada, g.sede, g.sin_horario, i.creada_en, """
         + _HORARIO_JSON.format(g="i.grupo") + """
            FROM inscripciones i JOIN grupos g ON g.codigo = i.grupo JOIN asignaturas a ON a.codigo = g.asignatura
            WHERE i.estudiante = %s ORDER BY g.asignatura""", (estudiante,)).fetchall()
@@ -78,7 +78,7 @@ def grupos_de_asignatura(con, codigo: str) -> dict:
     if not a:
         raise ErrorNegocio(Motivo.NO_EXISTE, f"La asignatura {codigo} no existe.")
     grupos = con.execute(
-        """SELECT g.codigo, g.cupo_total, g.cupo_libre, g.jornada, g.sede, """ + _HORARIO_JSON.format(g="g.codigo") + """
+        """SELECT g.codigo, g.cupo_total, g.cupo_libre, g.jornada, g.sede, g.sin_horario, """ + _HORARIO_JSON.format(g="g.codigo") + """
            FROM grupos g JOIN periodos p ON p.codigo = g.periodo AND p.activo
            WHERE g.asignatura = %s ORDER BY g.codigo""", (codigo,)).fetchall()
     return {**a, "grupos": grupos}
@@ -217,6 +217,14 @@ def _validar_horario(horario: list[tuple[int, time, time]]) -> None:
             raise ErrorNegocio(Motivo.INVALIDO, "La hora de fin debe ser posterior a la de inicio.")
 
 
+def _exigir_horario_coherente(sin_horario: bool, horario) -> None:
+    """Un grupo sin horario (virtual) no tiene franjas y uno normal tiene al menos una."""
+    if sin_horario and horario:
+        raise ErrorNegocio(Motivo.INVALIDO, "Un grupo sin horario (sin_horario=true) no puede tener franjas en horario.")
+    if not sin_horario and not horario:
+        raise ErrorNegocio(Motivo.INVALIDO, "El grupo necesita al menos una franja en horario (o sin_horario=true si es virtual).")
+
+
 def _poner_horario(con, grupo: str, horario) -> None:
     _validar_horario(horario)
     con.execute("DELETE FROM horarios WHERE grupo = %s", (grupo,))
@@ -224,7 +232,7 @@ def _poner_horario(con, grupo: str, horario) -> None:
         con.execute("INSERT INTO horarios (grupo, dia, hora_inicio, hora_fin) VALUES (%s, %s, %s, %s)", (grupo, dia, ini, fin))
 
 
-def crear_grupo(con, codigo, asignatura, cupo_total, cupo_libre, jornada, sede, horario) -> None:
+def crear_grupo(con, codigo, asignatura, cupo_total, cupo_libre, jornada, sede, horario, sin_horario=False) -> None:
     activo = periodo_activo(con)
     if not con.execute("SELECT 1 FROM asignaturas WHERE codigo = %s", (asignatura,)).fetchone():
         raise ErrorNegocio(Motivo.NO_EXISTE, f"La asignatura {asignatura} no existe.")
@@ -234,17 +242,19 @@ def crear_grupo(con, codigo, asignatura, cupo_total, cupo_libre, jornada, sede, 
     libre = cupo_total if cupo_libre is None else cupo_libre
     if not 0 <= libre <= cupo_total:
         raise ErrorNegocio(Motivo.INVALIDO, "cupo_libre debe estar entre 0 y cupo_total.")
+    _exigir_horario_coherente(sin_horario, horario)
     try:
-        con.execute("""INSERT INTO grupos (codigo, asignatura, periodo, cupo_total, cupo_libre, jornada, sede)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s)""", (codigo, asignatura, activo["codigo"], cupo_total, libre, jornada, sede))
+        con.execute("""INSERT INTO grupos (codigo, asignatura, periodo, cupo_total, cupo_libre, jornada, sede, sin_horario)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (codigo, asignatura, activo["codigo"], cupo_total, libre, jornada, sede, sin_horario))
     except UniqueViolation as e:   # otra solicitud lo creó entre el SELECT de arriba y este INSERT
         raise existe from e
     _poner_horario(con, codigo, horario)
 
 
 def actualizar_grupo(con, codigo: str, cambios: dict) -> None:
-    """`cambios` solo trae lo que se quiere tocar: cupo_total, cupo_libre, jornada, sede, horario."""
-    g = con.execute("SELECT cupo_total, cupo_libre FROM grupos WHERE codigo = %s FOR UPDATE", (codigo,)).fetchone()
+    """`cambios` solo trae lo que se quiere tocar: cupo_total, cupo_libre, jornada, sede, horario, sin_horario."""
+    g = con.execute("SELECT cupo_total, cupo_libre, sin_horario FROM grupos WHERE codigo = %s FOR UPDATE", (codigo,)).fetchone()
     if not g:
         raise ErrorNegocio(Motivo.NO_EXISTE, f"El grupo {codigo} no existe.")
     total, libre = g["cupo_total"], g["cupo_libre"]
@@ -257,13 +267,20 @@ def actualizar_grupo(con, codigo: str, cambios: dict) -> None:
     if not 0 <= libre <= total:
         raise ErrorNegocio(Motivo.CONFLICTO, f"Con ese cupo quedarían {libre} libres de {total}: debe estar entre 0 y el cupo total "
                                 "(hay más estudiantes inscritos que el nuevo cupo).")
+    # La marca que queda: la pedida y, si no se pide, mandar franjas la quita.
+    sin_horario = cambios.get("sin_horario", g["sin_horario"] and not cambios.get("horario"))
+    # Solo se comprueba cuando el cambio toca el horario o la marca.
+    if "horario" in cambios or sin_horario != g["sin_horario"]:
+        _exigir_horario_coherente(sin_horario, cambios.get("horario"))
     jornada = cambios["jornada"] if "jornada" in cambios else None
     sede = cambios["sede"] if "sede" in cambios else None
     con.execute("""UPDATE grupos SET cupo_total = %s, cupo_libre = %s,
                    jornada = CASE WHEN %s THEN %s ELSE jornada END, sede = CASE WHEN %s THEN %s ELSE sede END,
-                   actualizado_en = now() WHERE codigo = %s""",
-                (total, libre, "jornada" in cambios, jornada, "sede" in cambios, sede, codigo))
-    if "horario" in cambios:
+                   sin_horario = %s, actualizado_en = now() WHERE codigo = %s""",
+                (total, libre, "jornada" in cambios, jornada, "sede" in cambios, sede, sin_horario, codigo))
+    if sin_horario:
+        con.execute("DELETE FROM horarios WHERE grupo = %s", (codigo,))
+    elif "horario" in cambios:
         _poner_horario(con, codigo, cambios["horario"])
 
 

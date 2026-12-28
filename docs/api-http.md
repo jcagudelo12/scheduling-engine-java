@@ -93,8 +93,8 @@ Content-Type: application/json
 | `student_id` | string | solo con `SCHED_AUTH=none` | Identificador del estudiante en la institución. Con token sale de `sub` |
 | `eligible_courses` | string[] | solo con `SCHED_AUTH=none` | Cursos que puede matricular. Los repetidos se ignoran. Con token salen de `courses` |
 | `avoid` | objeto[] | no | Ventanas que el estudiante prefiere evitar. Mismo formato que `slots` de la respuesta: `day` (`monday` … `sunday`, sin distinguir mayúsculas), `start_minute` y `end_minute` (`[inicio, fin)`, con `0 <= start_minute < end_minute <= 1440`). Ausente o vacío = sin preferencias |
-| `shifts` | string[] | no | **Filtro estricto.** Jornadas que el estudiante acepta, por ejemplo `["diurna", "nocturna"]`. Son los textos que la institución puso en cada grupo (campo `shift`); se comparan sin distinguir mayúsculas ni espacios en los extremos. Un grupo sin jornada queda fuera. Ausente o vacío = sin filtro. **No se combina con `allowed`** |
-| `campuses` | string[] | no | **Filtro estricto.** Sedes que acepta, por ejemplo `["Sede Norte"]` (campo `campus` del grupo). Misma comparación que `shifts`; un grupo sin sede queda fuera. Ausente o vacío = sin filtro. Se puede combinar con `shifts` o con `allowed` |
+| `shifts` | string[] | no | **Filtro estricto.** Jornadas que el estudiante acepta, por ejemplo `["diurna", "nocturna"]`. Son los textos que la institución puso en cada grupo (campo `shift`); se comparan sin distinguir mayúsculas ni espacios en los extremos. Un grupo sin jornada queda fuera, salvo que sea un [grupo sin horario](#grupos-sin-horario). Ausente o vacío = sin filtro. **No se combina con `allowed`** |
+| `campuses` | string[] | no | **Filtro estricto.** Sedes que acepta, por ejemplo `["Sede Norte"]` (campo `campus` del grupo). Misma comparación que `shifts`; un grupo sin sede queda fuera, salvo que sea un [grupo sin horario](#grupos-sin-horario). Ausente o vacío = sin filtro. Se puede combinar con `shifts` o con `allowed` |
 | `allowed` | objeto[] | no | **Filtro estricto.** Ventanas en que el estudiante **sí puede asistir**, con el mismo formato que `avoid`. Un grupo solo se acepta si **todas** sus clases caen por completo dentro de estas ventanas. Ausente o vacío = sin filtro. **No se combina con `shifts`** |
 
 | `free_days` | string[] | no | **Filtro estricto.** Días en que el estudiante **no quiere ninguna clase**, con los mismos nombres de día que `avoid` (`monday` … `sunday`, sin distinguir mayúsculas), por ejemplo `["saturday", "friday"]`. Un grupo con alguna clase en esos días queda fuera. Ausente o vacío = sin filtro. Un día desconocido o repetido, o más de 7, es un `400` |
@@ -167,6 +167,7 @@ Content-Type: application/json
 | `shift`, `campus` | Jornada y sede del grupo, tal como las envió la institución. `null` si no las informó |
 | `seats_left` | **Cupo que le quedaba al grupo** en el catálogo con que se calculó la respuesta (el mismo de `catalog_seq`). Se informa solo de los grupos que aparecen en la respuesta y se calcula después de la búsqueda; no influye en ella. Se omite si no se conoce (por ejemplo, un grupo que el estudiante ya tiene inscrito en `/alternatives`). Es el cupo que el motor *sabía*: la universidad puede haberlo llenado ya (ver `stale` y [Sugerencias viejas](../bench/results/dia-de-matricula.md#sugerencias-viejas-de-dónde-viene-el-retraso-y-qué-lo-reduce-2026-12-13)) |
 | `almost_full` | `true` si `seats_left` es `SCHED_ALMOST_FULL_SEATS` o menos (**2 por defecto**; `0` = nunca). Es una señal para el cliente (por ejemplo, avisar "casi lleno" antes de inscribirse), no cambia el orden ni descarta nada. Se omite junto con `seats_left` |
+| `slots` | Franjas semanales del grupo. **Llega vacío (`[]`)** en un [grupo sin horario](#grupos-sin-horario), por ejemplo uno virtual asincrónico |
 | `slots[].day` | `monday` … `sunday` |
 | `slots[].start_minute`, `end_minute` | Minutos desde la medianoche. La franja es `[inicio, fin)`: 360–480 es de 06:00 a 08:00, y una clase que termina a las 08:00 no se cruza con otra que empieza a las 08:00 |
 
@@ -228,7 +229,8 @@ trae un grupo que el estudiante filtró.
   `diurna`, `nocturna`, `sabatina`, `Sede Norte`). El motor no las calcula desde las horas ni
   conoce una lista fija: el cliente debe usar los mismos nombres que la institución
   ([contrato](contrato-institucion.md#datos)). Un grupo al que la institución no le puso
-  jornada queda fuera cuando el estudiante filtra por jornada; con la sede, igual.
+  jornada queda fuera cuando el estudiante filtra por jornada; con la sede, igual (la excepción son los
+  [grupos sin horario](#grupos-sin-horario)).
 - **Franjas permitidas (`allowed`).** Un grupo se acepta solo si **cada una** de sus clases
   queda **entera** dentro de las ventanas permitidas. Las ventanas del mismo día que se tocan o se
   solapan se unen primero: permitir 06:00–07:00 y 07:00–08:00 acepta una clase de 06:00 a 08:00.
@@ -253,6 +255,21 @@ trae un grupo que el estudiante filtró.
   funcionando igual (ordena) y se puede usar con cualquier filtro.
 - En [`/alternatives`](#post-alternatives) los grupos que el estudiante ya tiene **inscritos**
   (`enrolled`) quedan exentos de los filtros.
+
+#### Grupos sin horario
+
+Un grupo **sin franjas** (`"slots": []`), por ejemplo uno virtual asincrónico, no ocupa tiempo: no se cruza con
+ningún otro ([ADR 0022](adr/0022-grupos-sin-horario.md)). Los filtros lo tratan así:
+
+| Filtro | ¿Pasa? |
+|---|---|
+| `allowed`, `free_days`, `max_daily_minutes` | Siempre: no tiene clases que revisar |
+| `shifts` | Sí, si no tiene jornada. Si la tiene, debe estar en la lista |
+| `campuses` | Sí, si no tiene sede. Si la tiene (por ejemplo `"Virtual"`), debe estar en la lista |
+
+En los criterios de orden aporta 0 días y 0 huecos y no cuenta en los cambios de sede; por eso, con `days`
+primero, las combinaciones que lo usan salen arriba. No hay todavía un filtro propio para pedir o evitar los
+virtuales: si la institución les pone la sede "Virtual", el estudiante puede incluirla o no en `campuses`.
 
 ### Tiempo máximo de búsqueda
 

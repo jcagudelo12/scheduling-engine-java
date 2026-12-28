@@ -223,9 +223,11 @@ de 0 si algo falla (y muestra el registro de cada servicio). Comprueba, en este 
 2. El **catálogo de la universidad llega al motor**: `/combinations` devuelve grupos que existen en la universidad, con su horario y cupo.
 3. Un **cambio de cupo** hecho por la API de administración se refleja en el motor en pocos segundos (y al restaurarlo, vuelve).
 4. Un **cambio de horario** se refleja (aparece y desaparece un cruce entre dos grupos).
-5. El **flujo del estudiante**: login → combinaciones → inscripción de la combinación en la universidad; el motor ve los cupos agotados;
+5. Un **grupo virtual sin horario** creado por la administración llega al motor con `slots` vacío, y el filtro por sede no lo descarta
+   ([ADR 0022](docs/adr/0022-grupos-sin-horario.md)).
+6. El **flujo del estudiante**: login → combinaciones → inscripción de la combinación en la universidad; el motor ve los cupos agotados;
    otro estudiante que intenta los mismos grupos recibe `sin_cupo` y no queda inscrito en nada.
-6. El SDK publica sus [métricas](sdk/README.md#métricas-para-prometheus).
+7. El SDK publica sus [métricas](sdk/README.md#métricas-para-prometheus).
 
 Se ejecuta también en la integración continua (trabajo `e2e` de [`ci.yml`](.github/workflows/ci.yml)), después de construir las imágenes.
 

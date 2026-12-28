@@ -24,6 +24,8 @@ CREATE TABLE grupos (
     cupo_libre     INT         NOT NULL,
     jornada        VARCHAR(64) NULL,
     sede           VARCHAR(64) NULL,
+    -- 1 = grupo sin horario a propósito (virtual asincrónico, ADR 0022): no tiene filas en horarios.
+    sin_horario    TINYINT(1)  NOT NULL DEFAULT 0 CHECK (sin_horario IN (0, 1)),
     -- Última modificación, en UTC y con microsegundos. TIMESTAMP(6) se actualiza sola en cada UPDATE (la API de la
     -- universidad no tiene que acordarse). Si su tabla ya tiene otra columna de "última modificación", úsela en la vista.
     actualizado_en TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),

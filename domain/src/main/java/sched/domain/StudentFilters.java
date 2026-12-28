@@ -14,7 +14,7 @@ import java.util.Set;
  *
  * <ul>
  *   <li>{@code shifts}: jornadas que acepta. Solo pasan los grupos cuya jornada está en la lista
- *       (sin distinguir mayúsculas ni espacios en los extremos); un grupo sin jornada no pasa.
+ *       (sin distinguir mayúsculas ni espacios en los extremos); un grupo con franjas pero sin jornada no pasa.
  *   <li>{@code campuses}: igual, con la sede.
  *   <li>{@code allowed}: ventanas en que el estudiante puede asistir. Un grupo pasa solo si
  *       <b>todas</b> sus franjas quedan contenidas por completo en las ventanas. Las ventanas del
@@ -29,6 +29,11 @@ import java.util.Set;
  *       combinación incluye todos los cursos pedidos, así que no depende de los grupos: se evalúa una vez con
  *       {@link #meetsMinCredits}.
  * </ul>
+ *
+ * <p><b>Grupos sin franjas</b> (sin horario fijo, por ejemplo un virtual asincrónico; ADR 0022): no ocupan tiempo,
+ * así que las ventanas permitidas, los días libres y el tope diario no los descartan. La jornada y la sede solo se les
+ * exigen si las declaran: sin jornada pasan el filtro de jornada y sin sede el de sede; si las declaran (por ejemplo
+ * la sede "Virtual"), deben estar en la lista, como en cualquier grupo.
  *
  * <p>Los filtros se combinan con "y". Jornada y franjas permitidas son excluyentes: pedir las dos
  * es un error ({@link IllegalArgumentException}); la sede sí se puede combinar con cualquiera.
@@ -75,10 +80,10 @@ public record StudentFilters(
 
     /** {@code true} si el grupo cumple todos los filtros activos. */
     public boolean admits(Section section) {
-        if (!shifts.isEmpty() && !shifts.contains(key(section.shift()))) {
+        if (!shifts.isEmpty() && !accepts(shifts, section.shift(), section)) {
             return false;
         }
-        if (!campuses.isEmpty() && !campuses.contains(key(section.campus()))) {
+        if (!campuses.isEmpty() && !accepts(campuses, section.campus(), section)) {
             return false;
         }
         if (!allowed.isEmpty()) {
@@ -97,6 +102,11 @@ public record StudentFilters(
         }
         // Un grupo que él solo ya pasa del tope de un día no cabe en ninguna combinación.
         return maxDailyMinutes == 0 || section.weekSpans().maxDayMinutes() <= maxDailyMinutes;
+    }
+
+    /** Jornada o sede: está en la lista, o el grupo no tiene franjas y tampoco declara ese dato. */
+    private static boolean accepts(Set<String> wanted, String value, Section section) {
+        return value.isEmpty() && section.slots().isEmpty() || wanted.contains(key(value));
     }
 
     private static String key(String text) {

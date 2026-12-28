@@ -32,14 +32,15 @@ import sched.solver.ForwardCheckingSolver;
  */
 class PriorityByCoursePropertiesTest {
 
-    /** 2 a 5 cursos con 1 a 3 grupos cada uno en pocos bloques (hay muchos cruces), y una prioridad aleatoria. */
+    /** 2 a 5 cursos con 1 a 3 grupos cada uno en pocos bloques (hay muchos cruces;
+     * un bloque negativo es un grupo sin franjas), y una prioridad aleatoria. */
     record Scenario(List<List<Integer>> blocks, long seed) {
     }
 
     @Provide
     Arbitrary<Scenario> scenarios() {
         Arbitrary<List<Integer>> perCourse = Arbitraries.integers().between(1, 3).flatMap(n ->
-                Arbitraries.integers().between(0, 5).list().ofSize(n));
+                Arbitraries.integers().between(-2, 5).list().ofSize(n));
         return Arbitraries.integers().between(2, 5).flatMap(courses ->
                 perCourse.list().ofSize(courses).flatMap(blocks ->
                         Arbitraries.longs().map(seed -> new Scenario(blocks, seed))));
@@ -48,7 +49,7 @@ class PriorityByCoursePropertiesTest {
     private static Section section(int course, int group, int block) {
         int start = 420 + block * 60;
         return new Section(new SectionId("C" + course + "-" + group), new CourseId("C" + course),
-                List.of(TimeSlot.of(Weekday.MONDAY, start, start + 60).orElseThrow()), 30);
+                block < 0 ? List.of() : List.of(TimeSlot.of(Weekday.MONDAY, start, start + 60).orElseThrow()), 30);
     }
 
     /** ¿Existe una elección de un grupo por curso, sin cruces? (recursión simple, sin el solver) */
