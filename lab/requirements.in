@@ -2,5 +2,5 @@
 # Dependencias DIRECTAS; requirements.txt se genera a partir de este archivo (ver CONTRIBUTING.md, "Dependencias de Python").
 # Ojo: requirements.txt se genera para Python 3.14 (el de la CI), pero la imagen (Dockerfile) usa el Python 3.12 de Ubuntu;
 # después de regenerarlo, comprueba también que la imagen se construye (lab/start.sh).
-streamlit==1.68.0
+streamlit==1.69.0
 pytest==9.2.0

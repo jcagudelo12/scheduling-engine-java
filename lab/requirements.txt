@@ -86,7 +86,7 @@ rpds-py==2026.12.2
     #   referencing
 starlette==1.11.2
     # via streamlit
-streamlit==1.68.0
+streamlit==1.69.0
     # via -r requirements.in
 typing-extensions==4.16.0
     # via
