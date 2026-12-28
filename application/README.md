@@ -11,7 +11,7 @@ Paquete `sched.application` (`src/main/java/sched/application/`):
 
 | Clase | Cuándo se ejecuta | Qué hace |
 |---|---|---|
-| `GenerateCombinations` | `POST /combinations` | Lee la réplica y llama al solver; verifica el tope de créditos y aplica `avoid` como costo |
+| `GenerateCombinations` | `POST /combinations` | Lee la réplica y llama al solver; verifica el tope de créditos (el propio del estudiante o el del periodo) y aplica `avoid` como costo |
 | `EmptyReason` | (dato de la respuesta) | Por qué una respuesta vacía lo está aunque los cursos tengan grupos (hoy, `min_credits` no alcanzado) |
 | `SuggestAlternatives` | `POST /alternatives` | Con la selección actual, propone combinaciones que cambian lo mínimo (distancia y luego penalización, o los criterios de orden del estudiante si los eligió) |
 | `IngestCatalog` | `LoadCatalog` (gRPC) | Escribe la carga completa en el historial |

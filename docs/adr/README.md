@@ -30,6 +30,8 @@ notas fechadas o lo reemplaza otro. Términos técnicos: [conceptos-base.md](../
 | [0020](0020-prioridad-por-materia-en-combinaciones.md) | Quitar las materias menos importantes cuando no caben todas (prioridad por materia en `/combinations` y, por nota, en `/alternatives`) | Aceptado |
 | [0021](0021-probar-el-minimo-de-dias-y-buscar-por-conjuntos-de-dias.md) | Probar el mínimo de días desde la raíz y buscar conjunto de días por conjunto de días (criterios con `days` primero) | Aceptado |
 | [0022](0022-grupos-sin-horario.md) | Aceptar grupos sin horario fijo (virtuales asincrónicos), marcados de forma explícita por la universidad | Aceptado |
+| [0023](0023-teoria-y-laboratorio-por-separado.md) | Elegir por separado los componentes de una materia (teoría y laboratorio) | Propuesto (sin implementar) |
+| [0024](0024-tope-de-creditos-por-estudiante.md) | Firmar en el token un tope de créditos propio de cada estudiante, que reemplaza el del periodo | Aceptado |
 
 Los ADR 0008 a 0011 salen del [análisis de calidad](../calidad/README.md) (escenarios E1 a E5).
 

@@ -225,9 +225,12 @@ de 0 si algo falla (y muestra el registro de cada servicio). Comprueba, en este 
 4. Un **cambio de horario** se refleja (aparece y desaparece un cruce entre dos grupos).
 5. Un **grupo virtual sin horario** creado por la administración llega al motor con `slots` vacío, y el filtro por sede no lo descarta
    ([ADR 0022](docs/adr/0022-grupos-sin-horario.md)).
-6. El **flujo del estudiante**: login → combinaciones → inscripción de la combinación en la universidad; el motor ve los cupos agotados;
+6. Un **tope de créditos propio** de un estudiante, fijado por la administración y menor que lo que suman sus asignaturas, llega al
+   motor en su token (`422 credit_limit_exceeded`); al quitarlo vuelven las combinaciones
+   ([ADR 0024](docs/adr/0024-tope-de-creditos-por-estudiante.md)).
+7. El **flujo del estudiante**: login → combinaciones → inscripción de la combinación en la universidad; el motor ve los cupos agotados;
    otro estudiante que intenta los mismos grupos recibe `sin_cupo` y no queda inscrito en nada.
-7. El SDK publica sus [métricas](sdk/README.md#métricas-para-prometheus).
+8. El SDK publica sus [métricas](sdk/README.md#métricas-para-prometheus).
 
 Se ejecuta también en la integración continua (trabajo `e2e` de [`ci.yml`](.github/workflows/ci.yml)), después de construir las imágenes.
 
@@ -363,7 +366,7 @@ Qué debe hacer la institución: [contrato](docs/contrato-institucion.md#segurid
 **Funciona hoy** (todo cubierto por pruebas que corren en `./mvnw verify` y pruebas de Python):
 
 - Carga completa y cambios incrementales del catálogo por gRPC con mTLS; historial en NATS JetStream y varias instancias de consulta.
-- `POST /combinations` y `POST /alternatives` con token JWT EdDSA, preferencias `avoid`, **filtros estrictos** (jornada, sede, franjas en que puede asistir, días libres, máximo de minutos de clase por día y mínimo de créditos), tope de créditos y tiempo máximo de búsqueda. En `/combinations`, el estudiante puede marcar qué materias aceptaría **quitar y en qué orden** (`drop_order`): si no hay horario con todas, el motor devuelve el mejor con las más importantes que sí quepan y dice cuáles quitó (`dropped_courses`, [ADR 0020](docs/adr/0020-prioridad-por-materia-en-combinaciones.md)).
+- `POST /combinations` y `POST /alternatives` con token JWT EdDSA, preferencias `avoid`, **filtros estrictos** (jornada, sede, franjas en que puede asistir, días libres, máximo de minutos de clase por día y mínimo de créditos), tope de créditos (el del periodo o uno [propio del estudiante](docs/adr/0024-tope-de-creditos-por-estudiante.md)) y tiempo máximo de búsqueda. En `/combinations`, el estudiante puede marcar qué materias aceptaría **quitar y en qué orden** (`drop_order`): si no hay horario con todas, el motor devuelve el mejor con las más importantes que sí quepan y dice cuáles quitó (`dropped_courses`, [ADR 0020](docs/adr/0020-prioridad-por-materia-en-combinaciones.md)).
 - Las *k* mejores combinaciones **exactas** con ramificación y poda, con *k* = `SCHED_MAX_COMBINATIONS` (**5 por defecto**). Sin criterios del estudiante, el orden por defecto es **"más cupo primero"** (`SCHED_DEFAULT_CRITERIA=seats`, [ADR 0019](docs/adr/0019-orden-por-defecto-mas-cupo-primero.md); con la penalización de `avoid` antes si la pidió) y cada grupo trae su cupo (`seats_left`, `almost_full`); los filtros estrictos descartan grupos antes de buscar ([ADR 0013](docs/adr/0013-filtros-estrictos-del-estudiante.md)).
 - Calentamiento de la JVM antes de `/ready`, métricas Prometheus en un puerto aparte, logs en JSON con id de correlación.
 - Cliente web de demostración en `/app/`, simulador (institución simulada, ráfaga de cupos, experimento estadístico), microbenchmarks y prueba de carga.

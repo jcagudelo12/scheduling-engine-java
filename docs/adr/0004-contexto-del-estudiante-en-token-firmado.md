@@ -114,3 +114,9 @@ Medición (JMH, `JwtVerifyBenchmark`, esta máquina, token de 6 cursos, microseg
 `SCHED_AUTH=none` ya no basta con una advertencia en el log: ahora impide arrancar los roles que atienden
 consultas, salvo que además se defina `SCHED_ALLOW_INSECURE_AUTH=true` (solo desarrollo y pruebas). Las
 instancias solo de ingesta (`SCHED_ROLE=ingest`) no lo necesitan.
+
+## Nota (2026-12-28): tope de créditos por estudiante
+
+El token puede llevar ahora el claim opcional `max_credits`, el tope de créditos propio del estudiante, como preveía la
+decisión original. Sin él sigue valiendo el tope del periodo que la institución carga en el catálogo. Detalle en el
+[ADR 0024](0024-tope-de-creditos-por-estudiante.md).
