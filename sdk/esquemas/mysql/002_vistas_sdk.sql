@@ -5,8 +5,10 @@
 --   shift, campus                jornada y sede (pueden ser NULL)
 --   day                          1 = lunes ... 7 = domingo
 --   start_minute, end_minute     minutos desde la medianoche (0..1440)
+--   no_schedule                  OPCIONAL, 0/1: 1 = sin horario a propósito (day, start_minute y end_minute nulos)
 
--- Una fila POR FRANJA HORARIA de cada grupo del periodo activo. Un grupo sin horario no aparece.
+-- Una fila POR FRANJA HORARIA de cada grupo del periodo activo. Un grupo sin horario aparece (en una sola fila, con la
+-- franja nula) solo si está marcado con sin_horario; sin la marca, no aparece.
 CREATE VIEW sdk_grupos AS
 SELECT g.codigo     AS section_id,
        g.asignatura AS course_id,
@@ -16,10 +18,12 @@ SELECT g.codigo     AS section_id,
        g.sede       AS campus,
        h.dia        AS day,
        CAST(HOUR(h.hora_inicio) * 60 + MINUTE(h.hora_inicio) AS SIGNED) AS start_minute,
-       CAST(HOUR(h.hora_fin) * 60 + MINUTE(h.hora_fin) AS SIGNED)       AS end_minute
+       CAST(HOUR(h.hora_fin) * 60 + MINUTE(h.hora_fin) AS SIGNED)       AS end_minute,
+       CAST(g.sin_horario AS SIGNED) AS no_schedule
 FROM grupos g
 JOIN periodos p ON p.codigo = g.periodo AND p.activo = 1
-JOIN horarios h ON h.grupo = g.codigo;
+LEFT JOIN horarios h ON h.grupo = g.codigo
+WHERE h.grupo IS NOT NULL OR g.sin_horario = 1;
 
 -- Asignaturas con al menos un grupo en el periodo activo, con sus créditos.
 CREATE VIEW sdk_asignaturas AS

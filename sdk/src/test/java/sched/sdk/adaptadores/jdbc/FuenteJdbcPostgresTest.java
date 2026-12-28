@@ -51,6 +51,7 @@ class FuenteJdbcPostgresTest extends FuenteJdbcContratoTest {
             }
             ejecutarScriptCompleto(c, SQL.resolve("003_permisos.sql"));
             ejecutarScriptCompleto(c, SQL.resolve("004_lectura_incremental.sql"));
+            ejecutarScriptCompleto(c, SQL.resolve("005_grupos_sin_horario.sql"));
         }
     }
 

@@ -23,6 +23,8 @@ CREATE TABLE grupos (
     cupo_libre     NUMBER(6)    NOT NULL,
     jornada        VARCHAR2(64),
     sede           VARCHAR2(64),
+    -- 1 = grupo sin horario a propósito (virtual asincrónico, ADR 0022): no tiene filas en horarios.
+    sin_horario    NUMBER(1)    DEFAULT 0 NOT NULL CHECK (sin_horario IN (0, 1)),
     -- Última modificación, en UTC y con microsegundos. Oracle no la actualiza sola: la API de la universidad (o un
     -- disparador propio) debe ponerla en cada cambio del grupo. Si su tabla ya tiene otra columna de "última
     -- modificación", úsela en la vista (convertida a UTC si es hora local).

@@ -193,6 +193,16 @@ class MotorGrpcTest {
     }
 
     @Test
+    void unGrupoSinHorarioViajaSinSlots() throws Exception {
+        Grupo virtual = new Grupo("V", "C0", 30, 10, null, null, List.of());
+        motor.cargar(1, new FotoCatalogo(Map.of("V", virtual), Map.of(), 0));
+        var seccion = cargas.get(0).get(0).getSections(0);
+        assertEquals("V", seccion.getSectionId());
+        assertEquals(0, seccion.getSlotsCount());
+        assertEquals(10, seccion.getAvailableSeats());
+    }
+
+    @Test
     void invalidArgumentEsCargaRechazadaYElRestoEsMotorNoDisponible() {
         errorDeCarga = Status.INVALID_ARGUMENT.withDescription("reglas repetidas");
         assertThrows(CargaRechazada.class, () -> motor.cargar(1, fotoDe(1, 1)));

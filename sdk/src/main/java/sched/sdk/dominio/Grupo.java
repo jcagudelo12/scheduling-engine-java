@@ -5,7 +5,8 @@ import java.util.regex.Pattern;
 
 /**
  * Un grupo (sección) de una asignatura con su horario y su cupo. Las franjas siempre están
- * ordenadas y sin repetidas, de modo que dos grupos iguales son {@code equals}.
+ * ordenadas y sin repetidas, de modo que dos grupos iguales son {@code equals}. Un grupo sin franjas es un grupo sin
+ * horario (virtual asincrónico, ADR 0022); que sea a propósito lo comprueba {@link ConstructorDeFoto}.
  *
  * @param jornada opcional ({@code null} si no hay), por ejemplo "diurna"
  * @param sede    opcional ({@code null} si no hay), por ejemplo "Sede Norte"
@@ -43,9 +44,6 @@ public record Grupo(String id, String curso, int cupo, int cuposLibres, String j
         }
         if (cupo < 0 || cuposLibres < 0) {
             return "cupo negativo";
-        }
-        if (franjas.isEmpty()) {
-            return "sin franjas horarias";
         }
         for (Franja franja : franjas) {
             String problema = franja.problema();

@@ -76,4 +76,60 @@ class ConstructorDeFotoTest {
         assertTrue(c.construir().grupos().isEmpty());
         assertEquals(1, c.descartados().size());
     }
+
+    // ---- Grupos sin horario (ADR 0022) ----
+
+    private static FilaGrupo sinFranja(String grupo, Integer marca) {
+        return new FilaGrupo(grupo, "MAT1", 30, 12, null, null, null, null, null, marca);
+    }
+
+    @Test
+    void unGrupoMarcadoSinHorarioEsValidoYNoTieneFranjas() {
+        ConstructorDeFoto c = new ConstructorDeFoto().agregar(sinFranja("V1", 1));
+        FotoCatalogo foto = c.construir();
+        assertEquals(List.of(), foto.grupos().get("V1").franjas());
+        assertEquals(12, foto.grupos().get("V1").cuposLibres());
+        assertTrue(c.descartados().isEmpty(), c.descartados().toString());
+    }
+
+    @Test
+    void conMarcaCeroONulaTodoSigueComoAntes() {
+        for (Integer marca : new Integer[] {null, 0}) {
+            ConstructorDeFoto c = new ConstructorDeFoto()
+                    .agregar(new FilaGrupo("G1", "MAT1", 30, 12, null, null, 1, 0, 60, marca))
+                    .agregar(sinFranja("V1", marca));
+            assertEquals(List.of("G1"), List.copyOf(c.construir().grupos().keySet()));
+            assertEquals(1, c.descartados().size());
+            assertTrue(c.descartados().get(0).contains("no_schedule = 1"), "dice cómo marcarlo: " + c.descartados());
+        }
+    }
+
+    @Test
+    void unaMarcaContradictoriaSeDescartaConAviso() {
+        ConstructorDeFoto c = new ConstructorDeFoto()
+                // marcado, pero con una franja completa
+                .agregar(new FilaGrupo("con-franja", "MAT1", 30, 12, null, null, 1, 0, 60, 1))
+                // marcado, pero con una franja a medias
+                .agregar(new FilaGrupo("a-medias", "MAT1", 30, 12, null, null, 1, null, null, 1))
+                // marcado en una fila y en otra no
+                .agregar(sinFranja("marcas-distintas", 1))
+                .agregar(new FilaGrupo("marcas-distintas", "MAT1", 30, 12, null, null, 1, 0, 60, 0))
+                // el mismo caso con las filas en el otro orden
+                .agregar(new FilaGrupo("al-reves", "MAT1", 30, 12, null, null, 1, 0, 60, null))
+                .agregar(sinFranja("al-reves", 1));
+        assertTrue(c.construir().grupos().isEmpty());
+        assertEquals(4, c.descartados().size(), c.descartados().toString());
+        assertTrue(c.descartados().get(0).contains("contradictorio"), c.descartados().get(0));
+        assertTrue(c.descartados().get(2).contains("marcas no_schedule distintas"), c.descartados().get(2));
+    }
+
+    @Test
+    void unaMarcaDistintaDeCeroOUnoSeDescarta() {
+        ConstructorDeFoto c = new ConstructorDeFoto()
+                .agregar(sinFranja("dos", 2))
+                .agregar(new FilaGrupo("menos-uno", "MAT1", 30, 12, null, null, 1, 0, 60, -1));
+        assertTrue(c.construir().grupos().isEmpty());
+        assertEquals(2, c.descartados().size());
+        assertTrue(c.descartados().stream().allMatch(d -> d.contains("no_schedule debe ser 0 o 1")), c.descartados().toString());
+    }
 }

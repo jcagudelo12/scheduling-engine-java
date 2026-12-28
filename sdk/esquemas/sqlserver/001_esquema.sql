@@ -23,6 +23,8 @@ CREATE TABLE grupos (
     cupo_libre     INT         NOT NULL,
     jornada        VARCHAR(64) NULL,
     sede           VARCHAR(64) NULL,
+    -- 1 = grupo sin horario a propósito (virtual asincrónico, ADR 0022): no tiene filas en horarios.
+    sin_horario    BIT         NOT NULL DEFAULT 0,
     -- Última modificación, en UTC y con precisión de 100 ns (DATETIME2). SQL Server no la actualiza sola: la API de la
     -- universidad (o un disparador propio) debe poner SYSUTCDATETIME() en cada cambio del grupo. Si su tabla ya tiene
     -- otra columna de "última modificación", úsela en la vista (convertida a UTC si es hora local).

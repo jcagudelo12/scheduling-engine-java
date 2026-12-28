@@ -30,7 +30,8 @@ import sched.sdk.dominio.FotoCatalogo;
  * sdk/esquemas/&lt;base&gt;/); cada universidad puede apuntar a sus propias tablas siempre que las columnas se llamen igual:
  * <ul>
  *   <li>grupos: {@code section_id, course_id, capacity, available_seats, shift, campus, day, start_minute, end_minute},
- *       una fila por franja horaria;</li>
+ *       una fila por franja horaria, y la columna <b>opcional</b> {@code no_schedule} (0/1; ADR 0022): con 1, el grupo no
+ *       tiene horario (virtual) y llega en una sola fila con {@code day, start_minute, end_minute} nulos;</li>
  *   <li>asignaturas: {@code course_id, credits};</li>
  *   <li>reglas: {@code max_credits} (una fila; ninguna = sin tope);</li>
  *   <li>solo para la lectura incremental: <b>cambios</b>, igual que grupos pero con un parámetro {@code ?} (una marca de
@@ -47,14 +48,15 @@ import sched.sdk.dominio.FotoCatalogo;
  */
 public final class FuenteJdbc implements FuenteAcademica, OrigenIncremental, AutoCloseable {
 
-    private static final String COLUMNAS_GRUPOS = "section_id, course_id, capacity, available_seats, shift, campus, "
-            + "day, start_minute, end_minute";
-    public static final String SQL_GRUPOS = "SELECT " + COLUMNAS_GRUPOS + " FROM sdk_grupos";
+    /**
+     * {@code SELECT *} y no la lista de columnas: {@code no_schedule} es opcional, y así las vistas que no la tienen siguen
+     * funcionando sin configurar nada. Las columnas se leen por nombre.
+     */
+    public static final String SQL_GRUPOS = "SELECT * FROM sdk_grupos";
     public static final String SQL_ASIGNATURAS = "SELECT course_id, credits FROM sdk_asignaturas";
     public static final String SQL_REGLAS = "SELECT max_credits FROM sdk_reglas";
     /** {@code updated_at} se pide para medir el retraso de publicación (si una consulta propia no la trae, solo no se mide). */
-    public static final String SQL_CAMBIOS = "SELECT " + COLUMNAS_GRUPOS + ", updated_at FROM sdk_grupos_cambios "
-            + "WHERE updated_at > ?";
+    public static final String SQL_CAMBIOS = "SELECT * FROM sdk_grupos_cambios WHERE updated_at > ?";
 
     /** Tiempo máximo por consulta si no se indica otro. */
     public static final int TIEMPO_CONSULTA_MS = 5000;
@@ -189,8 +191,9 @@ public final class FuenteJdbc implements FuenteAcademica, OrigenIncremental, Aut
                 dialecto.fijarMarca(p, 1, desde, zona);
                 try (ResultSet r = p.executeQuery()) {
                     int columnaMarca = metricas == Metricas.NINGUNA ? 0 : columna(r, "updated_at");
+                    int columnaSinHorario = columna(r, "no_schedule");
                     while (r.next()) {
-                        FilaGrupo fila = fila(r);
+                        FilaGrupo fila = fila(r, columnaSinHorario);
                         constructor.agregar(fila);
                         if (columnaMarca > 0) {
                             Instant marcaGrupo = dialecto.leerMarca(r, columnaMarca, zona);
@@ -235,8 +238,9 @@ public final class FuenteJdbc implements FuenteAcademica, OrigenIncremental, Aut
         // PreparedStatement (y no Statement): el driver los prepara en el servidor tras unos usos y se ahorra
         // planificar las vistas en cada ciclo.
         try (PreparedStatement p = preparar(c, sqlGrupos); ResultSet r = p.executeQuery()) {
+            int columnaSinHorario = columna(r, "no_schedule");
             while (r.next()) {
-                constructor.agregar(fila(r));
+                constructor.agregar(fila(r, columnaSinHorario));
                 filas++;
             }
         }
@@ -335,10 +339,32 @@ public final class FuenteJdbc implements FuenteAcademica, OrigenIncremental, Aut
         return 0;
     }
 
-    private static FilaGrupo fila(ResultSet r) throws SQLException {
+    /** @param columnaSinHorario posición de {@code no_schedule}, o 0 si la consulta no la trae */
+    private static FilaGrupo fila(ResultSet r, int columnaSinHorario) throws SQLException {
         return new FilaGrupo(r.getString("section_id"), r.getString("course_id"), entero(r, "capacity"),
                 entero(r, "available_seats"), r.getString("shift"), r.getString("campus"), entero(r, "day"),
-                entero(r, "start_minute"), entero(r, "end_minute"));
+                entero(r, "start_minute"), entero(r, "end_minute"),
+                columnaSinHorario == 0 ? null : marcaSinHorario(r.getObject(columnaSinHorario)));
+    }
+
+    /**
+     * El valor de {@code no_schedule}: {@code null}, 0 o 1; cualquier otra cosa vuelve como -1 para que se descarte solo ese
+     * grupo. Se acepta un booleano porque algunos controladores devuelven así las columnas de un bit.
+     */
+    private static Integer marcaSinHorario(Object valor) {
+        if (valor == null) {
+            return null;
+        }
+        if (valor instanceof Boolean b) {
+            return b ? 1 : 0;
+        }
+        String texto = valor instanceof Number n ? new java.math.BigDecimal(n.toString()).stripTrailingZeros().toPlainString()
+                : valor.toString().strip();
+        return switch (texto) {
+            case "0" -> 0;
+            case "1" -> 1;
+            default -> -1;
+        };
     }
 
     private static Integer entero(ResultSet filas, String columna) throws SQLException {
