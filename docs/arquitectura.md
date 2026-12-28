@@ -196,7 +196,7 @@ flowchart TB
     SRV --> NB
 ```
 
-Cada carpeta tiene su propio README con qué contiene, de qué depende y cómo probarla sola: [domain](../domain/README.md), [solver](../solver/README.md), [application](../application/README.md), [proto](../proto/README.md), [adapters](../adapters/README.md), [server](../server/README.md), [sdk](../sdk/README.md), [simulation](../simulation/README.md), [benchmarks](../benchmarks/README.md), [quality](../quality/README.md) y [deploy](../deploy/README.md).
+Cada carpeta tiene su propio README con qué contiene, de qué depende y cómo probarla sola: [domain](../domain/README.md), [solver](../solver/README.md), [application](../application/README.md), [proto](../proto/README.md), [adapters](../adapters/README.md), [server](../server/README.md), [sdk](../sdk/README.md), [simulation](../simulation/README.md), [benchmarks](../benchmarks/README.md), [comparison](../comparison/README.md), [quality](../quality/README.md) y [deploy](../deploy/README.md).
 
 | Módulo | Qué contiene | Depende de |
 |---|---|---|
@@ -209,6 +209,7 @@ Cada carpeta tiene su propio README con qué contiene, de qué depende y cómo p
 | `simulation` | Institución simulada y simulador de escenarios | `application`, `solver`, `proto`, `in-memory` |
 | `sdk` | Agente que la universidad instala para enviar su catálogo ([sdk.md](sdk.md)) | `proto` (sin su `domain`) |
 | `benchmarks` | Microbenchmarks JMH del solver, del catálogo y de la verificación del token | `solver`, `domain`, `adapters/gateway-http` |
+| `comparison` | Compara el solver con buscadores externos (OR-Tools CP-SAT y Choco). Solo se construye con `-Pcomparacion` y no se despliega | `domain`, `solver`, `application`, `in-memory`, `simulation` |
 | `quality` | Reglas de arquitectura (ArchUnit) y reporte agregado de cobertura (JaCoCo). Sin código de producción | todos (solo lee sus clases) |
 
 ## Qué clase hace qué
@@ -363,6 +364,19 @@ el texto de cada licencia):
 El jar del SDK incluye la lista de sus componentes con la licencia de cada uno (`THIRD-PARTY.txt`). Las
 herramientas que solo se usan para probar o construir (por ejemplo JUnit, jqwik o JMH) no se despliegan.
 
+Tampoco se despliega el módulo [`comparison`](../comparison/README.md), que solo se construye a pedido y usa:
+
+| Componente (solo `comparison/`) | Licencia |
+|---|---|
+| OR-Tools 9.15.6755 (con sus binarios nativos) | Apache-2.0 |
+| Choco 6.0.5 | BSD-3-Clause |
+| Que traen consigo: trove4j | LGPL-2.1 |
+| jgrapht | LGPL-2.1 o EPL-2.0, a elegir |
+| JNA | LGPL-2.1 o Apache-2.0, a elegir |
+| automaton y protobuf | BSD-3-Clause |
+| jheaps y sizeof | Apache-2.0 |
+| apfloat, args4j y SLF4J | MIT |
+
 **La licencia de este repositorio todavía está por definir.** Esta sección es un resumen técnico, **no es
 asesoría legal**: antes de distribuir el producto, quien corresponda en la institución debe revisarlo.
 
@@ -377,6 +391,6 @@ asesoría legal**: antes de distribuir el producto, quien corresponda en la inst
 | Cambiar cómo se guarda el historial | Una nueva implementación de `CatalogLog`, conectada en `server` |
 | Medir algo nuevo del núcleo | Un método en el puerto `EngineMetrics` (`application`), llamado desde el caso de uso, e implementado con Micrometer en `server` (`MicrometerEngineMetrics`); documentarlo en [Observabilidad](#observabilidad) |
 | Agregar una regla de arquitectura | `quality/src/test/java/sched/architecture/ArchitectureTest.java` (los adaptadores nuevos bajo `sched.adapters` se descubren solos; no hay que registrarlos) |
-| Agregar un módulo Maven nuevo | Declararlo en el `pom.xml` raíz y añadir su línea `COPY <módulo>/pom.xml <módulo>/` en la etapa `deps` del [`Dockerfile`](../Dockerfile); si falta, la imagen no compila ([CONTRIBUTING](../CONTRIBUTING.md#módulos-nuevos-y-el-dockerfile)) |
+| Agregar un módulo Maven nuevo | Declararlo en el `pom.xml` raíz y añadir su línea `COPY <módulo>/pom.xml <módulo>/` en la etapa `deps` del [`Dockerfile`](../Dockerfile); si falta, la imagen no compila ([CONTRIBUTING](../CONTRIBUTING.md#módulos-nuevos-y-el-dockerfile)). No aplica a un módulo que va en un perfil, como `comparison` |
 
 Para las convenciones de trabajo, ver [CONTRIBUTING.md](../CONTRIBUTING.md).
