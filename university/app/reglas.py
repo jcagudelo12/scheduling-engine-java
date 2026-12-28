@@ -48,6 +48,15 @@ def asignaturas_habilitadas(con, estudiante: str) -> list[dict]:
            ORDER BY a.codigo""", (estudiante,)).fetchall()
 
 
+def tope_efectivo(propio: int | None, periodo: dict | None) -> int:
+    """El tope de créditos que rige para un estudiante (0 = sin tope). Si tiene uno propio (estudiantes.max_creditos), REEMPLAZA
+    al del periodo, sea mayor, menor o aunque el periodo no tenga tope (ADR 0024). Es la ÚNICA regla del tope: la usan la
+    inscripción, el lote y «mis inscripciones»."""
+    if propio is not None:
+        return propio
+    return periodo["max_creditos"] if periodo else 0
+
+
 def total_creditos(filas: list[dict], periodo: str | None = None) -> int:
     """Suma los créditos de unas inscripciones (filas con `creditos`). Con `periodo`, solo las de ese periodo (filas con `periodo`).
     Es la ÚNICA suma de créditos: la usan la inscripción, el lote y «mis inscripciones»."""
@@ -62,14 +71,19 @@ _HORARIO_JSON = """COALESCE((SELECT json_agg(json_build_object('dia', h.dia, 'in
 
 
 def inscripciones_de(con, estudiante: str) -> dict:
-    """«Mis inscripciones»: el periodo activo (o None), los créditos y cada inscripción con su horario, en 2 consultas."""
+    """«Mis inscripciones»: el periodo activo (o None), los créditos, el tope que rige para el estudiante y cada inscripción
+    con su horario, en 2 consultas."""
     filas = con.execute(
         """SELECT i.grupo, g.asignatura, a.nombre AS asignatura_nombre, a.creditos, g.jornada, g.sede, g.sin_horario, i.creada_en, """
         + _HORARIO_JSON.format(g="i.grupo") + """
            FROM inscripciones i JOIN grupos g ON g.codigo = i.grupo JOIN asignaturas a ON a.codigo = g.asignatura
            WHERE i.estudiante = %s ORDER BY g.asignatura""", (estudiante,)).fetchall()
-    activo = con.execute("SELECT codigo, max_creditos FROM periodos WHERE activo").fetchone()
-    return {"periodo": activo, "creditos": total_creditos(filas), "inscripciones": filas}
+    # Una fila siempre, haya o no periodo activo: el periodo y, de paso, el tope propio del estudiante.
+    fila = con.execute("""SELECT p.codigo, p.max_creditos, (SELECT max_creditos FROM estudiantes WHERE codigo = %s) AS propio
+                          FROM (SELECT) AS una LEFT JOIN periodos p ON p.activo""", (estudiante,)).fetchone()
+    activo = {"codigo": fila["codigo"], "max_creditos": fila["max_creditos"]} if fila["codigo"] is not None else None
+    return {"periodo": activo, "creditos": total_creditos(filas), "tope_creditos": tope_efectivo(fila["propio"], activo),
+            "inscripciones": filas}
 
 
 def grupos_de_asignatura(con, codigo: str) -> dict:
@@ -108,7 +122,8 @@ def _inscribir_ordenados(con, estudiante: str, grupos: list[str], en_lote: bool)
         return ErrorNegocio(e.motivo, f"No se inscribió ningún grupo. {e.detalle} (grupo {grupo})", e.codigo, grupo)
 
     # Se bloquea primero al estudiante (dos pedidos suyos a la vez se turnan) y luego los grupos (el cupo).
-    est = con.execute("SELECT codigo, programa, semestre FROM estudiantes WHERE codigo = %s FOR UPDATE", (estudiante,)).fetchone()
+    est = con.execute("SELECT codigo, programa, semestre, max_creditos FROM estudiantes WHERE codigo = %s FOR UPDATE",
+                      (estudiante,)).fetchone()
     if not est:
         raise falla(ErrorNegocio(Motivo.NO_EXISTE, "El estudiante no existe.", "estudiante_no_existe"), grupos[0])
     existentes = {f["codigo"]: f for f in con.execute(
@@ -132,6 +147,8 @@ def _inscribir_ordenados(con, estudiante: str, grupos: list[str], en_lote: bool)
     inscrito_en = {p["asignatura"]: p["grupo"] for p in previas}   # asignatura -> grupo
     mias = [p["grupo"] for p in previas]
     usados = total_creditos(previas, activo["codigo"]) if activo else 0
+    tope = tope_efectivo(est["max_creditos"], activo)
+    nombre_tope = "el tope de créditos del periodo" if est["max_creditos"] is None else "tu tope de créditos"
     hechas = []
     for grupo in grupos:
         g = existentes.get(grupo)
@@ -154,9 +171,9 @@ def _inscribir_ordenados(con, estudiante: str, grupos: list[str], en_lote: bool)
             choque = next((m for m in sorted(mias) if _chocan(franjas[grupo], franjas[m])), None)
             if choque:
                 raise ErrorNegocio(Motivo.CONFLICTO, f"El horario choca con tu grupo {choque}.", "choque_de_horario")
-            if activo["max_creditos"] > 0 and usados + g["creditos"] > activo["max_creditos"]:
-                raise ErrorNegocio(Motivo.INVALIDO, f"Superarías el tope de créditos del periodo: llevas {usados}, esta asignatura suma "
-                                                    f"{g['creditos']} y el tope es {activo['max_creditos']}.", "tope_de_creditos")
+            if tope > 0 and usados + g["creditos"] > tope:
+                raise ErrorNegocio(Motivo.INVALIDO, f"Superarías {nombre_tope}: llevas {usados}, esta asignatura suma "
+                                                    f"{g['creditos']} y el tope es {tope}.", "tope_de_creditos")
             if g["cupo_libre"] <= 0:
                 raise ErrorNegocio(Motivo.CONFLICTO, "El grupo no tiene cupo.", "sin_cupo")
         except ErrorNegocio as e:
@@ -298,6 +315,13 @@ def borrar_grupo(con, codigo: str, forzar: bool) -> int:
 def poner_creditos(con, codigo: str, creditos: int) -> None:
     if not con.execute("UPDATE asignaturas SET creditos = %s WHERE codigo = %s", (creditos, codigo)).rowcount:
         raise ErrorNegocio(Motivo.NO_EXISTE, f"La asignatura {codigo} no existe.")
+
+
+def poner_tope_de_estudiante(con, estudiante: str, max_creditos: int | None) -> None:
+    """Fija (o quita, con None) el tope propio. No toca las inscripciones: si queda por debajo de lo ya inscrito, solo impide
+    agregar más. El UPDATE bloquea la fila del estudiante, así que se turna con sus inscripciones en curso."""
+    if not con.execute("UPDATE estudiantes SET max_creditos = %s WHERE codigo = %s", (max_creditos, estudiante)).rowcount:
+        raise ErrorNegocio(Motivo.NO_EXISTE, f"El estudiante {estudiante} no existe.")
 
 
 def poner_tope_creditos(con, max_creditos: int) -> str:

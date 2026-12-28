@@ -6,6 +6,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, PlainSerializer
 
 from .reglas import MAX_LOTE
+from .tokens import MAX_CREDITOS
 
 ID = r"^[A-Za-z0-9._-]{1,64}$"
 TEXTO = r"^[^\x00-\x1f\x7f]{1,64}$"   # jornada y sede: libre, hasta 64 caracteres, sin caracteres de control
@@ -68,6 +69,11 @@ class Tope(BaseModel):
     max_creditos: int = Field(ge=0, description="0 = sin tope")
 
 
+class TopeEstudiante(BaseModel):
+    max_creditos: int | None = Field(strict=True, ge=1, le=MAX_CREDITOS,
+                                     description="Tope propio del estudiante; `null` lo quita (vuelve a regir el del periodo)")
+
+
 # ------------------------------------------------------------------ respuestas (el JSON es el de siempre)
 class Salud(BaseModel):
     estado: str
@@ -126,6 +132,7 @@ class InscripcionSalida(BaseModel):
 class MisInscripciones(BaseModel):
     periodo: Periodo | None
     creditos: int
+    tope_creditos: int = Field(description="Tope que rige para este estudiante (el propio o el del periodo); 0 = sin tope")
     inscripciones: list[InscripcionSalida]
 
 
@@ -176,3 +183,8 @@ class CreditosCambiados(BaseModel):
 class TopeCambiado(BaseModel):
     periodo: str
     max_creditos: int
+
+
+class TopeDeEstudianteCambiado(BaseModel):
+    estudiante: str
+    max_creditos: int | None

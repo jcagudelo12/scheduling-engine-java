@@ -16,7 +16,7 @@ Paquete `sched.domain` (`src/main/java/sched/domain/`):
 | `WeekSpans` | Las franjas de un grupo como intervalos ordenados de la semana, calculados una vez al crear el `Section` (es decir, al entrar al catálogo); el solver los usa para saber si dos grupos se cruzan |
 | `Schedule` | Una combinación: un grupo por curso, sin cruces |
 | `StudentContext`, `StudentId`, `Preferences` | Lo que se sabe del estudiante en una solicitud: id, cursos habilitados y ventanas `avoid` |
-| `EnrollmentRules` | Reglas del periodo definidas por la institución (tope de créditos) |
+| `EnrollmentRules` | Reglas del periodo definidas por la institución (tope de créditos) y qué tope se aplica a cada estudiante |
 | `CatalogEvent`, `CatalogChange`, `ApplyOutcome`, `SequenceGapException` | Los cambios incrementales (`seats_changed`, `section_upserted`, `section_removed`), su resultado y el error de hueco de `seq` |
 
 Los objetos son **inmutables** (`record`; `Section` es una clase inmutable porque guarda además las franjas precalculadas). Los términos están en el [glosario](../docs/glosario.md#dominio).

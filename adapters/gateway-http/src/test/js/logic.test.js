@@ -91,7 +91,7 @@ test('conflictos, créditos y franjas en texto', () => {
   }), ['Cruce de horario entre A-01 y B-01.']);
   assert.deepEqual(conflictsText(undefined), []);
   assert.equal(creditsText(7, 18), 'Créditos: 7 de 18');
-  assert.match(creditsText(7, 0), /no tiene tope/);
+  assert.match(creditsText(7, 0), /no tienes tope/);
   assert.equal(slotsText([{ day: 'monday', start_minute: 360, end_minute: 480 }, { day: 'wednesday', start_minute: 360, end_minute: 480 }]),
     'Lun 06:00–08:00, Mié 06:00–08:00');
 });
@@ -109,7 +109,8 @@ test('mensajes para 400, 401, 413, 422 y 503', () => {
   assert.match(errorMessage({ status: 401, body: '{"error":"unauthorized"}' }).detail, /token/);
   assert.equal(errorMessage({ status: 400, body: '{"error":"invalid_request","message":"se requiere al menos una asignatura"}' }).detail,
     'se requiere al menos una asignatura');
-  assert.match(errorMessage({ status: 422, body: '{"error":"credit_limit_exceeded","total_credits":21,"max_credits":18}' }).detail, /21 créditos.*18/);
+  assert.match(errorMessage({ status: 422, body: '{"error":"credit_limit_exceeded","total_credits":21,"max_credits":18}' }).detail, /21 créditos.*tu tope es 18/);
+  assert.match(errorMessage({ status: 422, body: '{}' }).detail, /tu tope de créditos/);
   assert.match(errorMessage({ status: 503, body: 'el catálogo aún no se ha cargado' }).title, /no disponible/);
   assert.match(errorMessage({ status: 413, body: '' }).title, /grande/);
   assert.match(errorMessage({ status: 500, body: '<html>' }).detail, /500/);

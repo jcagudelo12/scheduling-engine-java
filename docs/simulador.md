@@ -94,8 +94,11 @@ java -jar simulation/target/sched-simulation.jar keygen --out /tmp/sched-keys --
 
 # Un token (iat = ahora, exp = ahora + ttl; ttl por defecto 600 s)
 java -jar simulation/target/sched-simulation.jar token --key /tmp/sched-keys/dev-1.key --kid dev-1 \
-  --student est-001 --courses MAT101,FIS101 --iss institucion-dev --aud sched-engine [--ttl 600]
+  --student est-001 --courses MAT101,FIS101 --iss institucion-dev --aud sched-engine [--ttl 600] [--max-credits 21]
 ```
+
+Con `--max-credits` (de 1 a 500) el token lleva un tope de créditos propio del estudiante
+([ADR 0024](adr/0024-tope-de-creditos-por-estudiante.md)); sin él vale el del periodo.
 
 Son herramientas de **desarrollo**: la llave privada vive en un archivo local. En producción
 firma la institución con su propia llave.

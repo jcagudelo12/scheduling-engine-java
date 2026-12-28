@@ -52,6 +52,21 @@ class DevAuthTest {
     }
 
     @Test
+    void maxCreditsIsOnlySignedWhenRequested() throws Exception {
+        DevAuth.keygen(dir, "dev-1");
+        Instant now = Instant.parse("2026-11-22T12:00:00Z");
+        for (Integer maxCredits : new Integer[] {null, 21}) {
+            String token = DevAuth.token(dir.resolve("dev-1.key"), "dev-1", "est-001", List.of("MAT101"), maxCredits,
+                    "institucion-dev", "sched-engine", 600, now);
+            JsonNode claims = new JsonMapper().readTree(Base64.getUrlDecoder().decode(token.split("\\.")[1]));
+            assertEquals(maxCredits != null, claims.has("max_credits"));
+            if (maxCredits != null) {
+                assertEquals(21, claims.get("max_credits").asInt());
+            }
+        }
+    }
+
+    @Test
     void keygenDoesNotOverwriteAndValidatesTheKid() throws Exception {
         DevAuth.keygen(dir, "dev-1");
 

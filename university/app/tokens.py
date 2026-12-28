@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
 MAX_ASIGNATURAS = 12   # tope de `courses` que acepta el motor
+MAX_CREDITOS = 500     # mayor `max_credits` que acepta el motor (ADR 0024); el menor es 1
 
 
 class TokenInvalido(Exception):
@@ -37,16 +38,24 @@ def cargar_llave(ruta) -> Ed25519PrivateKey:
 
 
 def firmar(llave: Ed25519PrivateKey, *, kid: str, iss: str, aud: str, sub: str, courses: list[str],
-           ttl: int = 600, ahora: int | None = None) -> tuple[str, int]:
-    """Devuelve (token, exp). El motor exige exp - iat <= 900 s y como máximo 12 asignaturas."""
+           max_credits: int | None = None, ttl: int = 600, ahora: int | None = None) -> tuple[str, int]:
+    """Devuelve (token, exp). El motor exige exp - iat <= 900 s y como máximo 12 asignaturas.
+
+    `max_credits` es el tope de créditos propio del estudiante: si es None, el claim no se incluye y el motor usa el del periodo."""
     if not 0 < ttl <= 900:
         raise ValueError("ttl debe estar entre 1 y 900 segundos")
     if len(courses) > MAX_ASIGNATURAS:
         raise ValueError(f"el token admite como máximo {MAX_ASIGNATURAS} asignaturas")
+    # El motor responde 401 a un valor fuera de rango o que no sea un entero (True no lo es, aunque Python diga que sí).
+    if max_credits is not None and (type(max_credits) is not int or not 1 <= max_credits <= MAX_CREDITOS):
+        raise ValueError(f"max_credits debe ser un entero entre 1 y {MAX_CREDITOS}")
     iat = int(time.time()) if ahora is None else ahora
     exp = iat + ttl
     cabecera = _json({"alg": "EdDSA", "typ": "JWT", "kid": kid})
-    cuerpo = _json({"iss": iss, "aud": aud, "sub": sub, "courses": courses, "iat": iat, "exp": exp})
+    claims = {"iss": iss, "aud": aud, "sub": sub, "courses": courses, "iat": iat, "exp": exp}
+    if max_credits is not None:
+        claims["max_credits"] = max_credits
+    cuerpo = _json(claims)
     firmado = f"{_b64(cabecera)}.{_b64(cuerpo)}"
     return f"{firmado}.{_b64(llave.sign(firmado.encode()))}", exp
 

@@ -401,4 +401,33 @@ class JwtVerifierTest {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> new JwtVerifier(Map.of("k1", rsaKey), settings));
     }
+
+    @Test
+    void maxCreditsIsOptionalAndNullMeansAbsent() throws Exception {
+        assertEquals(0, verifier.verify(token(claims())).maxCredits());
+
+        var c = claims();
+        c.put("max_credits", null);
+        assertEquals(0, verifier.verify(token(c)).maxCredits());
+    }
+
+    @Test
+    void maxCreditsAcceptsIntegersFromOneToFiveHundred() throws Exception {
+        for (int value : new int[] {1, 18, 500}) {
+            var c = claims();
+            c.put("max_credits", value);
+            assertEquals(value, verifier.verify(token(c)).maxCredits());
+        }
+    }
+
+    @Test
+    void anyOtherMaxCreditsRejectsTheToken() {
+        Object[] invalid = {0, -1, 501, 2_147_483_648L, new java.math.BigInteger("99999999999999999999"), 18.5, 18.0,
+                "18", "", true, false, java.util.List.of(18), java.util.Map.of()};
+        for (Object value : invalid) {
+            var c = claims();
+            c.put("max_credits", value);
+            assertEquals(Reason.MAX_CREDITS, rejected(token(c)), String.valueOf(value));
+        }
+    }
 }

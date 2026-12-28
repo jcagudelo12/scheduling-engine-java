@@ -115,6 +115,7 @@
     "max_creditos": 7
    },
    "creditos": 0,
+   "tope_creditos": 7,
    "inscripciones": []
   }
  },
@@ -362,6 +363,7 @@
     "max_creditos": 7
    },
    "creditos": 6,
+   "tope_creditos": 7,
    "inscripciones": [
     {
      "grupo": "mat-a",
@@ -666,6 +668,80 @@
   }
  },
  {
+  "paso": "admin tope estudiante",
+  "estado": 200,
+  "cuerpo": {
+   "estudiante": "E000001",
+   "max_creditos": 12
+  }
+ },
+ {
+  "paso": "mis inscripciones con tope propio",
+  "estado": 200,
+  "cuerpo": {
+   "periodo": {
+    "codigo": "2027-1",
+    "max_creditos": 9
+   },
+   "creditos": 4,
+   "tope_creditos": 12,
+   "inscripciones": [
+    {
+     "grupo": "mat-a",
+     "asignatura": "mat",
+     "asignatura_nombre": "Matemáticas",
+     "creditos": 4,
+     "jornada": "mañana",
+     "sede": "Norte",
+     "creada_en": "<fecha>+00:00",
+     "horario": [
+      {
+       "dia": 1,
+       "inicio": "08:00",
+       "fin": "10:00"
+      }
+     ],
+     "sin_horario": false
+    }
+   ]
+  }
+ },
+ {
+  "paso": "admin tope estudiante quitar",
+  "estado": 200,
+  "cuerpo": {
+   "estudiante": "E000001",
+   "max_creditos": null
+  }
+ },
+ {
+  "paso": "admin tope estudiante 0",
+  "estado": 422,
+  "cuerpo": {
+   "detail": [
+    {
+     "type": "greater_than_equal",
+     "loc": [
+      "body",
+      "max_creditos"
+     ],
+     "msg": "Input should be greater than or equal to 1",
+     "input": 0,
+     "ctx": {
+      "ge": 1
+     }
+    }
+   ]
+  }
+ },
+ {
+  "paso": "admin tope estudiante nada",
+  "estado": 404,
+  "cuerpo": {
+   "detail": "El estudiante NOEXISTE no existe."
+  }
+ },
+ {
   "paso": "admin borrar con inscritos",
   "estado": 409,
   "cuerpo": {
@@ -696,6 +772,7 @@
     "max_creditos": 9
    },
    "creditos": 0,
+   "tope_creditos": 9,
    "inscripciones": []
   }
  },
@@ -704,6 +781,7 @@
   "estado": 200,
   "cuerpo": [
    "/admin/asignaturas/{codigo}/creditos",
+   "/admin/estudiantes/{codigo}/max-creditos",
    "/admin/grupos",
    "/admin/grupos/{codigo}",
    "/admin/periodo/max-creditos",

@@ -63,6 +63,11 @@ con EdDSA (Ed25519)** cuando carga la vista del estudiante, y el navegador lo en
   `aud` (`SCHED_JWT_AUDIENCE`), `sub` (id del estudiante), `courses` (sus cursos habilitados),
   `iat` y `exp`, con una vida corta (el motor rechaza más de `SCHED_JWT_MAX_TTL_S`, 15 minutos
   por defecto).
+- Opcionalmente, `max_credits`: el tope de créditos **de ese estudiante** (entero de 1 a 500), que reemplaza al
+  del periodo. Sin el claim vale el del periodo. Para dejar a alguien sin tope, envíe un número alto. Un valor
+  inválido (0, negativo, decimal, texto, mayor que 500) hace que el motor rechace el token con `401`
+  ([ADR 0024](adr/0024-tope-de-creditos-por-estudiante.md)). El cambio se nota al emitir un token nuevo, y su
+  sistema debe seguir comprobando el tope al inscribir.
 - Emitir un token nuevo cuando cambie la situación del estudiante.
 
 Detalle de los claims y de las respuestas `401` en [api-http.md](api-http.md#autenticación).
@@ -121,7 +126,7 @@ que cambiar el máximo de créditos no requiere tocar el motor: basta enviar una
 | Campo del bloque | Descripción |
 |---|---|
 | `courses[]` (`Course`) | `course_id` (obligatorio) y `credits` (≥ 0). Los créditos dependen de la asignatura, no del grupo. Pueden repartirse en cualquier bloque. Un curso sin entrada cuenta 0 créditos |
-| `rules` (`EnrollmentRules`) | `max_credits`: máximo de créditos que un estudiante puede matricular. **0 o ausente = sin tope**. Va una sola vez en toda la carga, en cualquier bloque (se recomienda el primero) |
+| `rules` (`EnrollmentRules`) | `max_credits`: tope **por defecto** de créditos que un estudiante puede matricular; el claim `max_credits` del [token](#2-token-del-estudiante-api-http) lo reemplaza para quien lo traiga. **0 o ausente = sin tope**. Va una sola vez en toda la carga, en cualquier bloque (se recomienda el primero) |
 
 Los campos son nuevos (números 3 y 4 de `CatalogChunk`), así que una carga sin ellos sigue siendo
 válida y equivale a «sin créditos ni tope». Los eventos de `SyncChanges` no cambian créditos ni
@@ -235,9 +240,9 @@ Lo que hoy **no** se soporta. Conviene revisarlo antes de adoptar el motor en ot
 | Qué no soporta hoy | Qué efecto tiene | Qué puede hacer la universidad |
 |---|---|---|
 | **Elegir o evitar grupos virtuales** con un filtro propio | Los [grupos sin horario](#grupos-sin-horario-virtuales) se ofrecen junto a los demás; el estudiante no puede pedir solo virtuales ni excluirlos. Además, el SDK solo envía los que estén marcados con `no_schedule = 1` | Marcarlos en la vista. Si hace falta distinguirlos, ponerles una sede como `Virtual`: el estudiante la incluye o la deja fuera con el filtro por sede |
-| **Un solo grupo por materia** en cada combinación | No se puede exigir "un grupo de teoría y uno de laboratorio" como elecciones separadas | Si se inscriben juntos, enviar cada pareja válida como un grupo combinado: todas las franjas en el mismo `section_id`, con un solo cupo. Su sistema debe saber traducir ese identificador a las dos inscripciones |
+| **Un solo grupo por materia** en cada combinación | No se puede exigir "un grupo de teoría y uno de laboratorio" como elecciones separadas (hay una propuesta sin implementar: [ADR 0023](adr/0023-teoria-y-laboratorio-por-separado.md)) | Si se inscriben juntos, enviar cada pareja válida como un grupo combinado: todas las franjas en el mismo `section_id`, con un solo cupo. Su sistema debe saber traducir ese identificador a las dos inscripciones |
 | **Clases de medio semestre o en semanas alternas**: una franja solo tiene día y hora | Cuentan como si fueran todo el periodo: dos clases que nunca coinciden de verdad se tratan como un cruce | No hay forma de expresarlo hoy. Esos casos hay que resolverlos en el sistema de matrícula |
-| **Un solo tope de créditos** por periodo, en números enteros e igual para todos | No hay topes distintos por programa, promedio o estudiante, ni medios créditos | Enviar `max_credits = 0` (sin tope) y validar el tope en su sistema. Para medios créditos, multiplicar por 2 todos los créditos y el tope, y dividir al mostrarlos |
+| **Medios créditos**: los créditos y los topes son números enteros | No se puede expresar una materia de 1,5 créditos | Multiplicar por 2 todos los créditos y los topes (el del periodo y el del token), y dividir al mostrarlos |
 | **Traslados entre sedes**: no se exige tiempo para desplazarse | El motor puede proponer dos clases seguidas en sedes distintas. `campus_changes` solo sirve para ordenar (menos cambios primero) | Ofrecer ese criterio o el filtro por sede al estudiante |
 | **Clases que cruzan la medianoche**: cada franja cumple `0 ≤ inicio < fin ≤ 1440` | Hay que partirlas en dos franjas. El motor une las que se tocan a medianoche y **cuenta la clase completa en el día en que empieza** (criterio `days`, huecos y máximo de minutos por día). En cambio, los filtros de días libres y de ventanas permitidas revisan cada parte en su propio día | Partirlas (por ejemplo lunes 1320 a 1440 y martes 0 a 120) sabiendo que, para los criterios, el martes no cuenta como día con clase |
 | **Una institución y un periodo activo** por despliegue, con **un solo emisor** de tokens (`SCHED_JWT_ISSUER`) | Una carga completa reemplaza todo el catálogo; no hay separación por institución ni por periodo | Desplegar un motor (y un SDK) por institución o por periodo que deba estar abierto a la vez |

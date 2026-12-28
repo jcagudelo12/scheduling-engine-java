@@ -39,6 +39,7 @@ contenido.
 | `aud` | Debe ser, o contener, `SCHED_JWT_AUDIENCE` |
 | `sub` | **Identificador del estudiante** (`student_id`) |
 | `courses` | **Cursos habilitados** del estudiante (`eligible_courses`): arreglo de ids |
+| `max_credits` | **Opcional.** Tope de créditos propio del estudiante: entero de 1 a 500 que **reemplaza** el del periodo (mayor o menor; aplica aunque el periodo no tenga tope). Ausente o `null` = el del periodo. Cualquier otro valor (también `18.0`, `1e1` o `"18"`) invalida el token. Ver [ADR 0024](adr/0024-tope-de-creditos-por-estudiante.md) |
 | `iat`, `exp` | Obligatorios. `exp - iat` no puede superar `SCHED_JWT_MAX_TTL_S` (900 s por defecto) |
 | `nbf` | Opcional |
 
@@ -51,6 +52,8 @@ Con un token válido:
 - `student_id` y `eligible_courses` **salen del token**; el cuerpo puede omitirlos. Si el cuerpo
   también los trae y **no coinciden** con el token (el mismo estudiante y el mismo conjunto de
   cursos), la respuesta es `400` en lugar de elegir uno en silencio.
+- El tope de créditos también **sale del token**. El cuerpo puede omitir `max_credits` o repetirlo; si trae uno
+  distinto, o trae uno y el token no, la respuesta es `400`.
 - Las preferencias (`avoid`), `selection` y `enrolled` siguen viniendo en el cuerpo: no las firma
   la institución porque son elecciones del estudiante.
 
@@ -86,12 +89,13 @@ Content-Type: application/json
 ```
 
 (El estudiante y los cursos salen del token. Con `SCHED_AUTH=none` el cuerpo lleva además
-`student_id` y `eligible_courses`.)
+`student_id` y `eligible_courses`, y puede llevar `max_credits`.)
 
 | Campo | Tipo | Obligatorio | Descripción |
 |---|---|---|---|
 | `student_id` | string | solo con `SCHED_AUTH=none` | Identificador del estudiante en la institución. Con token sale de `sub` |
 | `eligible_courses` | string[] | solo con `SCHED_AUTH=none` | Cursos que puede matricular. Los repetidos se ignoran. Con token salen de `courses` |
+| `max_credits` | entero | no | Tope de créditos propio del estudiante, de 1 a 500. Con `SCHED_AUTH=none`, un valor inválido es un `400` y ausente o `null` deja el del periodo. Con token manda el claim `max_credits`: aquí solo se puede repetir ([Autenticación](#autenticación)) |
 | `avoid` | objeto[] | no | Ventanas que el estudiante prefiere evitar. Mismo formato que `slots` de la respuesta: `day` (`monday` … `sunday`, sin distinguir mayúsculas), `start_minute` y `end_minute` (`[inicio, fin)`, con `0 <= start_minute < end_minute <= 1440`). Ausente o vacío = sin preferencias |
 | `shifts` | string[] | no | **Filtro estricto.** Jornadas que el estudiante acepta, por ejemplo `["diurna", "nocturna"]`. Son los textos que la institución puso en cada grupo (campo `shift`); se comparan sin distinguir mayúsculas ni espacios en los extremos. Un grupo sin jornada queda fuera, salvo que sea un [grupo sin horario](#grupos-sin-horario). Ausente o vacío = sin filtro. **No se combina con `allowed`** |
 | `campuses` | string[] | no | **Filtro estricto.** Sedes que acepta, por ejemplo `["Sede Norte"]` (campo `campus` del grupo). Misma comparación que `shifts`; un grupo sin sede queda fuera, salvo que sea un [grupo sin horario](#grupos-sin-horario). Ausente o vacío = sin filtro. Se puede combinar con `shifts` o con `allowed` |
@@ -154,7 +158,7 @@ Content-Type: application/json
 | `catalog_seq` | Versión del catálogo con que se calculó la respuesta. Es el mismo `seq` que asigna la institución, así que ambos lados saben a qué estado corresponde ([ADR 0003](adr/0003-replica-del-catalogo.md)) |
 | `stale` | `true` si la réplica podría no estar al día. Ver [Cuándo `stale` es `true`](#cuándo-stale-es-true) |
 | `total_credits` | Suma de créditos de los cursos pedidos (sin contar repetidos). Un curso sin créditos informados por la institución cuenta 0 |
-| `max_credits` | Tope de créditos del periodo. `0` significa que no hay tope |
+| `max_credits` | Tope de créditos **aplicado**: el propio del estudiante o, si no tiene, el del periodo. `0` significa que no hay tope |
 | `complete` | `true` si la búsqueda terminó y el resultado es exacto. `false` si venció el [tiempo máximo de búsqueda](#tiempo-máximo-de-búsqueda). Ver abajo |
 | `courses_without_options` | Cursos pedidos que se quedaron **sin ningún grupo candidato**, ya sea por falta de cupo, porque no existen en el catálogo o porque los filtros los descartaron todos. Lista vacía si todos tienen al menos uno. Mientras no esté vacía, `schedules` llega vacío: sirve para decirle al estudiante cuál filtro lo dejó sin opciones |
 | `empty_reason` | **Solo aparece cuando la respuesta está vacía por algo que no son los grupos.** Hoy un valor: `"min_credits_not_met"` (los cursos pedidos suman menos que `min_credits`; `schedules` llega vacío y `courses_without_options` también). Sin él, el campo no existe y la respuesta es idéntica a la de antes |
@@ -174,10 +178,11 @@ Content-Type: application/json
 Reglas del cálculo:
 
 - **Los créditos se verifican antes de buscar.** Dependen de los cursos y no de los grupos:
-  si la suma de créditos de `eligible_courses` supera `max_credits`, no se hace la búsqueda y la
-  respuesta es `422` (ver [Errores](#errores)). La suma igual al tope se acepta. El tope y los
-  créditos de cada curso los define la institución en la carga completa
-  ([contrato](contrato-institucion.md#créditos-y-reglas-del-periodo)).
+  si la suma de créditos de `eligible_courses` supera el tope aplicado (`max_credits` de la respuesta), no se hace la búsqueda y la
+  respuesta es `422` (ver [Errores](#errores)). La suma igual al tope se acepta. Los créditos de cada curso y
+  el tope del periodo los define la institución en la carga completa
+  ([contrato](contrato-institucion.md#créditos-y-reglas-del-periodo)); el tope propio de un estudiante, si lo
+  tiene, viene en su token y reemplaza al del periodo.
 
 - Solo se consideran grupos con **cupo disponible** (mayor que 0). Si un cambio deja un grupo en
   0, deja de aparecer en la siguiente respuesta.
@@ -250,7 +255,7 @@ trae un grupo que el estudiante filtró.
   omite uno), así que sus créditos son siempre los de `total_credits` y no dependen de los grupos. Se compara una
   sola vez, antes de buscar: si `total_credits` es menor, no se busca nada y la respuesta es `200` vacía con
   `"empty_reason": "min_credits_not_met"` (en `/alternatives`, además, `selection_valid` es `false`). Si el
-  total supera el tope del periodo (`max_credits`) sigue mandando el `422` de siempre.
+  total supera el tope aplicado (`max_credits`) sigue mandando el `422` de siempre.
 - Los filtros se combinan con "y": un grupo debe cumplir todos los que se pidieron. `avoid` sigue
   funcionando igual (ordena) y se puede usar con cualquier filtro.
 - En [`/alternatives`](#post-alternatives) los grupos que el estudiante ya tiene **inscritos**
@@ -396,8 +401,10 @@ problema.
 
 | Código | Cuándo | Cuerpo |
 |---|---|---|
-| `401` | Falta el token, o es inválido, vencido, de otro emisor o audiencia, o supera los 8 KB. Ver [Autenticación](#autenticación) | `{ "error": "unauthorized" }` y `WWW-Authenticate: Bearer` |
+| `401` | Falta el token, o es inválido, vencido, de otro emisor o audiencia, o supera los 8 KB, o trae un `max_credits` inválido. Ver [Autenticación](#autenticación) | `{ "error": "unauthorized" }` y `WWW-Authenticate: Bearer` |
 | `400` | El cuerpo trae `student_id` o `eligible_courses` distintos a los del token | `{ "error": "invalid_request", "message": "student_id no coincide con el del token" }` |
+| `400` | El cuerpo trae un `max_credits` distinto al del token, o trae uno y el token no | `{ "error": "invalid_request", "message": "max_credits no coincide con el del token" }` |
+| `400` | `max_credits` del cuerpo no es un entero entre 1 y 500 | `{ "error": "invalid_request", "message": "max_credits: debe ser un entero entre 1 y 500" }` |
 | `400` | El cuerpo falta, no es JSON válido, o un campo tiene un tipo incorrecto (por ejemplo `eligible_courses` como texto) | `{ "error": "invalid_request", "message": "..." }` |
 | `400` | Falta `student_id` o `eligible_courses`, o son nulos o vacíos (`se requiere al menos una asignatura`); un id con caracteres no permitidos o demasiado largo; se excede un [límite](#límites-de-la-solicitud) | `{ "error": "invalid_request", "message": "falta student_id" }` |
 | `400` | Una ventana de `avoid` es inválida (día desconocido o ausente, `end_minute` no mayor que `start_minute`, fuera de `0..1440`) | `{ "error": "invalid_request", "message": "avoid[0]: ..." }` |
@@ -407,7 +414,7 @@ problema.
 | `400` | `free_days`, `max_daily_minutes` o `min_credits` inválidos: día desconocido (`free_days[0]: día inválido 'lunes' (monday ... sunday)`), repetido (`free_days: 'monday' está repetido`), más de 7; o un número que no es entero o está fuera de rango (`max_daily_minutes: debe ser un entero entre 1 y 1440`, `min_credits: debe ser un entero entre 1 y 500`) | `{ "error": "invalid_request", "message": "max_daily_minutes: debe ser un entero entre 1 y 1440" }` |
 | `400` | `criteria` inválido: un nombre desconocido (se distinguen mayúsculas; los válidos son `days`, `gaps`, `avoid`, `seats`, `campus_changes`), repetido, un elemento nulo dentro de la lista (`"criteria": [null]`) o más de 5 elementos. **No** es un error que todo el campo sea `null` (`"criteria": null`): se trata como si no viniera y se aplica el [orden por defecto](#orden-por-defecto-más-cupo-primero). En `/alternatives` es igual | `{ "error": "invalid_request", "message": "criteria: criterio desconocido 'fama' (use days, gaps, avoid, seats, campus_changes)" }` |
 | `413` | El cuerpo supera `SCHED_MAX_BODY_BYTES`. Se corta sin procesarlo | `{ "error": "payload_too_large", "message": "..." }` |
-| `422` | Los créditos de los cursos pedidos superan el tope del periodo. No se buscó | `{ "error": "credit_limit_exceeded", "total_credits": 21, "max_credits": 18 }` |
+| `422` | Los créditos de los cursos pedidos superan el tope aplicado (el del estudiante o el del periodo), que es el `max_credits` del cuerpo. No se buscó | `{ "error": "credit_limit_exceeded", "total_credits": 21, "max_credits": 18 }` |
 | `503` | El motor aún no recibió ninguna carga completa del catálogo, o un puerto de salida (por ejemplo NATS) no está disponible | `{ "error": "service_unavailable", "message": "el servicio no está disponible por ahora; inténtelo de nuevo en un momento" }` |
 | `500` | Error interno, incluido un historial inconsistente | `{ "error": "internal_error", "message": "error interno del servidor" }` |
 | `405` | Método distinto de `POST` | |

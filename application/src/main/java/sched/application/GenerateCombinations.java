@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Set;
 import sched.application.ports.EngineMetrics;
 import sched.domain.CourseId;
-import sched.domain.EnrollmentRules;
 import sched.domain.Preferences;
 import sched.domain.Section;
 import sched.domain.SectionId;
@@ -25,7 +24,7 @@ import sched.solver.Solver;
  * Caso de uso: el estudiante pide combinaciones de horario para sus cursos habilitados.
  *
  * <p>Solo lee la réplica en memoria y ejecuta el solver. Antes de buscar verifica el tope de
- * créditos del periodo: depende de los cursos y no de los grupos, así que si la suma lo supera
+ * créditos (el propio del estudiante o el del periodo): depende de los cursos y no de los grupos, así que si la suma lo supera
  * no se hace la búsqueda y se lanza {@link AppException.CreditLimitExceeded}. Un curso sin
  * créditos informados cuenta 0, y sin tope ({@code max_credits = 0}) no se verifica nada.
  *
@@ -112,19 +111,20 @@ public final class GenerateCombinations {
         // Llegan curso por curso y ordenados por id: resultados reproducibles.
         Snapshot snapshot = replica.read((catalog, stale) -> {
             int total = catalog.totalCredits(student.eligibleCourses());
-            EnrollmentRules rules = catalog.rules();
+            // El tope propio del estudiante o, si no tiene, el del periodo (ADR 0024).
+            int maxCredits = catalog.rules().maxCreditsFor(student);
             // Toda combinación incluye todos los cursos pedidos: el mínimo de créditos se decide una vez, aquí.
             boolean below = !student.filters().meetsMinCredits(total);
             // Si se excede el tope (o no se llega al mínimo) no se leen los grupos: la búsqueda no se va a hacer.
             List<Section> candidates = Ranks.candidatesOf(
-                    catalog, student, below || CreditCheck.exceeds(total, rules.maxCredits()));
+                    catalog, student, below || CreditCheck.exceeds(total, maxCredits));
             // Los cupos se leen siempre (no solo al ordenar por cupo): se informan de los grupos devueltos, ver Combinations#seatsLeft.
             Map<SectionId, Integer> seats = Ranks.seatsOf(catalog, candidates);
             Map<CourseId, Integer> credits = new HashMap<>();
             for (CourseId course : dropOrder) {
                 credits.put(course, catalog.creditsOf(course));
             }
-            return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, seats, below, credits);
+            return new Snapshot(catalog.seq(), stale, total, maxCredits, candidates, seats, below, credits);
         });
 
         // El tope se verifica sobre la solicitud completa, aunque luego se quiten cursos.

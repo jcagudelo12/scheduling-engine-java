@@ -44,7 +44,8 @@ public class AlternativesController {
      * {@code campuses} y {@code allowed}: filtros estrictos, igual que en {@code /combinations}; también
      * {@code free_days}, {@code max_daily_minutes} y {@code min_credits}. {@code drop_order} (opcional): prioridad por
      * materia como en {@code /combinations} (ids de {@code eligible_courses} quitables, de la menos a la más
-     * importante); no puede incluir cursos cuyo grupo de {@code selection} esté en {@code enrolled}.
+     * importante); no puede incluir cursos cuyo grupo de {@code selection} esté en {@code enrolled}. {@code max_credits}
+     * (opcional): tope de créditos propio, igual que en {@code /combinations}.
      */
     public record AlternativesRequestDto(
             String studentId,
@@ -59,7 +60,27 @@ public class AlternativesController {
             List<String> freeDays,
             Number maxDailyMinutes,
             Number minCredits,
-            List<String> dropOrder) {
+            List<String> dropOrder,
+            Number maxCredits) {
+
+        /** Sin tope de créditos propio en el cuerpo. */
+        public AlternativesRequestDto(
+                String studentId,
+                List<String> eligibleCourses,
+                List<SlotDto> avoid,
+                Map<String, String> selection,
+                List<String> enrolled,
+                List<String> shifts,
+                List<String> campuses,
+                List<SlotDto> allowed,
+                List<String> criteria,
+                List<String> freeDays,
+                Number maxDailyMinutes,
+                Number minCredits,
+                List<String> dropOrder) {
+            this(studentId, eligibleCourses, avoid, selection, enrolled, shifts, campuses, allowed, criteria,
+                    freeDays, maxDailyMinutes, minCredits, dropOrder, null);
+        }
 
         /** Sin prioridad por materia: todas las materias son obligatorias. */
         public AlternativesRequestDto(
@@ -231,7 +252,8 @@ public class AlternativesController {
                 new Preferences(avoid),
                 CombinationsController.parseFilters(request.shifts(), request.campuses(), request.allowed(),
                         request.freeDays(), request.maxDailyMinutes(), request.minCredits(), limits),
-                CombinationsController.effectiveCriteria(request.criteria(), !avoid.isEmpty(), defaults));
+                CombinationsController.effectiveCriteria(request.criteria(), !avoid.isEmpty(), defaults),
+                RequestIdentity.maxCredits(request.maxCredits(), verified));
         boolean showScores = request.criteria() != null;
         Map<CourseId, SectionId> selection = parseSelection(request.selection());
         Set<SectionId> enrolled = parseEnrolled(request.enrolled());

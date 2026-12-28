@@ -50,3 +50,11 @@ def admin_creditos(codigo: str, c: esquemas.Creditos, con=CONEXION):
 @router.put("/admin/periodo/max-creditos", summary="Cambiar el tope de créditos del periodo activo", response_model=esquemas.TopeCambiado)
 def admin_tope(t: esquemas.Tope, con=CONEXION):
     return {"periodo": reglas.poner_tope_creditos(con, t.max_creditos), "max_creditos": t.max_creditos}
+
+
+@router.put("/admin/estudiantes/{codigo}/max-creditos", summary="Fijar o quitar el tope de créditos propio de un estudiante",
+            response_model=esquemas.TopeDeEstudianteCambiado)
+def admin_tope_estudiante(codigo: str, t: esquemas.TopeEstudiante, con=CONEXION):
+    """El tope propio REEMPLAZA al del periodo; `null` lo quita. No borra inscripciones. El motor lo ve en el siguiente token."""
+    reglas.poner_tope_de_estudiante(con, codigo, t.max_creditos)
+    return {"estudiante": codigo, "max_creditos": t.max_creditos}

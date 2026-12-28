@@ -113,6 +113,12 @@ class Prueba:
         estado, r = http("PUT", f"{self.uni}/admin/grupos/{grupo}", cambios, cabeceras=self.admin)
         exigir(estado == 200, f"cambiar {grupo}: {estado} {r}")
 
+    def admin_tope(self, estudiante, max_creditos):
+        """Fija el tope de créditos propio de un estudiante; None lo quita."""
+        estado, r = http("PUT", f"{self.uni}/admin/estudiantes/{estudiante}/max-creditos", {"max_creditos": max_creditos},
+                         cabeceras=self.admin)
+        exigir(estado == 200, f"tope de {estudiante}: {estado} {r}")
+
     # ---- elegir estudiantes ----
     def elegir_estudiantes(self):
         """Dos estudiantes del mismo programa y semestre (A y B) y para A una combinación completa. Busca entre los primeros."""
@@ -191,6 +197,33 @@ def grupo_sin_horario(t, token, combinacion):
             and t.alternativas(token, {**sel, asignatura: codigo})["selection_valid"] is False)
 
 
+def tope_propio(t, estudiante):
+    """Le pone al estudiante un tope propio un crédito menor que lo que suman sus asignaturas y lo quita al final. El tope
+    viaja en el token, así que tras cada cambio hay que volver a entrar."""
+    def entrar():
+        estado, r = t.login(estudiante)
+        exigir(estado == 200, f"login de {estudiante}: {estado} {r}")
+        return r["token"]
+
+    token = entrar()
+    estado, asignaturas = http("GET", f"{t.motor}/universidad/estudiantes/me/asignaturas", token=token)
+    exigir(estado == 200, f"asignaturas de {estudiante}: {estado} {asignaturas}")
+    total = sum(a["creditos"] for a in asignaturas)
+    tope = total - 1
+
+    t.admin_tope(estudiante, tope)
+    token = entrar()
+    estado, r = t.combinaciones(token)
+    exigir(estado == 422 and r.get("error") == "credit_limit_exceeded" and r.get("max_credits") == tope,
+           f"con un tope propio de {tope} créditos (suman {total}) esperaba 422 credit_limit_exceeded: {estado} {r}")
+    ok(f"con un tope propio de {tope} créditos y asignaturas que suman {total}, el motor responde 422 credit_limit_exceeded")
+
+    t.admin_tope(estudiante, None)
+    estado, c = t.combinaciones(entrar())
+    exigir(estado == 200 and c["schedules"], f"sin tope propio no volvieron las combinaciones: {estado} {c}")
+    ok("al quitar el tope propio vuelve a haber combinaciones")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--motor", required=True, help="URL del Traefik del motor, por ejemplo http://127.0.0.1:18080")
@@ -267,7 +300,10 @@ def main():
     print("5. Un grupo sin horario (virtual) llega al motor", flush=True)
     grupo_sin_horario(t, token_a, primera)
 
-    print("6. Flujo del estudiante: combinaciones -> inscripción en la universidad -> el motor ve el cupo", flush=True)
+    print("6. Un tope de créditos propio del estudiante llega al motor en su token", flush=True)
+    tope_propio(t, est_a)
+
+    print("7. Flujo del estudiante: combinaciones -> inscripción en la universidad -> el motor ve el cupo", flush=True)
     ids = sorted(sel.values())
     for g in ids:   # cada grupo con un solo cupo: la inscripción lo deja en cero
         t.admin_grupo(g, {"cupo_libre": 1})
@@ -296,7 +332,7 @@ def main():
     ok(f"{est_b} recibe 'sin_cupo' en {r['grupo']} y no queda inscrito en nada (todo o nada)")
 
     if a.metricas:
-        print("7. El SDK publica sus métricas", flush=True)
+        print("8. El SDK publica sus métricas", flush=True)
         salida = subprocess.run(a.metricas, capture_output=True, text=True, timeout=60)
         exigir(salida.returncode == 0, f"no pude leer /metrics del SDK: {salida.stderr.strip()[:300]}")
         lineas = salida.stdout.splitlines()

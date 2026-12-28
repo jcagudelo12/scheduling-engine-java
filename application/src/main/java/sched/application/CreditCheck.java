@@ -2,7 +2,7 @@ package sched.application;
 
 import sched.domain.EnrollmentRules;
 
-/** Verificación del tope de créditos del periodo, común a los casos de uso que buscan horarios. */
+/** Verificación del tope de créditos (el propio del estudiante o el del periodo), común a los casos de uso que buscan horarios. */
 final class CreditCheck {
 
     private CreditCheck() {

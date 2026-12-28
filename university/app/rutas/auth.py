@@ -15,7 +15,8 @@ MENSAJE = "Código o clave incorrectos."
              responses={401: {"description": MENSAJE}, 429: {"description": "Demasiados intentos fallidos con ese código: ver Retry-After."}})
 async def login(c: esquemas.Credenciales, request: Request):
     """Devuelve un token firmado (válido 600 s). Es el mismo token que el motor de horarios acepta: su campo
-    `courses` trae TODAS las asignaturas habilitadas del nivel del estudiante que tienen grupos (hasta 12).
+    `courses` trae TODAS las asignaturas habilitadas del nivel del estudiante que tienen grupos (hasta 12). Si el estudiante tiene un tope de créditos propio, el token lo lleva
+    además en `max_credits`, y el motor lo usa en lugar del tope del periodo.
 
     **Freno contra adivinación (429):** tras 5 claves erróneas seguidas con el mismo código, ese código queda bloqueado 30 s, y el
     bloqueo se duplica con cada fallo más (hasta 15 min). Mientras dura, se responde `429` con la cabecera `Retry-After` (segundos)
@@ -35,7 +36,7 @@ async def login(c: esquemas.Credenciales, request: Request):
 
     def leer():
         with pool.connection() as con:
-            return con.execute("SELECT codigo, nombre, programa, semestre, clave_hash FROM estudiantes WHERE codigo = %s",
+            return con.execute("SELECT codigo, nombre, programa, semestre, clave_hash, max_creditos FROM estudiantes WHERE codigo = %s",
                                (c.codigo,)).fetchone()
 
     async with state.cupos_db:
@@ -59,7 +60,7 @@ async def login(c: esquemas.Credenciales, request: Request):
         with pool.connection() as con:
             cursos = [a["codigo"] for a in reglas.asignaturas_habilitadas(con, est["codigo"])][:tokens.MAX_ASIGNATURAS]
         return tokens.firmar(state.llave, kid=config.jwt_kid, iss=config.jwt_iss, aud=config.jwt_aud,
-                             sub=est["codigo"], courses=cursos, ttl=config.jwt_ttl)
+                             sub=est["codigo"], courses=cursos, max_credits=est["max_creditos"], ttl=config.jwt_ttl)
 
     async with state.cupos_db:
         token, exp = await run_in_threadpool(firmar)

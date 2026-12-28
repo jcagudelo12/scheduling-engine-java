@@ -3,9 +3,10 @@ package sched.adapters.http;
 import java.util.HashSet;
 import java.util.List;
 import sched.adapters.http.CombinationsController.InvalidRequestException;
+import sched.adapters.http.auth.JwtVerifier;
 
 /**
- * Decide de dónde salen el estudiante y sus cursos habilitados. Con un {@link VerifiedStudent}
+ * Decide de dónde salen el estudiante, sus cursos habilitados y su tope de créditos propio. Con un {@link VerifiedStudent}
  * (modo {@code jwt}) salen del token firmado; si el cuerpo también los trae y no coinciden, la
  * solicitud es {@code 400}: es un cliente defectuoso o un intento de alterar el contexto. Sin
  * token verificado (modo {@code none}, solo desarrollo) salen del cuerpo, ya validados.
@@ -23,6 +24,21 @@ final class RequestIdentity {
             throw new InvalidRequestException("student_id no coincide con el del token");
         }
         return verified.studentId();
+    }
+
+    /**
+     * El tope de créditos propio ({@code 0} = no tiene, vale el del periodo). Con token manda el del token: el cuerpo
+     * puede omitirlo o repetirlo, pero no cambiarlo ni agregarlo (ADR 0024).
+     */
+    static int maxCredits(Number fromBody, VerifiedStudent verified) {
+        int parsed = RequestValidation.optionalInt("max_credits", fromBody, 1, JwtVerifier.MAX_STUDENT_CREDITS);
+        if (verified == null) {
+            return parsed;
+        }
+        if (fromBody != null && parsed != verified.maxCredits()) {
+            throw new InvalidRequestException("max_credits no coincide con el del token");
+        }
+        return verified.maxCredits();
     }
 
     /**

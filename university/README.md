@@ -78,7 +78,7 @@ del usuario de solo lectura del SDK. La llave que firma los tokens es la de desa
    (día 1 = lunes), jornada, sede y cupo libre.
 7. **POST /inscripciones** con `{"grupo": "<codigo del grupo>"}` lo inscribe. Si no se puede, responde en español:
    `403` asignatura no habilitada, `409` sin cupo, choque de horario o ya inscrito, `422` tope de créditos.
-8. **GET /estudiantes/me/inscripciones** muestra lo inscrito y los créditos; **DELETE /inscripciones/{grupo}**
+8. **GET /estudiantes/me/inscripciones** muestra lo inscrito, los créditos y `tope_creditos` (el que rige para usted; 0 = sin tope); **DELETE /inscripciones/{grupo}**
    cancela y devuelve el cupo.
 9. **POST /inscripciones/lote** con `{"grupos": ["<grupo1>", "<grupo2>"]}` inscribe **varios grupos de una vez** (hasta 12; es lo que
    hace la página `/app/` con la combinación que elige el estudiante). Es **todo o nada**: si uno falla, no se inscribe ninguno. El error
@@ -88,6 +88,9 @@ del usuario de solo lectura del SDK. La llave que firma los tokens es la de desa
 El token es el mismo que aceptará el motor de horarios: su campo `courses` trae las asignaturas habilitadas del
 nivel del estudiante que tienen grupos (hasta 12, el máximo del motor). La universidad usa ese mismo token para
 reconocerlo (verifica la firma con la llave pública derivada de la privada).
+
+Si el estudiante tiene un tope de créditos propio, el token lleva además `max_credits` (un entero de 1 a 500); si no lo tiene,
+el campo no aparece y rige el tope del periodo (ver [Tope de créditos de un estudiante](#tope-de-créditos-de-un-estudiante)).
 
 ## Entrar desde la página del motor (`/app/`) con esta universidad
 
@@ -144,9 +147,24 @@ llene ese campo en cada endpoint de la sección *administración*.
 | Borrar un grupo (con inscripciones, solo con `?forzar=true`) | `DELETE /admin/grupos/{codigo}` |
 | Cambiar los créditos de una asignatura | `PUT /admin/asignaturas/{codigo}/creditos` |
 | Cambiar el tope de créditos del periodo | `PUT /admin/periodo/max-creditos` |
+| Fijar o quitar el tope de créditos propio de un estudiante | `PUT /admin/estudiantes/{codigo}/max-creditos` |
 
 Al cambiar `cupo_total`, `cupo_libre` se mueve lo mismo, así los cupos ocupados no se pierden. Son los tipos de
 cambio que el SDK tendrá que propagar: cupos, altas, bajas y, con créditos o reglas, una carga completa.
+
+### Tope de créditos de un estudiante
+
+Todos los estudiantes comparten el tope del periodo, salvo los que tengan uno **propio**, guardado en la columna
+`estudiantes.max_creditos` ([ADR 0024](../docs/adr/0024-tope-de-creditos-por-estudiante.md); la agrega la migración
+[db/006_tope_por_estudiante.sql](db/006_tope_por_estudiante.sql), que se aplica sola sobre una base que ya tenga datos).
+`NULL` significa "usa el del periodo". La semilla no le pone tope propio a nadie.
+
+- `PUT /admin/estudiantes/{codigo}/max-creditos` con `{"max_creditos": 12}` lo fija (de 1 a 500) y con `{"max_creditos": null}` lo
+  quita. Responde `404` si el estudiante no existe y `422` si el valor no es válido.
+- El tope propio **reemplaza** al del periodo: puede ser mayor, menor o existir aunque el periodo no tenga tope.
+- Bajarlo por debajo de lo ya inscrito no borra nada: solo impide inscribir más (`422`, `tope_de_creditos`).
+- La universidad lo aplica de inmediato. El motor lo conoce por el token (`max_credits`), así que ve el cambio cuando el
+  estudiante vuelve a iniciar sesión (un token dura 10 minutos).
 
 ### Grupos sin horario (virtuales)
 

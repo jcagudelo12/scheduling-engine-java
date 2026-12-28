@@ -39,7 +39,7 @@ public abstract sealed class AppException extends Exception {
         }
     }
 
-    /** Los créditos de los cursos pedidos superan el tope del periodo; no se hizo la búsqueda. */
+    /** Los créditos de los cursos pedidos superan el tope aplicado (el del estudiante o el del periodo); no se hizo la búsqueda. */
     public static final class CreditLimitExceeded extends AppException {
         private static final long serialVersionUID = 1L;
 
