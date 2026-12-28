@@ -257,18 +257,19 @@ El motor corre desde tu máquina en modo `all` (ingesta y consultas en el mismo 
 NATS va en Docker, porque el motor siempre lo necesita para el historial del catálogo.
 
 Este camino es para desarrollar rápido y **desactiva la seguridad** de forma explícita
-(`SCHED_AUTH=none`, `SCHED_GRPC_TLS=disabled`, NATS sin autenticación). El motor lo advierte en
+(`SCHED_AUTH=none`, `SCHED_GRPC_TLS=disabled`, NATS sin autenticación). Para la API sin token hace falta
+además el permiso `SCHED_ALLOW_INSECURE_AUTH=true`: sin él, el motor no arranca. El motor lo advierte en
 el log al arrancar. No lo use fuera de su máquina. Para probar con la seguridad activada, use el
 [camino B](#b-sistema-completo-con-docker) o configure las variables de la
 [tabla de seguridad](#seguridad).
 
 ```sh
 # 1. NATS con JetStream (sin autenticación; solo en localhost)
-docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2.15.3 -js
+docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2.15.4 -js
 
 # 2. Compilar y arrancar el motor (HTTP :8080, gRPC :50051)
 ./mvnw -q package -DskipTests
-SCHED_AUTH=none SCHED_GRPC_TLS=disabled java -jar server/target/sched-server-exec.jar
+SCHED_AUTH=none SCHED_ALLOW_INSECURE_AUTH=true SCHED_GRPC_TLS=disabled java -jar server/target/sched-server-exec.jar
 
 # 3. En otra terminal: cargar el catálogo y consultar
 java -jar simulation/target/sched-simulation.jar load --plaintext
@@ -346,9 +347,9 @@ sigue exigiéndolo.
 
 ```sh
 # 1. Levantar el motor: desarrollo local sin token (camino C, pasos 1 y 2) o el compose (camino B)
-docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2.15.3 -js
+docker run -d --rm --name sched-nats -p 127.0.0.1:4222:4222 nats:2.15.4 -js
 ./mvnw -q package -DskipTests
-SCHED_AUTH=none SCHED_GRPC_TLS=disabled java -jar server/target/sched-server-exec.jar
+SCHED_AUTH=none SCHED_ALLOW_INSECURE_AUTH=true SCHED_GRPC_TLS=disabled java -jar server/target/sched-server-exec.jar
 
 # 2. En otra terminal: generar el catálogo de demostración (materias y créditos REALES del ITM, leídos de
 #    bench/itm/planes.json; grupos, horarios, jornadas, sedes y cupos inventados) y cargarlo. La semilla
@@ -428,6 +429,8 @@ El motor se configura con variables de entorno (ver
 | `SCHED_WARMUP_MIN_S` | `10` | Segundos mínimos de calentamiento: antes de esto no se evalúa si el compilador JIT ya se calmó. `0` o más y no mayor que el máximo |
 | `SCHED_WARMUP_MAX_S` | `0` (automático) | Tope en segundos: al llegar a él la instancia se declara calentada aunque el JIT siga compilando. `0` = automático: **60 s**, o **25 s** si la JVM usa la [caché AOT](conceptos-base.md#caché-aot-de-la-jvm) de la imagen (ver [Caché AOT](#caché-aot-de-la-jvm-arranque-más-rápido)). Un valor mayor que 0 manda siempre |
 | `SCHED_WARMUP_THREADS` | `0` | Hilos de calentamiento; `0` = uno por CPU disponible |
+| `SCHED_AOT_TRAINING` | `off` | **Interna: solo al construir la imagen** (la usa el `Dockerfile`, ver [Caché AOT](#caché-aot-de-la-jvm-arranque-más-rápido)). `on`: arranca sin NATS, con un catálogo inventado, y sale. Nunca en una réplica real |
+| `SCHED_AOT_TRAINING_KEY` | (ninguna) | **Interna: solo al construir la imagen.** Llave privada desechable con la que el entrenamiento firma sus tokens de prueba cuando `SCHED_AUTH=jwt`. No es la llave de la institución y no se configura en un despliegue |
 
 ### JVM y dimensionamiento
 
@@ -551,7 +554,8 @@ el log.**
 
 | Variable | Por defecto | Qué hace |
 |---|---|---|
-| `SCHED_AUTH` | `jwt` | `jwt`: exige un token firmado por la institución ([ADR 0004](adr/0004-contexto-del-estudiante-en-token-firmado.md)). `none`: sin autenticación, **solo desarrollo** (advierte al arrancar). Otro valor impide arrancar |
+| `SCHED_AUTH` | `jwt` | `jwt`: exige un token firmado por la institución ([ADR 0004](adr/0004-contexto-del-estudiante-en-token-firmado.md)). `none`: sin autenticación, **solo desarrollo** (en las instancias que atienden consultas exige además `SCHED_ALLOW_INSECURE_AUTH=true`; advierte al arrancar). Otro valor impide arrancar |
+| `SCHED_ALLOW_INSECURE_AUTH` | `false` | Permiso explícito para atender consultas con `SCHED_AUTH=none`, **solo desarrollo y pruebas**. `true` lo concede; `false` o vacío, no (sin distinguir mayúsculas); otro valor impide arrancar. Con `jwt`, `true` y `false` no cambian nada; las instancias solo de ingesta (`SCHED_ROLE=ingest`) no lo necesitan |
 | `SCHED_JWT_PUBLIC_KEYS` | (ninguna) | Llaves públicas Ed25519 que verifican los tokens: lista separada por comas de `kid=ruta.pem`, de una ruta a un `.pem` (el `kid` es el nombre sin extensión) o de un directorio con `*.pem`. Con `jwt` y sin llaves, **no arranca**. Varias llaves permiten rotar |
 | `SCHED_JWT_ISSUER` | (ninguno) | Valor exigido en `iss`. Obligatorio con `jwt` |
 | `SCHED_JWT_AUDIENCE` | (ninguno) | Valor que debe figurar en `aud`. Obligatorio con `jwt` |

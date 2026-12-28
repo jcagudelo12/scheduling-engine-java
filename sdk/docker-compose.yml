@@ -12,6 +12,12 @@ services:
       target: sdk
     image: sched-sdk-java:dev
     restart: unless-stopped
+    # Mínimo privilegio (ver deploy/README.md, "Endurecimiento de los contenedores"): sin capabilities y sin poder ganar más permisos.
+    # SIN "read_only", a propósito: la clave llega como secreto leído de una variable (ver "secrets" abajo) y Compose no puede
+    # crear ese archivo en un contenedor de solo lectura (exigiría guardar la clave en un archivo del equipo).
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
     environment:
       SDK_DB_URL: jdbc:postgresql://db:5432/universidad
       SDK_DB_USUARIO: sdk_lector

@@ -14,8 +14,9 @@
 # sirven para ver cómo se comporta el motor, no para citarlas como medición oficial.
 #
 # Seguridad (solo desarrollo): Grafana y Prometheus se publican únicamente en 127.0.0.1; cAdvisor no
-# publica nada. cAdvisor lee el host (cgroups, /var/lib/docker) en solo lectura: riesgo aceptado solo
-# para desarrollo. Los contenedores llevan nombre fijo (obs-*), sin el prefijo bench-pico-, para que
+# publica nada. cAdvisor lee el equipo (cgroups, /var/lib/docker) y habla con Docker por su socket. OJO: el
+# ":ro" no protege ese socket; quien controle el contenedor es administrador del equipo (ver deploy/README.md).
+# Riesgo aceptado solo para desarrollo. Los contenedores llevan nombre fijo (obs-*), sin el prefijo bench-pico-, para que
 # el muestreo de "docker stats" de run-pico.sh no los mezcle con los de la medición.
 
 services:

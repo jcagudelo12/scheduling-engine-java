@@ -72,7 +72,7 @@ una decisión explícita y el motor lo advierte en el log.
 | Frontera | Control | Configuración |
 |---|---|---|
 | Institución → ingesta (gRPC) | TLS con **autenticación mutua**: solo conecta un cliente con certificado firmado por la CA de la institución | `SCHED_GRPC_TLS=required` (defecto), `SCHED_GRPC_TLS_CERT/KEY/CLIENT_CA`. Sin los archivos no arranca |
-| Estudiante → consultas (HTTP) | **Token firmado** (JWT EdDSA/Ed25519) por la institución, con vida corta; el contexto del estudiante sale del token ([ADR 0004](adr/0004-contexto-del-estudiante-en-token-firmado.md)) | `SCHED_AUTH=jwt` (defecto), `SCHED_JWT_*`. Sin llaves no arranca. `/health` y `/ready` quedan sin token |
+| Estudiante → consultas (HTTP) | **Token firmado** (JWT EdDSA/Ed25519) por la institución, con vida corta; el contexto del estudiante sale del token ([ADR 0004](adr/0004-contexto-del-estudiante-en-token-firmado.md)) | `SCHED_AUTH=jwt` (defecto), `SCHED_JWT_*`. Sin llaves no arranca. Con `SCHED_AUTH=none`, los roles que atienden consultas tampoco arrancan, salvo con `SCHED_ALLOW_INSECURE_AUTH=true` (solo desarrollo y pruebas). `/health` y `/ready` quedan sin token |
 | Motor → NATS | Usuario y contraseña (o token), TLS opcional y permisos mínimos: el usuario `ingest` solo publica en `<prefijo>.catalog.>` y usa la API de su stream; el usuario `query` solo lee | `SCHED_NATS_USER/PASSWORD/TOKEN`, `SCHED_NATS_TLS_CA`, `deploy/nats/nats.conf` |
 | Motor → NATS (dos usuarios) | `ingest` publica y depura el historial; `query` (las réplicas de consulta) solo lo lee, así que una réplica comprometida no puede alterarlo | `NATS_INGEST_PASSWORD`, `NATS_QUERY_PASSWORD`, `deploy/nats/nats.conf` |
 | Internet → balanceador | Traefik sin panel, con límite de solicitudes por IP y simultáneas, y de tamaño del cuerpo | etiquetas de `engine` en `deploy/docker-compose.yml` |
@@ -108,7 +108,7 @@ Criterios que guían estos controles:
   de la institución.
 
 Los contenedores de `deploy/` también llevan límites de memoria y CPU, comprobaciones de salud
-(*healthchecks*) y versiones de imagen fijas (`nats:2.15.3-alpine`, `traefik:v3.8.3`): detalle en
+(*healthchecks*) y versiones de imagen fijas (`nats:2.15.4-alpine`, `traefik:v3.8.3`): detalle en
 [`deploy/README.md`](../deploy/README.md). Las revisiones automáticas de seguridad de la CI (CodeQL,
 Trivy, Dependabot) están en [CONTRIBUTING.md](../CONTRIBUTING.md#revisiones-automáticas-ci) y la política para reportar fallos en
 [SECURITY.md](../SECURITY.md).
@@ -146,7 +146,9 @@ Si llega un `seq` con hueco (por ejemplo 5 cuando se esperaba 3), la ingesta res
 `ResyncRequired`, escribe `SyncLost` en el historial y todas las réplicas pasan a marcar sus
 respuestas con `stale = true` hasta la siguiente carga completa. Lo mismo ocurre si se cierra
 la conexión de cambios. El protocolo completo está en
-[contrato-institucion.md](contrato-institucion.md).
+[contrato-institucion.md](contrato-institucion.md). Lo que hoy no soporta (clases virtuales, medio semestre,
+rotación de llaves sin reiniciar, etc.) está en sus
+[limitaciones conocidas para otras universidades](contrato-institucion.md#limitaciones-conocidas-para-otras-universidades).
 
 ## Capas (arquitectura hexagonal)
 
@@ -193,7 +195,7 @@ flowchart TB
     SRV --> NB
 ```
 
-Cada carpeta tiene su propio README con qué contiene, de qué depende y cómo probarla sola: [domain](../domain/README.md), [solver](../solver/README.md), [application](../application/README.md), [proto](../proto/README.md), [adapters](../adapters/README.md), [server](../server/README.md), [simulation](../simulation/README.md), [benchmarks](../benchmarks/README.md), [quality](../quality/README.md) y [deploy](../deploy/README.md).
+Cada carpeta tiene su propio README con qué contiene, de qué depende y cómo probarla sola: [domain](../domain/README.md), [solver](../solver/README.md), [application](../application/README.md), [proto](../proto/README.md), [adapters](../adapters/README.md), [server](../server/README.md), [sdk](../sdk/README.md), [simulation](../simulation/README.md), [benchmarks](../benchmarks/README.md), [quality](../quality/README.md) y [deploy](../deploy/README.md).
 
 | Módulo | Qué contiene | Depende de |
 |---|---|---|
@@ -204,7 +206,8 @@ Cada carpeta tiene su propio README con qué contiene, de qué depende y cómo p
 | `adapters/*` | Traducen el mundo exterior (HTTP, gRPC, NATS) a llamadas a los casos de uso | `application`, `proto` |
 | `server` | Crea los adaptadores y los conecta según `SCHED_ROLE`. Es el único que conoce todo | todos |
 | `simulation` | Institución simulada y simulador de escenarios | `application`, `solver`, `proto`, `in-memory` |
-| `benchmarks` | Microbenchmarks JMH del solver y del catálogo | `solver`, `domain` |
+| `sdk` | Agente que la universidad instala para enviar su catálogo ([sdk.md](sdk.md)) | `proto` (sin su `domain`) |
+| `benchmarks` | Microbenchmarks JMH del solver, del catálogo y de la verificación del token | `solver`, `domain`, `adapters/gateway-http` |
 | `quality` | Reglas de arquitectura (ArchUnit) y reporte agregado de cobertura (JaCoCo). Sin código de producción | todos (solo lee sus clases) |
 
 ## Qué clase hace qué
@@ -328,7 +331,7 @@ deben convertirse en un lugar donde sí se conserven:
 
 | Qué | Dónde | Cómo |
 |---|---|---|
-| **Reglas de arquitectura** (ArchUnit) | [`quality`](../quality/src/test/java/sched/architecture/ArchitectureTest.java) | `domain` solo depende de `java.*`; `solver`, solo de `domain`; `application`, de `domain`, `solver` y SLF4J (nada de adaptadores, `server`, Spring, gRPC, protobuf, NATS, Jackson ni Micrometer); los adaptadores no dependen entre sí; nada depende de `server`, `simulation` ni `benchmarks`; sin ciclos entre los paquetes de primer nivel |
+| **Reglas de arquitectura** (ArchUnit) | [`quality`](../quality/src/test/java/sched/architecture/ArchitectureTest.java) | `domain` solo depende de `java.*`; `solver`, solo de `domain`; `application`, de `domain`, `solver` y SLF4J (nada de adaptadores, `server`, Spring, gRPC, protobuf, NATS, Jackson ni Micrometer); los adaptadores no dependen entre sí; nada depende de `server`, `simulation` ni `benchmarks`; sin ciclos entre los paquetes de primer nivel. Del SDK: solo depende de sí mismo, del contrato generado para la institución (`sched.proto.institution`) y de sus librerías (Java, gRPC, protobuf, SLF4J, PostgreSQL, Prometheus y el servidor HTTP del JDK); su `dominio` solo usa `java.*`; `dominio` y `aplicacion` no conocen adaptadores, gRPC, protobuf, bases de datos ni Prometheus; y solo el paquete raíz `sched.sdk` arma las piezas (el resto no lo usa) |
 | **Cobertura** (JaCoCo) | `target/site/jacoco` de cada módulo y `quality/target/site/jacoco-aggregate` (agregado) | `domain`, `solver` y `application` tienen un umbral mínimo de cobertura (líneas y ramas) que hace fallar `verify` si baja; el código generado de protobuf no cuenta. Umbrales y cómo subirlos: [CONTRIBUTING.md](../CONTRIBUTING.md#cobertura) |
 | **Integración con NATS real** (Testcontainers) | [`JetStreamIntegrationTest`](../adapters/nats-bus/src/test/java/sched/adapters/nats/JetStreamIntegrationTest.java) | `JetStreamCatalogLog` escribe una carga completa troceada (más de 500 grupos, con créditos y reglas) y cambios; `CatalogFollower` la sigue y la réplica queda igual; un hueco la deja desactualizada y no lista; una carga completa la recupera; NATS se cae y vuelve y el follower se reconecta |
 | **Extremo a extremo** | [`EngineEndToEndTest`](../server/src/test/java/sched/server/EngineEndToEndTest.java) | El motor completo arrancado con Spring Boot y puerto real, NATS real, mTLS en la ingesta y token Ed25519: carga por gRPC, consultas HTTP con JSON real, 401, 400, 413, 422, hueco y recuperación, métricas en el puerto de administración, id de correlación y logs sin datos |
@@ -336,6 +339,31 @@ deben convertirse en un lugar donde sí se conserven:
 Las pruebas con Testcontainers usan `@Testcontainers(disabledWithoutDocker = true)`: sin Docker se
 saltan (no fallan) y el resto de la build pasa. En la CI (`ubuntu-latest` trae Docker) siempre
 corren. Todas caben en `verify` (la más lenta tarda unos 10 s); no hizo falta un perfil aparte.
+
+## Licencias de lo que usamos
+
+Todo lo que se necesita para ponerlo en producción se puede usar **sin pagar**. Resumen (no reemplaza
+el texto de cada licencia):
+
+| Componente | Licencia | Qué tener en cuenta |
+|---|---|---|
+| La mayoría de las librerías Java (Spring, gRPC, Tomcat, Jackson, protobuf, cliente de NATS, SLF4J, BouncyCastle...) | Apache-2.0, MIT, BSD o equivalentes permisivas | Conservar los avisos de licencia al redistribuir |
+| Logback (logs del motor) | EPL-2.0 o LGPL-2.1, a elegir | Se usa como librería, sin modificar |
+| APIs de Jakarta y `javax.annotation` | Doble licencia: EPL-2.0 (Jakarta) o CDDL (`javax`), o bien GPL-2.0 con excepción de Classpath | La excepción permite usarlas sin que nuestro código pase a ser GPL |
+| Java (Eclipse Temurin) | GPL-2.0 con excepción de Classpath | Igual que arriba |
+| NATS y Prometheus | Apache-2.0 | |
+| Traefik | MIT | |
+| PostgreSQL (universidad simulada) | Licencia propia de PostgreSQL, permisiva | |
+| psycopg (conexión de Python a PostgreSQL, universidad simulada) | LGPL-3.0 | Se usa como librería, sin modificar |
+| Grafana y k6 | AGPL-3.0 | **Opcionales**, solo para medir. Si alguien los modifica y ofrece esa versión a terceros, también por red, debe entregarles el código fuente modificado |
+| Controladores JDBC de PostgreSQL y SQL Server | BSD-2 y MIT | Van dentro del jar del SDK |
+| Controladores JDBC de MySQL, MariaDB y Oracle | GPL-2.0 con excepción FOSS, LGPL-2.1 y licencia propia de Oracle (FUTC) | Van **aparte** del jar ([ADR 0018](adr/0018-controladores-jdbc-aparte.md)). El de Oracle es gratuito pero **no es software libre**: ver [su licencia](../sdk/src/drivers-licencias/LICENSE-ojdbc11.txt) |
+
+El jar del SDK incluye la lista de sus componentes con la licencia de cada uno (`THIRD-PARTY.txt`). Las
+herramientas que solo se usan para probar o construir (por ejemplo JUnit, jqwik o JMH) no se despliegan.
+
+**La licencia de este repositorio todavía está por definir.** Esta sección es un resumen técnico, **no es
+asesoría legal**: antes de distribuir el producto, quien corresponda en la institución debe revisarlo.
 
 ## Dónde agregar cosas
 

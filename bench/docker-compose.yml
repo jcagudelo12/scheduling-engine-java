@@ -24,6 +24,7 @@ services:
       # y efímera (NATS tampoco lleva autenticación aquí). Nunca lo copie a un despliegue real;
       # ver deploy/docker-compose.yml para la configuración con seguridad.
       SCHED_AUTH: none
+      SCHED_ALLOW_INSECURE_AUTH: "true" # sin este permiso el motor no arranca con none
       SCHED_GRPC_TLS: disabled
       SCHED_MAX_COMBINATIONS: ${MAX_COMBINATIONS:-5}
       # Esta prueba (bench/run.sh) mide también las primeras solicitudes EN FRÍO (fila "200 (en frío)" del reporte) y no espera a

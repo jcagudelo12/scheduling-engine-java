@@ -20,7 +20,7 @@ un despliegue real: NATS, una instancia de ingesta, tres de consulta y Traefik c
 ## De qué depende y quién lo usa
 
 - **Depende de:** la imagen del motor, que se construye con el [`Dockerfile`](../Dockerfile) de la raíz (`sched-engine-java:dev`),
-  y de las imágenes públicas `nats:2.15.3-alpine`, `traefik:v3.8.3`, `tecnativa/docker-socket-proxy:v0.5.0`, `prom/prometheus:v3.13.7` (LTS), `grafana/grafana:13.4.0` y
+  y de las imágenes públicas `nats:2.15.4-alpine`, `traefik:v3.8.3`, `tecnativa/docker-socket-proxy:v0.5.0`, `prom/prometheus:v3.13.7` (LTS), `grafana/grafana:13.4.0` y
   `ghcr.io/google/cadvisor:v0.61.1` (las tres últimas solo con el perfil `observability`).
 - **Lo usa:** la persona que desarrolla (camino B del [inicio rápido](../docs/inicio-rapido.md#b-sistema-completo-con-docker)).
 
@@ -104,6 +104,28 @@ que equivale a ser administrador del equipo), el servicio `docker-socket-proxy` 
 reenvía a Traefik la lectura de contenedores (`CONTAINERS=1`). Traefik habla con él por una red interna de Compose
 (`socket`, sin salida a Internet). Si Traefik fuera atacado, no podría crear ni borrar contenedores.
 
+## Endurecimiento de los contenedores
+
+Cada contenedor que queda encendido (aquí y en [`university/`](../university/README.md) y [`sdk/`](../sdk/README.md)) tiene solo
+los permisos que necesita ("mínimo privilegio"), para que un fallo en un programa le sirva de poco a un atacante:
+
+- `no-new-privileges`: ningún proceso puede ganar más permisos de los que tenía al arrancar.
+- `cap_drop: [ALL]`: sin *capabilities*, los permisos especiales de Linux que Docker da por defecto a `root`. No se devuelve ninguna.
+- `read_only`: el contenedor no puede modificar sus propios programas ni archivos. Lo que escribe va a su volumen de datos o a un
+  `tmpfs` (una carpeta en memoria, con tamaño máximo, que cuenta dentro del límite de memoria del contenedor).
+- Usuario sin privilegios siempre que se puede (Traefik y PostgreSQL se fijan así en el compose).
+
+Excepciones, también explicadas en cada archivo de Compose:
+
+| Servicio | Excepción | Por qué |
+|---|---|---|
+| `nats`, `docker-socket-proxy` | corren como `root` (sin capabilities) | su volumen de datos o el socket de Docker son de `root` |
+| `sdk` | sin `read_only` | la clave de la base llega como secreto leído de una variable, y Compose no puede crearlo en un contenedor de solo lectura |
+| `cadvisor` | corre como `root` y usa el socket de Docker | es como mide los contenedores (ver el riesgo en [Comprobaciones de salud](#comprobaciones-de-salud)) |
+
+Si añades algo que escriba en otra carpeta y ves `Read-only file system` en sus registros, dale un `tmpfs` o un volumen a esa
+carpeta. Grafana no descarga ni actualiza complementos al arrancar (`GF_PLUGINS_PREINSTALL_DISABLED`).
+
 ## Comprobar la IP del cliente
 
 Los límites de Traefik (`inflightreq` y `ratelimit`) cuentan por IP de origen. Con `ipstrategy.depth: "0"` esa IP es la de quien
@@ -135,8 +157,11 @@ docker compose -f deploy/docker-compose.yml --profile observability down    # ap
   telemetría. Si el 3000 está ocupado: `GRAFANA_PORT=3001 docker compose ... up -d`. Se abre directo en el tablero
   "Motor de horarios". Guía paso a paso: [inicio rápido](../docs/inicio-rapido.md#ver-el-motor-en-el-navegador).
 - **Prometheus:** <http://127.0.0.1:9090>. **cAdvisor** no publica ningún puerto: solo Prometheus lo consulta.
-- **Riesgo aceptado solo para desarrollo:** cAdvisor monta en solo lectura `/`, `/sys`, `/var/run` y `/var/lib/docker`
-  del equipo para medir los contenedores. No lo uses así en un servidor real.
+- **Riesgo aceptado solo para desarrollo:** cAdvisor monta `/`, `/sys`, `/var/run` y `/var/lib/docker` del equipo para medir
+  los contenedores. Aunque van en "solo lectura" (`:ro`), **eso no protege el socket de Docker** (está dentro de `/var/run`):
+  solo impide cambiar el archivo, no enviarle órdenes. Quien controle ese contenedor tiene **acceso de administrador del
+  equipo**. Además puede leer los datos que Docker guarda en `/var/lib/docker`. Enciende este perfil solo mientras lo
+  necesites y no lo uses así en un servidor real.
 - **El SDK en Prometheus y Grafana.** Si el [SDK](../sdk/README.md#métricas-para-prometheus) está encendido (`sdk/start.sh`), se une a la
   red de este despliegue y Prometheus lo raspa solo (trabajo `sched-sdk`, `sdk:9464`; si el SDK no está, no hay objetivo y no hay ruido).
   En Grafana aparece el tablero **"SDK de integración"** (en *Dashboards*), y en Prometheus las alertas `SdkSinSincronizar` y
@@ -173,7 +198,7 @@ estables, líneas con soporte, imágenes fijadas por etiqueta y huella, sin cond
   (Vault, el de la nube, Docker/Kubernetes secrets), con rotación, y no vivir en archivos del repositorio ni del equipo.
 - **Operación y respaldo.** Dónde corre (un solo servidor con Compose o un orquestador), copias del volumen de NATS JetStream, alertas de Prometheus hacia una persona (hoy solo hay reglas y un panel en Grafana),
   y un plan de actualización de imágenes (Dependabot propone los cambios; alguien debe revisarlos y probarlos).
-- **Revisiones de seguridad que hoy solo informan.** Trivy (dependencias, secretos, Dockerfile y la imagen) y CodeQL no bloquean la integración; conviene revisarlos antes de cada versión.
+- **Revisiones de seguridad que hoy solo informan.** En la integración continua, Trivy (dependencias, secretos, Dockerfile y la imagen del motor) bloquea los hallazgos `CRITICAL`, y `pip-audit` bloquea las vulnerabilidades de las dependencias de Python. Los hallazgos `HIGH` de Trivy y los de CodeQL solo informan: conviene revisarlos antes de cada versión.
 - **Licencias del SDK en la universidad.** Si usa MySQL, MariaDB u Oracle, el controlador viaja aparte ([ADR 0018](../docs/adr/0018-controladores-jdbc-aparte.md)): conserve el texto de su licencia junto al jar.
 
 ## Si algo falla

@@ -4,8 +4,8 @@
 #   docker compose -f bench/docker-compose.pico.yml up -d                    # 1 réplica (engine1)
 #   docker compose -f bench/docker-compose.pico.yml --profile r3 up -d       # 3 réplicas
 #
-# Igual que bench/docker-compose.yml, corre SIN seguridad a propósito (SCHED_AUTH=none,
-# SCHED_GRPC_TLS=disabled, NATS sin credenciales) en una red aislada y efímera. Nunca lo copie a un
+# Igual que bench/docker-compose.yml, corre SIN seguridad a propósito (SCHED_AUTH=none con su
+# permiso SCHED_ALLOW_INSECURE_AUTH=true, SCHED_GRPC_TLS=disabled, NATS sin credenciales) en una red aislada y efímera. Nunca lo copie a un
 # despliegue real: ver deploy/docker-compose.yml.
 #
 # Traefik NO lleva aquí los límites por IP de deploy/docker-compose.yml (50 solicitudes/s por IP):
@@ -22,6 +22,7 @@ x-engine: &engine
     SCHED_ROLE: query
     SCHED_NATS_URL: nats://nats:4222
     SCHED_AUTH: none
+    SCHED_ALLOW_INSECURE_AUTH: "true" # sin este permiso una réplica de consulta no arranca con none
     SCHED_MAX_COMBINATIONS: ${MAX_COMBINATIONS:-5}
     # Calentamiento de la JVM antes de /ready (por defecto del motor: on). El healthcheck de la imagen espera a /ready, así que
     # bench/run-pico.sh empieza la carga con la réplica ya caliente; SCHED_WARMUP=off bench/run-pico.sh reproduce el arranque en

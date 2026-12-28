@@ -199,10 +199,23 @@ Sin ellas, los datos son exactamente los de siempre (misma huella).
 
 ## Ajustes de rendimiento
 
-Se leen de variables de entorno y `docker-compose.yml` las pasa al contenedor (los valores por defecto sirven para casi todo):
+Se leen de variables de entorno (los valores por defecto sirven para casi todo). Las claves (`UNIVERSIDAD_*_CLAVE*`) las genera
+`university/start.sh` en `university/.env` y no aparecen aquí. Con Docker, `docker-compose.yml` pasa al contenedor las de la
+llave (`JWT_*`, salvo la ruta, que es fija), el pool y `LOGIN_SIMULTANEOS`; `DB_HOST` lo fija en `db`. `DB_PUERTO`, `DB_NOMBRE`,
+`DB_USUARIO`, `LOGIN_FALLOS_MAX` y `LOGIN_BLOQUEO_BASE` no las pasa: solo aplican si corres la API fuera de Compose o las añades allí.
 
 | Variable | Por defecto | Para qué |
 |---|---|---|
+| `UNIVERSIDAD_DB_HOST` | `127.0.0.1` (en `docker-compose.yml`, `db`) | Servidor de PostgreSQL. `docker-compose.yml` fija `db`, el nombre del servicio de la base |
+| `UNIVERSIDAD_DB_PUERTO` | 5432 | Puerto de PostgreSQL |
+| `UNIVERSIDAD_DB_NOMBRE` | `universidad` | Nombre de la base de datos |
+| `UNIVERSIDAD_DB_USUARIO` | `universidad` | Usuario con el que la API entra a la base |
+| `UNIVERSIDAD_JWT_LLAVE` | `/run/secrets/jwt.key` | Ruta de la llave privada Ed25519 (PEM) con la que se firman los tokens |
+| `UNIVERSIDAD_JWT_KID` | `dev-1` | Identificador de la llave, va en la cabecera del token |
+| `UNIVERSIDAD_JWT_ISS` | `institucion-dev` | Quién emite el token (`iss`) |
+| `UNIVERSIDAD_JWT_AUD` | `sched-engine` | Para quién es el token (`aud`) |
+| `UNIVERSIDAD_LOGIN_RATE` | 5 | Inicios de sesión por segundo y por IP que deja pasar Traefik (solo con `docker-compose.motor.yml`) |
+| `UNIVERSIDAD_LOGIN_BURST` | 10 | Ráfaga de inicios de sesión por IP que tolera Traefik (solo con `docker-compose.motor.yml`) |
 | `UNIVERSIDAD_DB_POOL` | 10 | Conexiones a la base **por proceso** y, a la vez, cuántas solicitudes usan la base al mismo tiempo (las demás esperan sin ocupar un hilo) |
 | `UNIVERSIDAD_DB_POOL_TIMEOUT` | 30 | Segundos que se espera una conexión antes de fallar |
 | `UNIVERSIDAD_LOGIN_SIMULTANEOS` | 0 | Cuántas claves (bcrypt, ~0,25 s de CPU cada una) se verifican a la vez; 0 = los núcleos que el proceso puede usar |
@@ -252,6 +265,7 @@ uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python -r requi
 ```
 
 `requirements.txt` es lo que instala la imagen (solo ejecución); `requirements-dev.txt` le suma `pytest`, `pytest-cov` y `httpx` (lo usa el cliente de pruebas).
+Los dos `.txt` se generan a partir de los `.in` y no se editan a mano: ver [Dependencias de Python](../CONTRIBUTING.md#dependencias-de-python).
 
 Las pruebas que usan base de datos lanzan un PostgreSQL desechable con Docker (puerto aleatorio en `127.0.0.1`) y
 **se omiten con un aviso** si Docker no está disponible, salvo con `CI=true` en el entorno: ahí **fallan** (en integración continua, no probar nada no puede pasar inadvertido). Cubren el token, las reglas de inscripción, la inscripción

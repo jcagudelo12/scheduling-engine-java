@@ -1,10 +1,14 @@
 # SDK de integración
 
-> **Términos técnicos.** Si alguno de estos términos es nuevo, cada enlace lo explica desde cero en [conceptos-base.md](conceptos-base.md), y el [glosario](glosario.md) traduce el vocabulario del dominio: [SDK](conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc) (agente que cada universidad instala para enviar su catálogo); [gRPC](conceptos-base.md#grpc-y-protocol-buffers) (llamadas remotas entre programas con mensajes binarios); [TLS/mTLS](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (conexión cifrada; en mTLS el servidor también exige certificado al cliente); [PEM/PKCS#8/SAN](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (formato de texto de llaves y certificados, tipo de llave privada y lista de nombres válidos de un certificado); [ADR](conceptos-base.md#adr-decisiones-de-arquitectura) (registro de una decisión de arquitectura); [Testcontainers](conceptos-base.md#testcontainers) (levanta contenedores reales desde las pruebas); [JDBC/PostgreSQL/SQL](conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc) (acceso a bases de datos).
+> **Términos técnicos.** Si alguno de estos términos es nuevo, cada enlace lo explica desde cero en [conceptos-base.md](conceptos-base.md), y el [glosario](glosario.md) traduce el vocabulario del dominio: [SDK](conceptos-base.md#piezas-del-sdk-sql-jdbc-postgresql-yaml-y-cdc) (agente que cada universidad instala para enviar su catálogo); [gRPC](conceptos-base.md#grpc-y-protocol-buffers) (llamadas remotas entre programas con mensajes binarios); [TLS/mTLS](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (conexión cifrada; en mTLS el servidor también exige certificado al cliente); [PEM/PKCS#8/SAN](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (formato de texto de llaves y certificados, tipo de llave privada y lista de nombres válidos de un certificado); [ADR](conceptos-base.md#adr-decisiones-de-arquitectura) (registro de una decisión de arquitectura); [Testcontainers](conceptos-base.md#testcontainers) (levanta contenedores reales desde las pruebas); [JDBC/PostgreSQL/SQL](conceptos-base.md#piezas-del-sdk-sql-jdbc-postgresql-yaml-y-cdc) (acceso a bases de datos).
 
 > **Estado: implementado** (fases 1 y 2 del plan del [ADR 0007](adr/0007-sdk-de-integracion-propio.md), 2026-12-03). El código
 > está en [`sdk/`](../sdk/README.md); ese README explica cómo instalarlo y ejecutarlo. Este documento explica **cómo está
-> diseñado y por qué**. Lo que sigue como propuesta se indica al final (métricas, CDC, otras bases).
+> diseñado y por qué**. Lo que sigue pendiente se indica al final (por ejemplo, CDC).
+>
+> **Bases de datos:** el SDK lee **cinco**: PostgreSQL, MySQL, MariaDB, SQL Server y Oracle. No es cualquier base SQL: para
+> otra hay que escribir código nuevo. Antes de instalarlo en otra universidad, revise las
+> [limitaciones conocidas](contrato-institucion.md#limitaciones-conocidas-para-otras-universidades).
 
 ## Qué es
 
@@ -39,8 +43,8 @@ cargaba catálogos y mandaba ráfagas de cupos; el SDK usa el mismo patrón de g
 4. **Enviarlos** por un `SyncChanges` que se mantiene abierto, y procesar cada respuesta.
 5. **Recuperarse:** reconectarse si se cae el canal y hacer una carga completa cuando el motor
    lo pida.
-6. **Ser observable:** un registro por ciclo con lo enviado y el `seq`, avisos claros y sin secretos. *(Métricas
-   —último `seq`, retraso, errores— siguen como propuesta.)*
+6. **Ser observable:** un registro por ciclo con lo enviado y el `seq`, avisos claros y sin secretos, y métricas
+   para Prometheus (último `seq`, retraso, errores; ver [sdk/README.md](../sdk/README.md#métricas-para-prometheus)).
 
 ## Arquitectura hexagonal del SDK
 
@@ -211,7 +215,7 @@ siguiente(huboCambios, duracionLectura):
     devolver max(base, piso)                                                      # puede superar a MAX si la base va lenta
 ```
 
-Con `MIN = MAX` es un intervalo fijo. Como depende solo de "hubo cambios" y de cuánto tardó la lectura, funciona con **cualquier base SQL**
+Con `MIN = MAX` es un intervalo fijo. Como depende solo de "hubo cambios" y de cuánto tardó la lectura, funciona igual con las **cinco bases soportadas**
 (nada de `LISTEN/NOTIFY` ni de funciones de un motor concreto) y se prueba con un reloj simulado, sin esperas reales. Las métricas
 `sdk_intervalo_actual_seconds`, `sdk_intervalo_cambios_total{sentido}` y `sdk_intervalo_protegido_total` lo hacen visible
 (panel "Intervalo de lectura y huella" del tablero "SDK de integración"). Por qué esta política y con qué números:
@@ -300,11 +304,10 @@ la medianoche (no `HH:MM`).
 
 ## Pendiente (propuesta)
 
-1. **Métricas** (último `seq` confirmado, retraso, errores), además del registro.
-2. Un archivo de configuración propio si hace falta (las cuatro bases SQL más comunes ya están: [ADR 0016](adr/0016-sdk-para-cualquier-base-sql.md)).
-3. **Detección de menor latencia** (CDC o eventos de la universidad) como otros adaptadores de
+1. Un archivo de configuración propio si hace falta (hoy todo se configura con variables de entorno).
+2. **Detección de menor latencia** (CDC o eventos de la universidad) como otros adaptadores de
    `FuenteAcademica`: sigue abierta para producción en el [ADR 0010](adr/0010-deteccion-de-cambios-en-el-sdk.md)
    (la lectura incremental ya está implementada y medida en la universidad simulada).
-4. **Distribución para universidades reales:** guía de instalación y rotación de certificados. La clave de la base ya se puede entregar
+3. **Distribución para universidades reales:** guía de instalación y rotación de certificados. La clave de la base ya se puede entregar
    como archivo (`SDK_DB_CLAVE_ARCHIVO`, un secreto de Docker en `sdk/docker-compose.yml`); se recomienda sobre la variable `SDK_DB_CLAVE`,
    que deja la contraseña a la vista en `docker inspect`.

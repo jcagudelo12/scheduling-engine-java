@@ -96,9 +96,9 @@ Para medir rendimiento: microbenchmarks con `bench/micro.sh` y prueba de carga c
 
 - Todo cambio de comportamiento lleva su prueba en el módulo más interno posible.
 - Las pruebas usan JUnit 5. Solo las de integración (`JetStreamIntegrationTest` y
-  `EngineEndToEndTest`) necesitan **Docker**, para levantar `nats:2.15.3-alpine` con Testcontainers; sin Docker
+  `EngineEndToEndTest`) necesitan **Docker**, para levantar `nats:2.15.4-alpine` con Testcontainers; sin Docker
   se saltan limpiamente (`@Testcontainers(disabledWithoutDocker = true)`) y el resto pasa. Con
-  Docker disponible, `./mvnw verify` las corre; en la CI siempre corren. La imagen `nats:2.15.3-alpine` se
+  Docker disponible, `./mvnw verify` las corre; en la CI siempre corren. La imagen `nats:2.15.4-alpine` se
   descarga la primera vez.
 - Si una prueba nueva tarda más de unos 30 s, no la dejes en `verify`: muévela a un perfil Maven
   `integration`. Hoy no hace falta: la más lenta tarda unos 10 s.
@@ -173,12 +173,12 @@ docs(adr): add architecture decision records
 
 ## Pruebas de Python
 
-Cada carpeta tiene su `requirements.txt` y se prueba por separado, igual que la CI (usa un entorno
+Cada carpeta tiene su `requirements.txt` (ver [Dependencias de Python](#dependencias-de-python)) y se prueba por separado, igual que la CI (usa un entorno
 virtual limpio por suite; aquí con [`uv`](https://docs.astral.sh/uv/), con `python -m venv` también vale):
 
 ```sh
 uv venv -p 3.14 /tmp/venv-bench && uv pip install -p /tmp/venv-bench -r bench/requirements.txt pytest
-(cd bench && ..//tmp/venv-bench/bin/python -m pytest -q -rs)
+(cd bench && /tmp/venv-bench/bin/python -m pytest -q -rs)
 # igual con lab/ y university/ (cambia el nombre del entorno y la carpeta; el entorno vive fuera del repo)
 # university/ separa lo que necesita la imagen (requirements.txt) de lo que solo necesitan las pruebas (requirements-dev.txt: pytest, httpx...):
 #   uv pip install -p /tmp/venv-university -r university/requirements-dev.txt
@@ -190,6 +190,35 @@ uv venv -p 3.14 /tmp/venv-bench && uv pip install -p /tmp/venv-bench -r bench/re
 - `university`: levanta un PostgreSQL desechable con Docker y se omite si no hay Docker. La de
   `deploy/keys/public/dev-1.pem` se omite hasta que corras `deploy/setup-dev.sh`.
 
+## Dependencias de Python
+
+Una dependencia **directa** es la que nuestro código usa; las **indirectas** son las que esa trae consigo (por ejemplo,
+`fastapi` trae `anyio`). En `bench/`, `lab/` y `university/` hay dos archivos:
+
+| Archivo | Qué tiene | ¿Se edita a mano? |
+|---|---|---|
+| `requirements.in` | Solo las directas, con su versión exacta | Sí |
+| `requirements.txt` | Directas **e indirectas**, todas con versión exacta. Es lo que instalan la CI y las imágenes de Docker | No: lo genera `pip-compile` |
+
+Así todos instalan lo mismo y los escáneres de vulnerabilidades revisan las versiones reales. `university/` tiene además
+el par `requirements-dev.in` / `requirements-dev.txt` (lo de ejecución más las herramientas de prueba).
+
+Para **agregar o subir** una dependencia: edita el `.in` y vuelve a generar el `.txt` **desde la carpeta** y **en Linux**
+con Python 3.14 (en otro sistema salen paquetes distintos). El comando exacto está en la cabecera de cada `.txt`. Se corre con
+[`pip-compile`](https://pip-tools.readthedocs.io/), que [`uvx`](https://docs.astral.sh/uv/) descarga sin instalar nada en el repositorio:
+
+```sh
+cd university        # o bench, o lab
+alias pipc='uvx -p 3.14 --from pip-tools==7.6.1 --with click==8.1.8 pip-compile'
+pipc --output-file=requirements.txt --strip-extras requirements.in
+pipc --output-file=requirements-dev.txt --strip-extras requirements-dev.in   # solo university, y después del anterior
+```
+
+(`click==8.1.8` evita que `pip-compile` 7.6.1 escriba en la cabecera una opción `--no-index` que no se usó.)
+`pip-compile` conserva las versiones que ya estaban en el `.txt`. Para subir solo una indirecta, agrega
+`--upgrade-package <nombre>`. Revisa el cambio resultante e incluye el `.in` y el `.txt` en el mismo commit.
+Dependabot entiende estos pares y propone las actualizaciones de los dos archivos juntos.
+
 ## Revisiones automáticas (CI)
 
 Además de las pruebas, la integración continua (`.github/workflows/`) corre estas revisiones.
@@ -198,7 +227,7 @@ aviso) porque hoy tienen hallazgos pendientes de corregir:
 
 | Revisión | Qué mira | Efecto |
 |---|---|---|
-| `maven-enforcer` (dentro de `./mvnw verify`) | Java 25, Maven 3.9+, sin versiones duplicadas | Bloquea |
+| `maven-enforcer` (dentro de `./mvnw verify`) | Java 25, Maven 3.9+ (ver nota abajo), sin versiones duplicadas | Bloquea |
 | `ruff check university/` | Errores de Python (reglas en `ruff.toml`) | Bloquea |
 | `shellcheck --severity=error` | Errores graves en los `.sh` de `scripts/`, `deploy/`, `university/` | Bloquea |
 | `hadolint --failure-threshold error` | Errores en los `Dockerfile` | Bloquea |
@@ -208,6 +237,10 @@ aviso) porque hoy tienen hallazgos pendientes de corregir:
 | Trivy, HIGH | Vulnerabilidades HIGH | Solo informa |
 | CodeQL (Java y Python) | Fallos de seguridad en el código | Solo informa |
 | `osv-scanner` (semanal) | Vulnerabilidades en dependencias | Solo informa |
+
+Sobre Maven: 3.9 es el mínimo que exige la regla. El wrapper (`./mvnw`) usa Maven 3.10.3 y la imagen de Docker que
+construye el proyecto usa `maven:3.9.16`. Las dos versiones se suben a mano (`.mvn/wrapper/maven-wrapper.properties` y
+el `Dockerfile`).
 
 La compilación también muestra avisos de `javac` (`-Xlint:all`); no son errores. Para silenciarlos:
 `./mvnw -Dlint.args=-Xlint:none verify`.

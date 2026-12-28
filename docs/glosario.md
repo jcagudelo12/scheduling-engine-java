@@ -95,7 +95,7 @@ el contrato cuando es distinto. Las tecnologías se explican desde cero, con eje
 | **Sonda** (*probe*) | Una petición periódica que un programa externo hace para saber si el motor funciona. Hay dos: `/health` (¿está vivo?, no depende del catálogo ni del calentamiento) y `/ready` (¿puede recibir tráfico?) ([API](api-http.md#sondas)). En las pruebas de carga, "sonda" también es una solicitud extra que mide la latencia por separado (`LatencyProbe`) |
 | **Puerto de administración** (`SCHED_MANAGEMENT_PORT`, 8081) | Puerto aparte del de los estudiantes (8080) donde se sirven las métricas y el estado interno, **sin token**. Solo debe alcanzarse desde la red interna |
 | **`X-Request-Id`** | Cabecera HTTP con un identificador de la solicitud. El motor la acepta (si es segura) o genera una, la devuelve en la respuesta y la escribe en cada línea de log de esa solicitud (`request_id`) para seguir una consulta con problemas |
-| **SDK** o **agente** | Programa en Java que instalará cada universidad para enviar su catálogo al motor: lee la base académica cada 2 s y le manda al motor la carga completa y los cambios ([`sdk/`](../sdk/README.md), [diseño](sdk.md), [ADR 0007](adr/0007-sdk-de-integracion-propio.md)) |
+| **SDK** o **agente** | Programa en Java que instala cada universidad para enviar su catálogo al motor: lee la base académica cada 0,2 a 2 s y le manda al motor la carga completa y los cambios ([`sdk/`](../sdk/README.md), [diseño](sdk.md), [ADR 0007](adr/0007-sdk-de-integracion-propio.md)) |
 | **Universidad simulada** | Un sistema académico de prueba (PostgreSQL + una API en Python) con materias reales del ITM y el resto inventado: login con token, matrícula y administración del catálogo. Hace de universidad para probar el SDK ([`university/`](../university/README.md), [ADR 0014](adr/0014-universidad-simulada-y-sdk.md)) |
 | **Vista** (SQL) y **rol de solo lectura** | Una vista es una consulta guardada en la base de datos que se lee como si fuera una tabla. La universidad simulada le ofrece al SDK tres (`sdk_grupos`, `sdk_asignaturas`, `sdk_reglas`) y un usuario (`sdk_lector`) que solo puede leer esas vistas: el SDK nunca ve estudiantes ni puede cambiar nada |
 | **Institución simulada** (`FakeInstitution`) | Cliente gRPC del simulador que hace el papel del SDK en desarrollo ([simulador.md](simulador.md)) |
@@ -152,7 +152,19 @@ Cada término se explica con calma en [conceptos-base.md](conceptos-base.md).
 | [**GitHub Actions**](conceptos-base.md#github-actions-integración-continua) | Integración continua: compila y prueba cada cambio automáticamente |
 | [**Mermaid**](conceptos-base.md#mermaid) | Diagramas escritos como texto dentro del Markdown |
 | [**Conventional Commits**](conceptos-base.md#conventional-commits) | Convención para los mensajes de commit (`feat(scope): resumen`) |
-| [**YAML**, **JDBC**, **PostgreSQL**, **CDC**](conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc) | Piezas del SDK propuesto (todavía no existe) |
+| [**YAML**, **JDBC**, **PostgreSQL**, **CDC**](conceptos-base.md#piezas-del-sdk-sql-jdbc-postgresql-yaml-y-cdc) | Formato de configuración, acceso de Java a bases de datos, una base de datos y técnicas para detectar cambios. El [SDK](sdk.md) usa JDBC; CDC no está implementado |
+| [**PEM** / **PKCS#8**](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) | PEM es el formato de texto de llaves y certificados; PKCS#8, la forma estándar de una llave privada (`BEGIN PRIVATE KEY`) |
+| **CORS** | Regla del navegador que impide a una página llamar a otro sitio (otro dominio o puerto) salvo que ese sitio lo permita. La demo no la necesita porque todo se sirve desde el mismo origen |
+| **TTL** (*Time To Live*) | Tiempo de vida de algo antes de caducar; en un token, los segundos entre `iat` y `exp` (`SCHED_JWT_MAX_TTL_S` es el máximo) |
+| **Hash** | Resumen corto de tamaño fijo calculado a partir de unos datos: si los datos cambian, el resumen casi con seguridad cambia. El SDK lo usa para notar cambios sin comparar todo |
+| **Idempotencia** | Que repetir una operación dé el mismo resultado que hacerla una vez. Reenviar un `seq` ya aceptado no cambia nada |
+| **FastAPI** | Librería de Python para crear APIs HTTP; con ella está hecha la [universidad simulada](../university/README.md) |
+| [**grpcui**](contrato-institucion.md#grpcui-interfaz-web) | Página web para probar a mano un servicio gRPC, llenando un formulario |
+| [**CVE**, **SBOM**](conceptos-base.md#revisiones-automáticas-seguridad-y-calidad) | Identificador público de una vulnerabilidad conocida, y lista de componentes que trae un programa |
+| [**Trivy**, **CodeQL**, **osv-scanner**, **pip-audit**](conceptos-base.md#revisiones-automáticas-seguridad-y-calidad) | Programas que buscan vulnerabilidades en dependencias, imágenes o código |
+| [**Dependabot**](conceptos-base.md#revisiones-automáticas-seguridad-y-calidad) | Servicio de GitHub que propone actualizaciones de dependencias |
+| [**hadolint**, **shellcheck**, **ruff**](conceptos-base.md#revisiones-automáticas-seguridad-y-calidad) | Revisores de `Dockerfile`, de scripts `.sh` y de código Python |
+| [**Maven Enforcer**](conceptos-base.md#revisiones-automáticas-seguridad-y-calidad) | Complemento de Maven que hace fallar la compilación si no se cumplen reglas del proyecto |
 
 ## Simulación y estadística
 

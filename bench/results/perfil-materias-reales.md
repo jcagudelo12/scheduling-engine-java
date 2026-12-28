@@ -256,7 +256,7 @@ Lo que **no** se ataca con estas propuestas: Tomcat y E/S (27-35 % de la CPU, ig
 ## 8. Escenario realista con jornada y sede
 
 La propuesta (2) del §5 ya está en el generador como opción: `--plans ... --jornada-sede` (reglas en
-[`bench/README.md`](../README.md#escenario-realista---plans---jornada-sede)). El escenario «de estrés» de §1 a §7
+[`bench/README.md`](../README.md#escenario-realista---plans----jornada-sede)). El escenario «de estrés» de §1 a §7
 **no cambió** (la salida de `--plans` sigue siendo byte a byte la de antes) y sigue siendo la referencia de las cifras
 de este documento. El nuevo es otro escenario: los grupos llevan jornada y sede, los horarios caen dentro de la jornada
 y cada estudiante pide con filtros (≈ 75 % con `shifts`/`allowed` + `campuses`; el resto, sin filtro).

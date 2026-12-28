@@ -295,12 +295,26 @@ class EngineConfig {
 
     /**
      * Valida {@code SCHED_AUTH}: un valor desconocido impide arrancar, para que un error de
-     * escritura no deje la API abierta sin avisar.
+     * escritura no deje la API abierta sin avisar. Además, {@code none} en un rol que atiende consultas
+     * solo arranca con el permiso explícito {@code SCHED_ALLOW_INSECURE_AUTH=true}: una advertencia en el
+     * log se pasa por alto con facilidad.
      */
     @Bean
-    AuthMode authMode(@Value("${sched.auth}") String value, Role role) {
+    AuthMode authMode(
+            @Value("${sched.auth}") String value,
+            @Value("${sched.allow-insecure-auth}") String allowInsecure,
+            Role role) {
         AuthMode mode = AuthMode.parse(value);
+        boolean allowed = AuthMode.parseAllowInsecure(allowInsecure);
         if (mode == AuthMode.NONE && role.servesQueries()) {
+            if (!allowed) {
+                throw new IllegalArgumentException(
+                        "SCHED_AUTH=none deja la API de consultas sin autenticación y el motor no arranca así: "
+                                + "cualquiera que llegue al puerto HTTP podría consultar como cualquier estudiante. "
+                                + "Configure SCHED_AUTH=jwt (con SCHED_JWT_PUBLIC_KEYS, SCHED_JWT_ISSUER y "
+                                + "SCHED_JWT_AUDIENCE) o, solo en desarrollo o pruebas, agregue "
+                                + "SCHED_ALLOW_INSECURE_AUTH=true (ADR 0004)");
+            }
             log.warn("SCHED_AUTH=none: la API acepta el contexto del estudiante SIN firmar ni autenticar. "
                     + "Cualquiera que llegue al puerto HTTP puede consultar como cualquier estudiante. "
                     + "Úselo solo en desarrollo o pruebas (ADR 0004)");

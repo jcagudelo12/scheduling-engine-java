@@ -168,3 +168,14 @@ universidad real, que TI debe confirmar); (2) que esa base tenga una marca de mo
 actualice en **toda** escritura (la simulada lo cumple y una prueba lo verifica; una real hay que auditarla); (3) los 30 cambios por
 segundo del escenario E3 (se probó con 5); (4) la opción E (frecuencia adaptativa) no está implementada. Queda además una mejora
 conocida: lo que resta del costo incremental es casi todo la consulta de huellas, que se podría pedir cada varios ciclos.
+
+## Nota (2026-12-27): qué está implementado y qué no
+
+- **Lectura incremental (opción B):** implementada y es el modo **por defecto** del SDK (`SDK_DETECCION=incremental`).
+- **Frecuencia adaptativa (idea de la opción E):** la nota del 2026-12-05 la daba por pendiente; desde el 2026-12-10 el SDK
+  ajusta el intervalo entre lecturas según haya cambios y cuánto tarde la lectura ([sdk.md](../sdk.md#ciclo-de-sincronización)).
+  No mide la CPU de la base, así que no garantiza por sí sola el tope del 5 %.
+- **CDC (leer el registro de transacciones) y tabla de cambios con disparadores (opción D):** no implementados.
+
+El ADR continúa *Propuesto*: falta confirmar con TI el costo real sobre la base de una universidad (supuesto S3) y que esa base
+tenga una marca de modificación confiable.

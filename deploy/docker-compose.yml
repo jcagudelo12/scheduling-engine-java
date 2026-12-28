@@ -38,7 +38,22 @@
 
 name: sched-engine
 
+# Mínimo privilegio para los contenedores que quedan encendidos (ver deploy/README.md, "Endurecimiento de los contenedores"):
+# ningún proceso puede ganar más permisos de los que tiene al arrancar y no conserva ninguna "capability" de Linux
+# (los permisos especiales que Docker da por defecto a root). Además, casi todos usan "read_only": no pueden modificar
+# su propio sistema de archivos, y lo que escriben va a un volumen o a un "tmpfs" (carpeta en memoria, con tamaño máximo,
+# que cuenta dentro del límite de memoria del contenedor).
+x-sin-privilegios: &sin-privilegios
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+
 x-engine: &engine
+  <<: *sin-privilegios
+  read_only: true
+  tmpfs:
+    # La JVM y Tomcat escriben en /tmp. "exec": Netty (gRPC) extrae ahí su biblioteca nativa y la carga desde ahí.
+    - /tmp:exec,nosuid,nodev,size=64m
   image: sched-engine-java:dev
   environment: &engine-env
     # TLS hacia NATS: se confía solo en la CA de desarrollo.
@@ -52,6 +67,9 @@ x-engine: &engine
 
 services:
   nats:
+    # Corre como root (el volumen nats-data ya es de root), pero sin ninguna capability: solo escribe en /data.
+    <<: *sin-privilegios
+    read_only: true
     # Variante alpine (misma versión del servidor): trae "wget" para el healthcheck; la imagen base no trae shell.
     image: nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
     command: ["-c", "/etc/nats/nats.conf"]
@@ -173,6 +191,7 @@ services:
   # y rechaza todo lo demás (crear, borrar, ejecutar...). Está en una red interna, sin salida ni puertos publicados.
   docker-socket-proxy:
     image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    <<: *sin-privilegios
     environment:
       CONTAINERS: "1"
       # Todo lo demás en 0 (es el valor por defecto de la imagen); POST también, así que es solo lectura.
@@ -188,14 +207,20 @@ services:
       start_period: 3s
     read_only: true
     tmpfs:
-      - /run
-      - /tmp
-    security_opt:
-      - no-new-privileges:true
+      - /run:size=1m
+      - /tmp:size=1m
     restart: unless-stopped
 
   lb:
+    <<: *sin-privilegios
     image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+    # Usuario sin privilegios. Puede escuchar en el puerto 80 sin capability porque Docker lo permite dentro de los contenedores
+    # (net.ipv4.ip_unprivileged_port_start=0).
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      # El middleware de "buffering" guarda aquí las respuestas que pasan de 1 MB.
+      - /tmp:noexec,nosuid,nodev,size=64m
     command:
       - --providers.docker=true
       # La API de Docker se lee por el proxy de solo lectura (arriba), no por el socket.
@@ -237,6 +262,9 @@ services:
 
   # Métricas del motor (solo desarrollo): ver deploy/prometheus/. Perfil opcional.
   prometheus:
+    # La imagen ya corre como "nobody"; solo escribe en el volumen prometheus-data.
+    <<: *sin-privilegios
+    read_only: true
     image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
     profiles: [observability]
     command:
@@ -259,6 +287,13 @@ services:
   # Sin volumen a propósito: todo (datasource y tablero) sale de deploy/grafana/, así que no hay
   # estado que se desfase de la contraseña de deploy/.env. Lo que se edite en la interfaz no persiste.
   grafana:
+    <<: *sin-privilegios
+    read_only: true
+    tmpfs:
+      # Base de datos y archivos de trabajo de Grafana. No se guardan: ya antes se perdían al recrear el contenedor
+      # (los tableros salen de deploy/grafana/, montados encima en solo lectura).
+      - /var/lib/grafana:noexec,nosuid,nodev,size=64m
+      - /tmp:noexec,nosuid,nodev,size=16m
     image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
     profiles: [observability]
     # Se niega a arrancar sin contraseña: con la variable vacía Grafana usaría admin/admin.
@@ -279,6 +314,9 @@ services:
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_ANALYTICS_FEEDBACK_LINKS_ENABLED: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # No descargar ni actualizar complementos al arrancar: sería código bajado de Internet y ejecutado dentro del contenedor
+      # (y con el sistema en solo lectura fallaría). Los tableros de aquí solo usan Prometheus.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/motor-de-horarios.json
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
@@ -292,10 +330,18 @@ services:
     restart: unless-stopped
 
   # CPU, memoria y red por contenedor (solo desarrollo). SIN puertos publicados: solo Prometheus
-  # lo raspa, por la red interna. RIESGO ACEPTADO SOLO PARA DESARROLLO: para medir contenedores
-  # necesita leer el host (cgroups, /var/lib/docker y el socket de Docker), todo en solo lectura.
+  # lo raspa, por la red interna. RIESGO ACEPTADO SOLO PARA DESARROLLO: para medir contenedores lee el
+  # equipo (cgroups, /var/lib/docker) y habla con Docker por su socket (dentro de /var/run). OJO: el ":ro"
+  # NO protege el socket. Solo impide cambiar el archivo, no enviarle órdenes: quien controle este
+  # contenedor tiene acceso de administrador del equipo. Las opciones de abajo reducen lo que puede hacer
+  # el proceso, pero no quitan ese riesgo. El proxy del socket no sirve aquí: con el almacén de imágenes
+  # containerd, cAdvisor necesita además el socket de containerd para identificar los contenedores.
   # No lo use así en producción; allí use el agente de métricas del orquestador.
   cadvisor:
+    <<: *sin-privilegios
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=16m
     image: ghcr.io/google/cadvisor:v0.61.1@sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916
     profiles: [observability]
     command:
@@ -317,6 +363,11 @@ services:
   # Presenta su certificado de cliente (deploy/certs/client) a la ingesta.
   # Los escenarios de simulation/fixtures/ se montan; uno nuevo se usa sin reconstruir.
   simulator:
+    <<: *sin-privilegios
+    read_only: true
+    tmpfs:
+      # Igual que el motor: la JVM escribe en /tmp y Netty carga desde ahí su biblioteca nativa.
+      - /tmp:exec,nosuid,nodev,size=64m
     image: sched-simulator-java:dev
     build:
       context: ..

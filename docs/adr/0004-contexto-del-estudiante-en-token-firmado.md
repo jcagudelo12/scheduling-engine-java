@@ -108,3 +108,9 @@ Medición (JMH, `JwtVerifyBenchmark`, esta máquina, token de 6 cursos, microseg
 - **ES256 como referencia** (no implementado; cambiaría el contrato con la institución): ECDSA P-256 verifica
   en 814 us con el JDK y 99 us con BouncyCastle, es decir, no es más rápido que Ed25519 en ninguno de los dos casos
   (97 us), así que cambiar de algoritmo no ahorra CPU.
+
+## Nota (2026-12-27): `SCHED_AUTH=none` exige un permiso explícito
+
+`SCHED_AUTH=none` ya no basta con una advertencia en el log: ahora impide arrancar los roles que atienden
+consultas, salvo que además se defina `SCHED_ALLOW_INSECURE_AUTH=true` (solo desarrollo y pruebas). Las
+instancias solo de ingesta (`SCHED_ROLE=ingest`) no lo necesitan.

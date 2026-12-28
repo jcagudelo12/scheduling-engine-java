@@ -1,6 +1,6 @@
 # Contrato gRPC con la institución
 
-> **Términos técnicos.** Si alguno de estos términos es nuevo, cada enlace lo explica desde cero en [conceptos-base.md](conceptos-base.md), y el [glosario](glosario.md) traduce el vocabulario del dominio: [gRPC](conceptos-base.md#grpc-y-protocol-buffers) (llamadas remotas entre programas con mensajes binarios); [protobuf](conceptos-base.md#grpc-y-protocol-buffers) (formato binario de esos mensajes); [TLS/mTLS](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (conexión cifrada; en mTLS el servidor también exige certificado al cliente); [CA](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (autoridad que firma certificados); [PEM/PKCS#8/SAN](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (formato de texto de llaves y certificados, tipo de llave privada y lista de nombres válidos de un certificado); [JWT/Bearer](conceptos-base.md#jwt-y-bearer) (token firmado enviado en `Authorization: Bearer`); [EdDSA/Ed25519](conceptos-base.md#firma-eddsa-ed25519-y-llaves-pública-y-privada) (algoritmo de firma con llave pública y privada); [kid](conceptos-base.md#kid-el-identificador-de-la-llave) (nombre de la llave con que se firmó el token); [NATS/JetStream](conceptos-base.md#nats-y-jetstream) (mensajería que guarda en orden el historial del catálogo); [ADR](conceptos-base.md#adr-decisiones-de-arquitectura) (registro de una decisión de arquitectura); [SDK](conceptos-base.md#piezas-del-sdk-propuesto-sql-jdbc-postgresql-yaml-y-cdc) (agente que cada universidad instalaría para enviar su catálogo; todavía no existe).
+> **Términos técnicos.** Si alguno de estos términos es nuevo, cada enlace lo explica desde cero en [conceptos-base.md](conceptos-base.md), y el [glosario](glosario.md) traduce el vocabulario del dominio: [gRPC](conceptos-base.md#grpc-y-protocol-buffers) (llamadas remotas entre programas con mensajes binarios); [protobuf](conceptos-base.md#grpc-y-protocol-buffers) (formato binario de esos mensajes); [TLS/mTLS](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (conexión cifrada; en mTLS el servidor también exige certificado al cliente); [CA](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (autoridad que firma certificados); [PEM/PKCS#8/SAN](conceptos-base.md#tls-mtls-certificados-ca-y-openssl) (formato de texto de llaves y certificados, tipo de llave privada y lista de nombres válidos de un certificado); [JWT/Bearer](conceptos-base.md#jwt-y-bearer) (token firmado enviado en `Authorization: Bearer`); [EdDSA/Ed25519](conceptos-base.md#firma-eddsa-ed25519-y-llaves-pública-y-privada) (algoritmo de firma con llave pública y privada); [kid](conceptos-base.md#kid-el-identificador-de-la-llave) (nombre de la llave con que se firmó el token); [NATS/JetStream](conceptos-base.md#nats-y-jetstream) (mensajería que guarda en orden el historial del catálogo); [ADR](conceptos-base.md#adr-decisiones-de-arquitectura) (registro de una decisión de arquitectura); [SDK](conceptos-base.md#piezas-del-sdk-sql-jdbc-postgresql-yaml-y-cdc) (agente que cada universidad instala para enviar su catálogo).
 
 Cómo entra la información de la universidad al motor. Este contrato lo implementa el
 [SDK](sdk.md) (módulo [`sdk/`](../sdk/README.md)) y, para pruebas, el simulador
@@ -56,8 +56,9 @@ con EdDSA (Ed25519)** cuando carga la vista del estudiante, y el navegador lo en
 
 - Generar un par Ed25519 y entregar al operador del motor **solo la llave pública** (PEM
   `BEGIN PUBLIC KEY`), con un `kid` que la identifique. Para rotar la llave, el operador
-  configura las dos (`SCHED_JWT_PUBLIC_KEYS`), la institución empieza a firmar con la nueva y
-  después se retira la anterior.
+  configura las dos (`SCHED_JWT_PUBLIC_KEYS`) y **reinicia** las instancias que atienden consultas
+  (las llaves se leen solo al arrancar), la institución empieza a firmar con la nueva y
+  después se retira la anterior, con otro reinicio.
 - Firmar tokens con `alg=EdDSA`, `kid`, `iss` (el acordado con el operador, `SCHED_JWT_ISSUER`),
   `aud` (`SCHED_JWT_AUDIENCE`), `sub` (id del estudiante), `courses` (sus cursos habilitados),
   `iat` y `exp`, con una vida corta (el motor rechaza más de `SCHED_JWT_MAX_TTL_S`, 15 minutos
@@ -215,6 +216,23 @@ SyncChanges:
   seq=15 seats_changed MAT101-01 → 3         → resync_required esperado=13 recibido=15
 LoadCatalog(seq=15, …)                       → vuelve a estar sincronizado
 ```
+
+## Limitaciones conocidas para otras universidades
+
+Lo que hoy **no** se soporta. Conviene revisarlo antes de adoptar el motor en otra universidad.
+
+| Qué no soporta hoy | Qué efecto tiene | Qué puede hacer la universidad |
+|---|---|---|
+| **Grupos sin horario** (virtuales asincrónicos) con el SDK. El motor los acepta por gRPC (no exige franjas), pero el SDK los descarta (`sin franjas horarias`) | Esos grupos no llegan al motor; si una materia solo tiene grupos así, no sale ninguna combinación que la incluya (aparece en `courses_without_options`) | No pedir esas materias al motor (dejarlas fuera de `courses` en el token) y matricularlas aparte, o enviar el catálogo con un cliente gRPC propio. No conviene inventar franjas: crean cruces falsos |
+| **Un solo grupo por materia** en cada combinación | No se puede exigir "un grupo de teoría y uno de laboratorio" como elecciones separadas | Si se inscriben juntos, enviar cada pareja válida como un grupo combinado: todas las franjas en el mismo `section_id`, con un solo cupo. Su sistema debe saber traducir ese identificador a las dos inscripciones |
+| **Clases de medio semestre o en semanas alternas**: una franja solo tiene día y hora | Cuentan como si fueran todo el periodo: dos clases que nunca coinciden de verdad se tratan como un cruce | No hay forma de expresarlo hoy. Esos casos hay que resolverlos en el sistema de matrícula |
+| **Un solo tope de créditos** por periodo, en números enteros e igual para todos | No hay topes distintos por programa, promedio o estudiante, ni medios créditos | Enviar `max_credits = 0` (sin tope) y validar el tope en su sistema. Para medios créditos, multiplicar por 2 todos los créditos y el tope, y dividir al mostrarlos |
+| **Traslados entre sedes**: no se exige tiempo para desplazarse | El motor puede proponer dos clases seguidas en sedes distintas. `campus_changes` solo sirve para ordenar (menos cambios primero) | Ofrecer ese criterio o el filtro por sede al estudiante |
+| **Clases que cruzan la medianoche**: cada franja cumple `0 ≤ inicio < fin ≤ 1440` | Hay que partirlas en dos franjas. El motor une las que se tocan a medianoche y **cuenta la clase completa en el día en que empieza** (criterio `days`, huecos y máximo de minutos por día). En cambio, los filtros de días libres y de ventanas permitidas revisan cada parte en su propio día | Partirlas (por ejemplo lunes 1320 a 1440 y martes 0 a 120) sabiendo que, para los criterios, el martes no cuenta como día con clase |
+| **Una institución y un periodo activo** por despliegue, con **un solo emisor** de tokens (`SCHED_JWT_ISSUER`) | Una carga completa reemplaza todo el catálogo; no hay separación por institución ni por periodo | Desplegar un motor (y un SDK) por institución o por periodo que deba estar abierto a la vez |
+| **Prerrequisitos y correquisitos** | El motor no los conoce ni los comprueba | Resolverlos en su sistema al decidir las materias (`courses`) que firma en el token |
+| **Zonas horarias** | El motor no las usa: las horas son solo día y minuto | Enviar las horas en la hora local de la universidad |
+| **Rotar las llaves del token sin reiniciar** | Las llaves públicas se leen una sola vez, al arrancar (`PublicKeys`, desde `EngineConfig`) | Configurar la llave nueva junto a la anterior y reiniciar las instancias que atienden consultas, de una en una, antes de firmar con ella |
 
 ## Probar el contrato a mano
 

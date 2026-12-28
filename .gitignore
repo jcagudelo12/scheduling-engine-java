@@ -61,6 +61,11 @@ bench/itm/cache/
 university/.env
 university/.venv/
 
+# Datos y reportes de cobertura de las pruebas de Python (se regeneran con pytest --cov; guardan rutas de cada máquina)
+.coverage
+.coverage.*
+htmlcov/
+
 # Worktrees temporales de los agentes de Claude Code
 .claude/worktrees/
 

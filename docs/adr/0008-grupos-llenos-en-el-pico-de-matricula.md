@@ -133,3 +133,19 @@ ADR 0002 y multiplicaría la carga sobre la base académica (ancla 4).
 ## Decisión
 
 Abierta. Se elige en el Bloque 3, con las tácticas.
+
+## Nota (2026-12-27): la señal de "casi lleno" se implementó en el ADR 0019
+
+El [ADR 0019](0019-orden-por-defecto-mas-cupo-primero.md) implementó una versión más simple de la opción C:
+
+- cada grupo de la respuesta trae `seats_left` y `almost_full` (2 cupos o menos, `SCHED_ALMOST_FULL_SEATS`);
+- cuando el estudiante no elige criterios, se ordena por "más cupo primero", así que las combinaciones con grupos escasos quedan
+  después. La marca `almost_full` por sí sola no reordena ni descarta.
+
+A diferencia de la opción C tal como está descrita arriba, usa solo el cupo que queda, **no la velocidad** con que se llena cada
+grupo. Las mediciones están en el ADR 0019.
+
+**Sigue abierto** (el ADR continúa *Propuesto*): las opciones A (revalidar antes de matricular), B (empujar los cambios a la
+pantalla), D (apartar el cupo) y E (repartir la demanda, ver [ADR 0011](0011-repartir-la-demanda-entre-grupos.md)), la parte de la
+C basada en el ritmo de llenado, y comprobar la medida de este ADR (≤ 5 s p99 y menos del 2 % de combinaciones con un grupo ya
+lleno): el ADR 0019 mide las sugerencias viejas de otra forma, como parte de los rechazos por falta de cupo.

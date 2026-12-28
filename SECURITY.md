@@ -16,8 +16,13 @@ Usa el **reporte privado de vulnerabilidades de GitHub**:
 3. Describe qué encontraste, cómo reproducirlo y qué impacto crees que tiene.
 
 Solo lo verán las personas que mantienen el repositorio, que recibirán el aviso y responderán por ahí.
-Si no ves el botón, abre un issue **sin detalles técnicos** pidiendo un contacto privado con quien
-mantiene el repositorio.
+
+**Si no ves el botón "Report a vulnerability"** (el reporte privado puede no estar activado en el
+repositorio):
+
+1. Abre un issue normal **sin ningún detalle técnico**: ni qué falla, ni dónde, ni cómo reproducirlo.
+2. Escribe solo que quieres reportar un problema de seguridad y pides un contacto privado.
+3. Espera a que quien mantiene el repositorio te dé ese contacto y envía los detalles únicamente por ahí.
 
 Qué esperar: confirmaremos la recepción, evaluaremos el problema y te avisaremos cuando haya una
 corrección, antes de publicar los detalles.
@@ -42,5 +47,5 @@ Las decisiones están documentadas en [`docs/adr/`](docs/adr/). Las más relacio
   viaja en un token firmado (Ed25519) y cómo se verifica.
 - [ADR 0002](docs/adr/0002-roles-de-la-institucion.md): qué papel tiene la institución frente al motor.
 
-Los chequeos automáticos de seguridad de la integración continua están descritos en
-[CONTRIBUTING.md](CONTRIBUTING.md#revisiones-automáticas-ci).
+Los chequeos automáticos de seguridad de la integración continua (unos bloquean un pull request y otros
+solo informan) están descritos en [CONTRIBUTING.md](CONTRIBUTING.md#revisiones-automáticas-ci).
