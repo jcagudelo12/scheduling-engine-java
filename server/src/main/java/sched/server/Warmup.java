@@ -367,7 +367,7 @@ final class Warmup implements SmartLifecycle {
             VerifiedStudent verified = null;
             if (tokens != null) {
                 var claims = verify(tokens, slot);
-                verified = new VerifiedStudent(claims.subject(), claims.courses());
+                verified = new VerifiedStudent(claims.subject(), claims.courses(), claims.maxCredits());
             }
             boolean withBody = !jwt;
             try {

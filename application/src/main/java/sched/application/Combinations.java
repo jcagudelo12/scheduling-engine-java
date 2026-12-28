@@ -11,7 +11,7 @@ import sched.domain.SectionId;
  * @param catalogSeq {@code seq} del catálogo usado, definido por la institución
  * @param stale {@code true} si la réplica podía no estar al día (ADR 0003)
  * @param totalCredits suma de créditos de los cursos pedidos (los de crédito desconocido cuentan 0)
- * @param maxCredits tope de créditos del periodo; {@code 0} si no hay tope
+ * @param maxCredits tope de créditos aplicado al estudiante (el suyo o el del periodo); {@code 0} si no hay tope
  * @param schedules combinaciones de menor a mayor penalización (empates por ids de grupo)
  * @param complete {@code false} si la búsqueda se cortó por el tiempo máximo: las combinaciones
  *     son válidas pero no está garantizado que sean las mejores (ni todas las pedidas)

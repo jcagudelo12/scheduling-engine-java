@@ -6,6 +6,7 @@ import static sched.adapters.http.auth.InvalidTokenException.Reason.EXPIRED;
 import static sched.adapters.http.auth.InvalidTokenException.Reason.ISSUER;
 import static sched.adapters.http.auth.InvalidTokenException.Reason.LIFETIME;
 import static sched.adapters.http.auth.InvalidTokenException.Reason.MALFORMED;
+import static sched.adapters.http.auth.InvalidTokenException.Reason.MAX_CREDITS;
 import static sched.adapters.http.auth.InvalidTokenException.Reason.MISSING_CLAIM;
 import static sched.adapters.http.auth.InvalidTokenException.Reason.NOT_YET_VALID;
 import static sched.adapters.http.auth.InvalidTokenException.Reason.TOO_LARGE;
@@ -38,7 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
  * ({@code alg} debe ser exactamente {@code "EdDSA"}; se rechazan {@code none}, HS256, RS256 y
  * cualquier otro; {@code crit} no se admite), llave por {@code kid}, forma de la firma, payload
  * ({@code exp}, {@code iat} obligatorios; {@code nbf} opcional; {@code iss}, {@code aud},
- * {@code sub} y {@code courses}) y, por último, la <b>firma</b>. Así un token vencido, de otra
+ * {@code sub}, {@code courses} y el opcional {@code max_credits}) y, por último, la <b>firma</b>. Así un token vencido, de otra
  * audiencia o mal formado se rechaza sin gastar una verificación criptográfica. El payload se lee
  * antes de comprobar la firma solo para rechazar; <b>nada se acepta ni se devuelve sin la firma
  * verificada</b>. La vida del token ({@code exp - iat}) no puede superar {@link Settings#maxTtl()}.
@@ -52,6 +53,9 @@ public final class JwtVerifier {
 
     /** Tope del token completo; uno mayor se rechaza sin decodificarlo. */
     public static final int MAX_TOKEN_BYTES = 8 * 1024;
+
+    /** Mayor tope de créditos propio que se admite en el claim {@code max_credits} (ADR 0024). */
+    public static final int MAX_STUDENT_CREDITS = 500;
 
     /** Fechas más allá del año 9999: absurdas, y evitan desbordes en las cuentas. */
     private static final long MAX_NUMERIC_DATE = 253_402_300_799L;
@@ -77,8 +81,11 @@ public final class JwtVerifier {
         }
     }
 
-    /** Lo verificado: el estudiante ({@code sub}) y sus cursos habilitados ({@code courses}). */
-    public record Claims(String subject, List<String> courses, String kid) {
+    /**
+     * Lo verificado: el estudiante ({@code sub}), sus cursos habilitados ({@code courses}) y su tope de créditos
+     * propio ({@code max_credits}; {@code 0} si el token no lo trae).
+     */
+    public record Claims(String subject, List<String> courses, int maxCredits, String kid) {
     }
 
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -194,7 +201,24 @@ public final class JwtVerifier {
             }
             courses.add(course.asString());
         }
-        return new Claims(payload.get("sub").asString(), List.copyOf(courses), kid);
+        return new Claims(payload.get("sub").asString(), List.copyOf(courses), maxCredits(payload, kid), kid);
+    }
+
+    /**
+     * Claim opcional: ausente o {@code null} = sin tope propio (0). Si viene, debe ser un entero de 1 a
+     * {@value #MAX_STUDENT_CREDITS} escrito como entero ({@code 18.0}, {@code 1e1} y {@code "18"} se rechazan, igual
+     * que en el cuerpo). Cualquier otro valor rechaza el token: un error de la institución no deja a nadie sin tope.
+     */
+    private static int maxCredits(JsonNode payload, String kid) throws InvalidTokenException {
+        JsonNode node = payload.get("max_credits");
+        if (node == null || node.isNull()) {
+            return 0;
+        }
+        if (!node.isIntegralNumber() || !node.canConvertToInt()
+                || node.intValue() < 1 || node.intValue() > MAX_STUDENT_CREDITS) {
+            throw new InvalidTokenException(MAX_CREDITS, kid);
+        }
+        return node.intValue();
     }
 
     private boolean audienceMatches(JsonNode aud) {

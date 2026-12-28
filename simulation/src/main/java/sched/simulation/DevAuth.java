@@ -60,6 +60,12 @@ final class DevAuth {
     /** Un JWS compacto EdDSA con {@code sub}, {@code courses}, {@code iss}, {@code aud}, {@code iat} y {@code exp}. */
     static String token(Path privateKeyPem, String kid, String student, List<String> courses,
             String issuer, String audience, long ttlSeconds, Instant now) throws IOException, GeneralSecurityException {
+        return token(privateKeyPem, kid, student, courses, null, issuer, audience, ttlSeconds, now);
+    }
+
+    /** Como el anterior, con el claim opcional {@code max_credits} (ADR 0024); {@code null} = no se incluye. */
+    static String token(Path privateKeyPem, String kid, String student, List<String> courses, Integer maxCredits,
+            String issuer, String audience, long ttlSeconds, Instant now) throws IOException, GeneralSecurityException {
         PrivateKey key = readPrivateKey(privateKeyPem);
         Map<String, Object> header = new LinkedHashMap<>();
         header.put("alg", "EdDSA");
@@ -70,6 +76,9 @@ final class DevAuth {
         claims.put("aud", audience);
         claims.put("sub", student);
         claims.put("courses", courses);
+        if (maxCredits != null) {
+            claims.put("max_credits", maxCredits);
+        }
         claims.put("iat", now.getEpochSecond());
         claims.put("exp", now.plusSeconds(ttlSeconds).getEpochSecond());
 

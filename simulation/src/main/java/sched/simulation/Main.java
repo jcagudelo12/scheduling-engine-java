@@ -57,7 +57,8 @@ public final class Main {
                  durante s segundos; el evento i sale en inicio + i/n; acepta las opciones de TLS)
               keygen --out <dir> --kid <kid>     genera un par Ed25519 (<kid>.key privada, <kid>.pem pública)
               token --key <pem> --kid <kid> --student <id> --courses A,B --iss <emisor> --aud <audiencia> [--ttl s]
-                                                 imprime un token firmado para Authorization: Bearer (--ttl: 600 s)
+                    [--max-credits n]            imprime un token firmado para Authorization: Bearer (--ttl: 600 s;
+                                                 --max-credits: tope de créditos propio del estudiante, 1 a 500)
               demo-catalog --out <scenario.json> [--seed n] [--catalogo real|sintetico] [--plans <planes.json>]
                                                  exporta el catálogo de la demo para el cliente web; cárgalo con load.
                                                  Por defecto (real): materias y créditos reales del ITM de
@@ -117,8 +118,10 @@ public final class Main {
             }
             case "token" -> {
                 Cli cli = Cli.parse(args);
+                String maxCredits = cli.options().get("--max-credits");
                 System.out.println(DevAuth.token(Path.of(cli.required("--key")), cli.required("--kid"),
                         cli.required("--student"), Arrays.asList(cli.required("--courses").split(",")),
+                        maxCredits == null ? null : Integer.valueOf(maxCredits),
                         cli.required("--iss"), cli.required("--aud"),
                         Long.parseLong(cli.options().getOrDefault("--ttl", "600")), Instant.now()));
             }

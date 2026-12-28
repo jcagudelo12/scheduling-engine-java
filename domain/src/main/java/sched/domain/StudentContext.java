@@ -16,15 +16,22 @@ import java.util.List;
  * <p>{@code criteria} son los {@link Criterion criterios de orden} que eligió el estudiante, de más a menos
  * importante y sin repetir. Vacía significa que no eligió ninguno: las combinaciones se ordenan solo por la
  * penalización de {@code avoid}, como siempre.
+ *
+ * <p>{@code ownMaxCredits} es el tope de créditos propio del estudiante (ADR 0024); {@code 0} significa que no tiene
+ * y vale el del periodo. Cuál se aplica lo decide {@link EnrollmentRules#maxCreditsFor}.
  */
 public record StudentContext(
         StudentId id,
         List<CourseId> eligibleCourses,
         Preferences preferences,
         StudentFilters filters,
-        List<Criterion> criteria) {
+        List<Criterion> criteria,
+        int ownMaxCredits) {
 
     public StudentContext {
+        if (ownMaxCredits < 0) {
+            throw new IllegalArgumentException("max_credits negativo: " + ownMaxCredits);
+        }
         // Sin repetidos, conservando el orden de primera aparición.
         eligibleCourses = List.copyOf(new LinkedHashSet<>(eligibleCourses));
         preferences = preferences == null ? Preferences.NONE : preferences;
@@ -33,6 +40,16 @@ public record StudentContext(
         if (new HashSet<>(criteria).size() != criteria.size()) {
             throw new IllegalArgumentException("los criterios de orden no pueden repetirse: " + criteria);
         }
+    }
+
+    /** Estudiante sin tope de créditos propio: vale el del periodo. */
+    public StudentContext(
+            StudentId id,
+            List<CourseId> eligibleCourses,
+            Preferences preferences,
+            StudentFilters filters,
+            List<Criterion> criteria) {
+        this(id, eligibleCourses, preferences, filters, criteria, 0);
     }
 
     /** Estudiante con preferencias y filtros, y sin criterios de orden (solo la penalización por {@code avoid}). */

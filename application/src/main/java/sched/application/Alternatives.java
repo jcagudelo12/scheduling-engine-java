@@ -13,7 +13,7 @@ import sched.domain.SectionId;
  * @param catalogSeq {@code seq} del catálogo usado
  * @param stale {@code true} si la réplica podía no estar al día (ADR 0003)
  * @param totalCredits suma de créditos de los cursos pedidos
- * @param maxCredits tope de créditos del periodo; {@code 0} si no hay tope
+ * @param maxCredits tope de créditos aplicado al estudiante (el suyo o el del periodo); {@code 0} si no hay tope
  * @param selectionValid {@code true} si la selección original cubre todos los cursos, todos sus
  *     grupos tienen cupo y no se cruzan; entonces la primera alternativa es la propia selección
  *     (distancia 0)

@@ -60,6 +60,9 @@ public class CombinationsController {
      * <p>{@code dropOrder} (opcional): ids de {@code eligible_courses} que se pueden quitar si no caben todas, del que
      * se sacrifica primero (menos importante) al que se sacrifica al final; las demás son obligatorias. Sin repetir.
      * Ausente, {@code null} o vacío = todas obligatorias, como siempre.
+     *
+     * <p>{@code maxCredits} (opcional, entero de 1 a 500): tope de créditos propio del estudiante (ADR 0024). Solo lo
+     * fija el cuerpo con {@code SCHED_AUTH=none}; con token manda el del token y uno distinto es un 400.
      */
     public record StudentContextDto(
             String studentId,
@@ -72,7 +75,25 @@ public class CombinationsController {
             List<String> freeDays,
             Number maxDailyMinutes,
             Number minCredits,
-            List<String> dropOrder) {
+            List<String> dropOrder,
+            Number maxCredits) {
+
+        /** Sin tope de créditos propio en el cuerpo. */
+        public StudentContextDto(
+                String studentId,
+                List<String> eligibleCourses,
+                List<SlotDto> avoid,
+                List<String> shifts,
+                List<String> campuses,
+                List<SlotDto> allowed,
+                List<String> criteria,
+                List<String> freeDays,
+                Number maxDailyMinutes,
+                Number minCredits,
+                List<String> dropOrder) {
+            this(studentId, eligibleCourses, avoid, shifts, campuses, allowed, criteria, freeDays, maxDailyMinutes,
+                    minCredits, dropOrder, null);
+        }
 
         /** Sin prioridad por materia: todas las materias son obligatorias. */
         public StudentContextDto(
@@ -120,7 +141,7 @@ public class CombinationsController {
     }
 
     /**
-     * {@code maxCredits} es 0 cuando el periodo no tiene tope de créditos. {@code complete} es
+     * {@code maxCredits} es el tope aplicado (el propio del estudiante o el del periodo); 0 si no hay. {@code complete} es
      * {@code false} si la búsqueda se cortó por el tiempo máximo. {@code coursesWithoutOptions}:
      * cursos pedidos que se quedaron sin ningún grupo (por cupo o por los filtros); vacía si no hay.
      * {@code emptyReason} solo aparece cuando la respuesta está vacía por algo que no son los grupos
@@ -267,7 +288,8 @@ public class CombinationsController {
                 new Preferences(avoid),
                 parseFilters(request.shifts(), request.campuses(), request.allowed(), request.freeDays(),
                         request.maxDailyMinutes(), request.minCredits(), limits),
-                effectiveCriteria(request.criteria(), !avoid.isEmpty(), defaults));
+                effectiveCriteria(request.criteria(), !avoid.isEmpty(), defaults),
+                RequestIdentity.maxCredits(request.maxCredits(), verified));
         List<CourseId> dropOrder = parseDropOrder(request.dropOrder(), eligible, limits);
         Combinations result = generate.execute(student, dropOrder);
         boolean showScores = request.criteria() != null;

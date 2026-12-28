@@ -143,4 +143,46 @@ class CombinationsControllerTest {
         }
         assertEquals(0, searches.get());
     }
+
+    private static CombinationsController.StudentContextDto withMaxCredits(Number maxCredits) {
+        return new CombinationsController.StudentContextDto("s1", List.of("MAT", "FIS"), null, null, null, null, null,
+                null, null, null, null, maxCredits);
+    }
+
+    @Test
+    void withoutATokenTheBodyMaxCreditsReplacesThePeriodLimit() throws Exception {
+        load(6);
+        assertEquals(12, controller.combinations(withMaxCredits(12)).maxCredits());
+
+        load(0);
+        var error = assertThrows(AppException.CreditLimitExceeded.class,
+                () -> controller.combinations(withMaxCredits(5)));
+        assertEquals(new CombinationsController.CreditLimitErrorDto("credit_limit_exceeded", 7, 5),
+                new HttpExceptionHandler().handleCreditLimit(error).getBody());
+    }
+
+    @Test
+    void anInvalidBodyMaxCreditsAnswers400WithoutSearching() throws Exception {
+        load(10);
+
+        for (Number value : new Number[] {0, -1, 501, 18.0, 7.5}) {
+            var error = assertThrows(CombinationsController.InvalidRequestException.class,
+                    () -> controller.combinations(withMaxCredits(value)), String.valueOf(value));
+            assertEquals("max_credits: debe ser un entero entre 1 y 500", error.getMessage());
+        }
+        assertEquals(0, searches.get());
+    }
+
+    @Test
+    void theTokenMaxCreditsIsTheEffectiveLimit() throws Exception {
+        load(6);
+        var body = new CombinationsController.StudentContextDto(null, null, null);
+
+        var higher = new VerifiedStudent("s1", List.of("MAT", "FIS"), 12);
+        assertEquals(12, controller.combinations(body, higher).maxCredits());
+
+        var lower = new VerifiedStudent("s1", List.of("MAT", "FIS"), 5);
+        var error = assertThrows(AppException.CreditLimitExceeded.class, () -> controller.combinations(body, lower));
+        assertEquals(5, error.maxCredits());
+    }
 }

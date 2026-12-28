@@ -20,7 +20,6 @@ import java.util.Set;
 import sched.application.ports.EngineMetrics;
 import sched.domain.CourseId;
 import sched.domain.Criterion;
-import sched.domain.EnrollmentRules;
 import sched.domain.Preferences;
 import sched.domain.Section;
 import sched.domain.SectionId;
@@ -183,10 +182,11 @@ public final class SuggestAlternatives {
 
         Snapshot snapshot = replica.read((catalog, stale) -> {
             int total = catalog.totalCredits(student.eligibleCourses());
-            EnrollmentRules rules = catalog.rules();
+            // El tope propio del estudiante o, si no tiene, el del periodo (ADR 0024).
+            int maxCredits = catalog.rules().maxCreditsFor(student);
             // Si no se llega al mínimo de créditos pedido no hay nada que buscar (igual que con el tope).
             boolean below = !student.filters().meetsMinCredits(total);
-            boolean exceeds = below || CreditCheck.exceeds(total, rules.maxCredits());
+            boolean exceeds = below || CreditCheck.exceeds(total, maxCredits);
             List<Section> candidates = new ArrayList<>(Ranks.candidatesOf(catalog, student, exceeds));
             boolean ownAdded = false;
             Map<CourseId, Selected> selected = new LinkedHashMap<>();
@@ -219,7 +219,7 @@ public final class SuggestAlternatives {
             for (CourseId course : dropOrder) {
                 credits.put(course, catalog.creditsOf(course));
             }
-            return new Snapshot(catalog.seq(), stale, total, rules.maxCredits(), candidates, selected, seats, below,
+            return new Snapshot(catalog.seq(), stale, total, maxCredits, candidates, selected, seats, below,
                     credits);
         });
 

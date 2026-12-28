@@ -430,7 +430,7 @@ export function emptyReasonText(reason, totalCredits, minCredits) {
 export function creditsText(totalCredits, maxCredits) {
   return maxCredits > 0
     ? `Créditos: ${totalCredits} de ${maxCredits}`
-    : `Créditos: ${totalCredits} (el periodo no tiene tope)`;
+    : `Créditos: ${totalCredits} (no tienes tope)`;
 }
 
 /** El motor describe cada grupo de un cruce como { course, section }; se acepta también un texto suelto. */
@@ -473,8 +473,8 @@ export function errorMessage({ status, body }, { universityLogin = false } = {})
         title: 'Demasiados créditos',
         detail:
           json?.error === 'credit_limit_exceeded'
-            ? `Las asignaturas suman ${json.total_credits} créditos y el tope del periodo es ${json.max_credits}. Quita alguna asignatura.`
-            : 'Las asignaturas superan el tope de créditos del periodo.',
+            ? `Las asignaturas suman ${json.total_credits} créditos y tu tope es ${json.max_credits}. Quita alguna asignatura.`
+            : 'Las asignaturas superan tu tope de créditos.',
       };
     case 503:
       return { title: 'Asistente no disponible', detail: 'El catálogo aún no está cargado o un servicio del motor no responde. Inténtalo en un momento.' };
@@ -571,7 +571,7 @@ export function enrollmentErrorMessage({ status, body }) {
     case 'choque_de_horario':
       return { title: 'Choque de horario', detail: `${withGroup('Un grupo se cruza con otro en el que ya estás inscrito')}. No se inscribió ninguno.`, soldOutSection: null };
     case 'tope_de_creditos':
-      return { title: 'Superarías el tope de créditos', detail: `${json.detail ?? 'Los créditos superan el tope del periodo.'}`, soldOutSection: null };
+      return { title: 'Superarías el tope de créditos', detail: `${json.detail ?? 'Los créditos superan tu tope.'}`, soldOutSection: null };
     case 'ya_inscrito':
     case 'otro_grupo_de_la_asignatura':
       return { title: 'Ya tienes esa asignatura', detail: `${json.detail ?? 'Ya estás inscrito en esa asignatura.'}`, soldOutSection: null };

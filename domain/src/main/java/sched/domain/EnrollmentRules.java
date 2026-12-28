@@ -17,6 +17,14 @@ public record EnrollmentRules(int maxCredits) {
         }
     }
 
+    /**
+     * El tope que se le aplica a ese estudiante (ADR 0024): el suyo si lo tiene, aunque sea mayor que el del periodo
+     * o el periodo no tenga; si no, el del periodo. {@code 0} = sin tope.
+     */
+    public int maxCreditsFor(StudentContext student) {
+        return student.ownMaxCredits() > 0 ? student.ownMaxCredits() : maxCredits;
+    }
+
     public boolean hasCreditLimit() {
         return maxCredits > 0;
     }

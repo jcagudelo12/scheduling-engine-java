@@ -21,7 +21,8 @@ public final class InvalidTokenException extends Exception {
         NOT_YET_VALID("aun_no_valido"),
         LIFETIME("vida_invalida_o_excesiva"),
         ISSUER("emisor_incorrecto"),
-        AUDIENCE("audiencia_incorrecta");
+        AUDIENCE("audiencia_incorrecta"),
+        MAX_CREDITS("max_credits_invalido");
 
         private final String code;
 

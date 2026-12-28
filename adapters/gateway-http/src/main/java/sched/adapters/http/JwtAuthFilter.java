@@ -84,7 +84,8 @@ public final class JwtAuthFilter extends OncePerRequestFilter implements Ordered
     private VerifiedStudent toStudent(JwtVerifier.Claims claims) {
         return new VerifiedStudent(
                 RequestValidation.id("sub", claims.subject(), limits),
-                RequestValidation.idList("courses", claims.courses(), limits.maxCourses(), limits));
+                RequestValidation.idList("courses", claims.courses(), limits.maxCourses(), limits),
+                claims.maxCredits());
     }
 
     private static void reject(HttpServletResponse response) throws IOException {

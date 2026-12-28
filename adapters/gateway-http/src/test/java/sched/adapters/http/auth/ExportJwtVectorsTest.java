@@ -178,6 +178,9 @@ class ExportJwtVectorsTest {
                 ArrayNode courses = node.putArray("courses");
                 claims.courses().forEach(c -> courses.add(noLoneSurrogates(c)));
                 node.put("kid", claims.kid());
+                if (claims.maxCredits() > 0) {
+                    node.put("max_credits", claims.maxCredits());
+                }
                 accepted++;
             } catch (InvalidTokenException e) {
                 node.put("result", "error");
@@ -227,7 +230,7 @@ class ExportJwtVectorsTest {
         }
         System.out.println("jwt-vectors: " + vectors.size() + " vectores, " + accepted + " aceptados, razones: " + reasons);
         assertTrue(vectors.size() > 150);
-        assertTrue(reasons.size() == 12, "faltan razones: " + reasons);
+        assertTrue(reasons.size() == 13, "faltan razones: " + reasons);
     }
 
     private static List<Object[]> pemCases() throws Exception {
@@ -559,6 +562,10 @@ class ExportJwtVectorsTest {
         one("claim name case differs", signed(H, "{\"ISS\":\"" + ISS + "\",\"aud\":\"" + AUD + "\",\"sub\":\"est-1\",\"courses\":[\"MAT\"],\"iat\":" + NOW_S + ",\"exp\":" + (NOW_S + 600) + "}"));
         one("courses with escaped chars", tokenWith("courses=[\"M\\u0041T\",\"F\\/S\"]"));
         one("courses with a quote", tokenWith("courses=[\"M\\\"T\"]"));
+        for (String maxCredits : new String[] {"1", "18", "500", "null", "0", "-1", "501", "18.5", "18.0", "1e1",
+                "\"18\"", "true", "[18]", "99999999999999999999"}) {
+            one("max_credits " + maxCredits, tokenWith("max_credits=" + maxCredits));
+        }
         one("sub with newline", tokenWith("sub=\"a\\nb\""));
         // dos llaves: kid vs sin kid
         add("two keys: valid k1", "two", valid);

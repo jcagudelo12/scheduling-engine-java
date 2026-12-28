@@ -23,10 +23,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import sched.adapters.http.auth.JwtVerifier;
 import sched.adapters.http.auth.TestTokens;
+import sched.application.ApplyLogEntry;
+import sched.application.CatalogLogEntry;
 import sched.application.CatalogReplica;
 import sched.application.GenerateCombinations;
 import sched.application.Readiness;
 import sched.application.SuggestAlternatives;
+import sched.domain.Course;
+import sched.domain.CourseId;
+import sched.domain.EnrollmentRules;
 import sched.domain.StudentContext;
 import sched.solver.Problem;
 import sched.solver.SearchResult;
@@ -42,6 +47,7 @@ class JwtAuthFilterTest {
     private final KeyPair key = TestTokens.newKeyPair();
     private final AtomicInteger searches = new AtomicInteger();
     private final AtomicReference<Problem> lastProblem = new AtomicReference<>();
+    private final CatalogReplica replica = new CatalogReplica();
     private final MockMvc mvc;
 
     JwtAuthFilterTest() {
@@ -50,7 +56,6 @@ class JwtAuthFilterTest {
             lastProblem.set(problem);
             return new SearchResult(List.of(), true);
         };
-        CatalogReplica replica = new CatalogReplica();
         JwtVerifier verifier = new JwtVerifier(Map.of("k1", key.getPublic()),
                 new JwtVerifier.Settings(TestTokens.ISSUER, TestTokens.AUDIENCE, Duration.ofSeconds(30),
                         Duration.ofMinutes(15)),
@@ -219,5 +224,77 @@ class JwtAuthFilterTest {
             assertEquals(401, mvc.perform(get(path)).andReturn().getResponse().getStatus(), path);
         }
         assertEquals(401, send("/combinations", null, "{}").getStatus());
+    }
+
+    private String tokenWithMaxCredits(Object maxCredits) {
+        var claims = TestTokens.claims(NOW, "est-001", List.of("MAT101", "FIS101"));
+        claims.put("max_credits", maxCredits);
+        return TestTokens.sign(key.getPrivate(), "k1", claims);
+    }
+
+    @Test
+    void invalidMaxCreditsClaimAnswersTheGeneric401() throws Exception {
+        for (Object value : new Object[] {0, -3, 501, 18.0, "18", true}) {
+            assertUnauthorized(send("/combinations", "Bearer " + tokenWithMaxCredits(value), "{}"));
+            assertUnauthorized(send("/alternatives", "Bearer " + tokenWithMaxCredits(value), "{}"));
+        }
+    }
+
+    @Test
+    void theBodyMayRepeatTheTokenMaxCreditsOrOmitIt() throws Exception {
+        String token = "Bearer " + tokenWithMaxCredits(21);
+        for (String body : new String[] {"{}", "{\"max_credits\":21}", "{\"max_credits\":null}"}) {
+            assertEquals(503, send("/combinations", token, body).getStatus(), body);
+            assertEquals(503, send("/alternatives", token, body).getStatus(), body);
+        }
+    }
+
+    @Test
+    void theBodyCannotChangeOrAddMaxCredits() throws Exception {
+        for (String path : new String[] {"/combinations", "/alternatives"}) {
+            for (var request : new String[][] {
+                    {tokenWithMaxCredits(21), "{\"max_credits\":30}"},
+                    {tokenWithMaxCredits(21), "{\"max_credits\":12}"},
+                    {token(), "{\"max_credits\":30}"},
+                    {token(), "{\"max_credits\":0}"}}) {
+                var response = send(path, "Bearer " + request[0], request[1]);
+                assertEquals(400, response.getStatus(), path + " " + request[1]);
+                assertTrue(response.getContentAsString().contains("max_credits"), response.getContentAsString());
+                assertEquals(0, searches.get());
+            }
+        }
+    }
+
+    @Test
+    void theCreditLimitErrorCarriesTheLimitThatApplied() throws Exception {
+        new ApplyLogEntry(replica).execute(new CatalogLogEntry.Snapshot(1, List.of(),
+                List.of(new Course(new CourseId("MAT101"), 4), new Course(new CourseId("FIS101"), 3)),
+                new EnrollmentRules(18)));
+
+        for (String path : new String[] {"/combinations", "/alternatives"}) {
+            var response = send(path, "Bearer " + tokenWithMaxCredits(6), "{}");
+            assertEquals(422, response.getStatus(), path);
+            assertEquals("{\"error\":\"credit_limit_exceeded\",\"total_credits\":7,\"max_credits\":6}",
+                    response.getContentAsString(StandardCharsets.UTF_8));
+            assertTrue(send(path, "Bearer " + token(), "{}").getContentAsString().contains("\"max_credits\":18"));
+        }
+    }
+
+    @Test
+    void withoutTheFilterABodyMaxCreditsThatIsNotAnIntegerAnswers400() throws Exception {
+        Solver solver = problem -> new SearchResult(List.of(), true);
+        MockMvc plain = MockMvcBuilders.standaloneSetup(
+                        new CombinationsController(new GenerateCombinations(solver, new CatalogReplica(), 10)))
+                .setControllerAdvice(new HttpExceptionHandler())
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(
+                        JsonMapper.builder().propertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE).build()))
+                .build();
+
+        for (String value : new String[] {"0", "501", "18.0", "1e1", "true", "\"mucho\"", "[18]"}) {
+            String body = "{\"student_id\":\"s1\",\"eligible_courses\":[\"A\"],\"max_credits\":" + value + "}";
+            var response = plain.perform(post("/combinations").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andReturn().getResponse();
+            assertEquals(400, response.getStatus(), value);
+        }
     }
 }
