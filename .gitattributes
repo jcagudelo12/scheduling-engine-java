@@ -1,3 +1,4 @@
-# Los scripts de Windows necesitan saltos de línea CRLF.
-*.cmd text eol=crlf
+# Los scripts de Windows necesitan saltos de línea CRLF. "-text": git los guarda tal cual, sin convertirlos.
+# Dependabot sube mvnw.cmd ya en CRLF; con "text eol=crlf" git lo mostraba siempre como modificado.
+*.cmd -text
 graphify-out/graph.json merge=graphify
