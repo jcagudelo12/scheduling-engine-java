@@ -15,6 +15,10 @@ Paquete `sched.benchmarks` (`src/main/java/sched/benchmarks/`):
 | `JwtVerifyBenchmark` | Cuánto cuesta verificar la firma Ed25519 de un token |
 | `ExportSolverCases` | **No es un benchmark:** herramienta de la comparación histórica con Rust (ver abajo) |
 
+**¿Cómo queda el solver frente a buscadores externos?** Eso lo mide otro módulo, [`comparison/`](../comparison/README.md)
+(OR-Tools CP-SAT y Choco); sus resultados están en
+[`bench/results/comparacion-con-otros-buscadores.md`](../bench/results/comparacion-con-otros-buscadores.md).
+
 ## De qué depende y quién lo usa
 
 - **Depende de:** `domain`, `solver`, `adapters/gateway-http` (para el verificador de tokens), BouncyCastle y JMH.

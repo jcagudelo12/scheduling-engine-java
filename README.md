@@ -305,6 +305,7 @@ simulation/              simulador de escenarios, institución simulada y experi
 sdk/                     SDK de integración: agente universidad -> motor (solo usa proto/)   -> sdk/README.md
 university/              universidad simulada en Python: PostgreSQL + API (FastAPI)          -> university/README.md
 benchmarks/              microbenchmarks con JMH                                             -> benchmarks/README.md
+comparison/              comparación con buscadores externos (solo con -Pcomparacion)          -> comparison/README.md
 quality/                 reglas de arquitectura (ArchUnit) y cobertura agregada (JaCoCo)     -> quality/README.md
 bench/                   prueba de carga con k6, perfiles y resultados (y el día de matrícula) -> bench/README.md
 lab/                     laboratorio de pruebas: página web local en Python (Streamlit)       -> lab/README.md
