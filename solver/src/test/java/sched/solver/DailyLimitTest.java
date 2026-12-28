@@ -12,6 +12,7 @@ import net.jqwik.api.Combinators;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
+import net.jqwik.api.Tuple;
 import org.junit.jupiter.api.Test;
 import sched.domain.CourseId;
 import sched.domain.Criterion;
@@ -139,7 +140,10 @@ class DailyLimitTest {
                         Arbitraries.integers().between(7, 15),
                         Arbitraries.integers().between(1, 4))
                 .as((day, hour, len) -> slot(day, hour, hour + len));
-        return slot.list().ofMinSize(1).ofMaxSize(3);
+        // Uno de cada cinco grupos no tiene franjas (sin horario fijo).
+        return Arbitraries.frequencyOf(
+                Tuple.of(1, Arbitraries.just(List.<TimeSlot>of())),
+                Tuple.of(4, slot.list().ofMinSize(1).ofMaxSize(3)));
     }
 
     private static List<List<Object>> view(SearchResult found, boolean ranked) {

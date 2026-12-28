@@ -105,6 +105,18 @@ class CatalogGrpcServiceTest {
         assertEquals(18, snapshot.rules().maxCredits());
     }
 
+    @Test
+    void aGroupWithoutSlotsIsLoadedAsIs() throws Exception {
+        LoadCatalogResponse response = load(CatalogChunk.newBuilder().setSeq(1)
+                .addSections(section("V1", "MAT").toBuilder().clearSlots()).build())
+                .get(5, TimeUnit.SECONDS);
+
+        assertEquals(1, response.getSectionsLoaded());
+        CatalogLogEntry.Snapshot snapshot = assertInstanceOf(CatalogLogEntry.Snapshot.class, written.getFirst());
+        assertTrue(snapshot.sections().getFirst().section().slots().isEmpty());
+        assertEquals(10, snapshot.sections().getFirst().available());
+    }
+
     private static Status.Code codeOf(Throwable error) {
         return ((StatusRuntimeException) error).getStatus().getCode();
     }

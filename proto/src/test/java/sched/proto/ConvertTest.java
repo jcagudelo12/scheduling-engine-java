@@ -26,6 +26,19 @@ class ConvertTest {
     }
 
     @Test
+    void sectionWithoutSlotsRoundTripsAlsoInAnEvent() throws Exception {
+        Section original = new Section(new SectionId("MAT-V"), new CourseId("MAT"), List.of(), 30, "", "Virtual");
+        var pb = Convert.sectionToPb(original, 7);
+        assertEquals(0, pb.getSlotsCount());
+        var parsed = sched.proto.institution.v1.Section.parseFrom(pb.toByteArray());
+        assertEquals(new SectionSeats(original, 7), Convert.section(parsed));
+
+        CatalogEvent event = new CatalogEvent(3, new CatalogChange.SectionUpserted(original, 7));
+        var bytes = Convert.catalogEventToPb(event).toByteArray();
+        assertEquals(event, Convert.catalogEvent(sched.proto.institution.v1.CatalogEvent.parseFrom(bytes)));
+    }
+
+    @Test
     void sectionWithShiftAndCampusRoundTrip() throws Exception {
         Section original = new Section(new SectionId("MAT-01"), new CourseId("MAT"),
                 List.of(TimeSlot.of(Weekday.FRIDAY, 420, 540).orElseThrow()), 30, "nocturna", "Sede Norte");

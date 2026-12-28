@@ -27,6 +27,9 @@ message TimeSlot {
 message Section {
   string section_id = 1;
   string course_id = 2;
+  // Franjas semanales del grupo. Puede ir vacío: es un grupo sin horario fijo (por ejemplo, virtual
+  // asincrónico). No ocupa tiempo, así que no se cruza con ningún otro ni cuenta en días, huecos o tope diario.
+  // El motor no distingue esto de un horario que faltó cargar: quien envía debe mandarlo vacío solo a propósito.
   repeated TimeSlot slots = 3;
   uint32 capacity = 4;
   uint32 available_seats = 5;

@@ -5,7 +5,7 @@ import {
   FILTER_MODES, buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToWindows,
   conflictsText, courseColors, creditsText, decodeTokenPayload, dropOrderFrom, droppedText, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters,
   minutesToHHMM, newRequestId, noOptionsText, parseCourses, reasonText, sectionExtraText, selectionFrom,
-  slotsText, timeoutFromQuery, tooManyWindows,
+  slotsText, timeoutFromQuery, tooManyWindows, calendarNote,
   UNIVERSITY_BASE, UNIVERSITY_TIMEOUT_MS, buildEnrollRequest, buildLoginRequest, enrollmentErrorMessage,
   enrollmentSuccessText, loginErrorMessage, sessionText, studentText,
 } from './logic.js';
@@ -406,7 +406,8 @@ function renderCalendar(sections) {
       calendar.append(block);
     }
   }
-  return calendar;
+  const note = calendarNote(sections);
+  return note ? el('div', {}, calendar, el('p', { cls: 'muted', text: note })) : calendar;
 }
 
 function sectionList(sections) {
@@ -416,7 +417,7 @@ function sectionList(sections) {
     const extra = sectionExtraText(section);
     const seats = seatsText(section);
     const item = el('li', {}, swatch, el('strong', { text: `${section.course_id} · ${section.section_id}` }),
-      document.createTextNode(`: ${slotsText(section.slots) || 'sin horario'}${extra ? ` (${extra})` : ''}`));
+      document.createTextNode(`: ${slotsText(section.slots)}${extra ? ` (${extra})` : ''}`));
     // "Casi lleno" va destacado: es el grupo que más probablemente se agote antes de que el estudiante se inscriba.
     if (seats) item.append(document.createTextNode(' · '), el('span', { cls: section.almost_full ? 'seats almost-full' : 'seats', text: seats }));
     list.append(item);

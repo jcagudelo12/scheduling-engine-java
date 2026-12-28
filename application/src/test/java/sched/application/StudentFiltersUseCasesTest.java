@@ -134,6 +134,23 @@ class StudentFiltersUseCasesTest {
     }
 
     @Test
+    void aChosenGroupWithoutSlotsOrCampusIsNotFilteredByCampus() throws Exception {
+        new ApplyLogEntry(replica).execute(new CatalogLogEntry.Snapshot(4, List.of(
+                new SectionSeats(section("MAT-AM", MAT, Weekday.MONDAY, 360, "diurna", "Norte"), 5),
+                new SectionSeats(new Section(new SectionId("FIS-V"), FIS, List.of(), 30), 5)),
+                List.of(new Course(MAT, 3), new Course(FIS, 3)), EnrollmentRules.NONE));
+        StudentFilters north = new StudentFilters(Set.of(), Set.of("norte"), List.of());
+
+        Alternatives result = suggest.execute(student(north, MAT, FIS),
+                Map.of(MAT, new SectionId("MAT-AM"), FIS, new SectionId("FIS-V")));
+
+        assertTrue(result.selectionValid());
+        assertEquals(0, result.alternatives().getFirst().distance());
+        assertTrue(result.alternatives().getFirst().changes().isEmpty());
+        assertEquals(List.of(List.of("MAT-AM", "FIS-V")), ids(generate.execute(student(north, MAT, FIS))));
+    }
+
+    @Test
     void enrolledGroupIsExemptFromTheFilters() throws Exception {
         Alternatives result = suggest.execute(student(shifts("nocturna"), MAT, FIS),
                 Map.of(MAT, new SectionId("MAT-AM"), FIS, new SectionId("FIS-AM")),

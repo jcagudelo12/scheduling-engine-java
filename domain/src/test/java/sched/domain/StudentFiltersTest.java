@@ -45,8 +45,48 @@ class StudentFiltersTest {
 
     @Test
     void sectionsWithoutTheFieldAreExcludedWhenFiltering() {
-        assertFalse(new StudentFilters(Set.of("diurna"), Set.of(), List.of()).admits(section("", "Norte")));
-        assertFalse(new StudentFilters(Set.of(), Set.of("Norte"), List.of()).admits(section("diurna", "")));
+        TimeSlot monday = slot(Weekday.MONDAY, 360, 480);
+        assertFalse(new StudentFilters(Set.of("diurna"), Set.of(), List.of()).admits(section("", "Norte", monday)));
+        assertFalse(new StudentFilters(Set.of(), Set.of("Norte"), List.of()).admits(section("diurna", "", monday)));
+    }
+
+    @Test
+    void shiftFilterOnASectionWithoutSlotsOnlyAppliesIfItDeclaresOne() {
+        StudentFilters filters = new StudentFilters(Set.of("diurna"), Set.of(), List.of());
+        assertTrue(filters.admits(section("", "")));
+        assertTrue(filters.admits(section("   ", "")));
+        assertTrue(filters.admits(section("Diurna", "")));
+        assertFalse(filters.admits(section("virtual", "")));
+        // Con franjas, la falta de jornada sigue descartando.
+        assertFalse(filters.admits(section("", "", slot(Weekday.MONDAY, 360, 480))));
+    }
+
+    @Test
+    void campusFilterOnASectionWithoutSlotsOnlyAppliesIfItDeclaresOne() {
+        StudentFilters north = new StudentFilters(Set.of(), Set.of("Norte"), List.of());
+        assertTrue(north.admits(section("", "")));
+        assertTrue(north.admits(section("", "norte")));
+        assertFalse(north.admits(section("", "Virtual")));
+        assertTrue(new StudentFilters(Set.of(), Set.of("virtual"), List.of()).admits(section("", "Virtual")));
+        assertFalse(north.admits(section("", "", slot(Weekday.MONDAY, 360, 480))));
+    }
+
+    @Test
+    void shiftAndCampusAreCheckedSeparatelyOnASectionWithoutSlots() {
+        StudentFilters filters = new StudentFilters(Set.of("diurna"), Set.of("Norte"), List.of());
+        assertTrue(filters.admits(section("", "")));
+        assertTrue(filters.admits(section("diurna", "")));
+        assertTrue(filters.admits(section("", "Norte")));
+        assertFalse(filters.admits(section("", "Virtual")));
+        assertFalse(filters.admits(section("nocturna", "")));
+    }
+
+    @Test
+    void aSectionWithoutSlotsTakesNoTimeSoTimeFiltersAdmitIt() {
+        Section empty = section("", "");
+        assertTrue(new StudentFilters(Set.of(), Set.of(), List.of(slot(Weekday.MONDAY, 360, 480))).admits(empty));
+        assertTrue(new StudentFilters(Set.of(), Set.of(), List.of(), Set.of(Weekday.values()), 0, 0).admits(empty));
+        assertTrue(new StudentFilters(Set.of(), Set.of(), List.of(), Set.of(), 1, 0).admits(empty));
     }
 
     @Test
