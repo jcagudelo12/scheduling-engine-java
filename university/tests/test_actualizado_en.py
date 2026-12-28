@@ -75,6 +75,33 @@ def test_crear_un_grupo_lo_marca_y_cambia_la_huella(api, mini, envejecer):
     assert despues[0] == antes[0] + 1 and despues[1] != antes[1]
 
 
+def test_quitar_y_poner_el_horario_marca_el_grupo_y_no_lo_saca_de_la_huella(api, mini, envejecer):
+    antes = huellas(mini)
+    assert api.put("/admin/grupos/mat-b", json={"sin_horario": True}, headers=ADMIN).status_code == 200
+    assert envejecer() == {"mat-b"}
+    assert huellas(mini) == antes   # sigue siendo un grupo del catálogo
+    with psycopg.connect(mini.conninfo) as con:
+        fila = "SELECT day, start_minute, end_minute, no_schedule FROM {} WHERE section_id = 'mat-b'"
+        assert con.execute(fila.format("sdk_grupos")).fetchall() == [(None, None, None, 1)]
+        assert con.execute(fila.format("sdk_grupos_cambios")).fetchall() == [(None, None, None, 1)]
+    envejecer.reiniciar()
+    cambio = {"horario": [{"dia": 6, "inicio": "07:00", "fin": "09:00"}]}
+    assert api.put("/admin/grupos/mat-b", json=cambio, headers=ADMIN).status_code == 200
+    assert envejecer() == {"mat-b"}
+    with psycopg.connect(mini.conninfo) as con:
+        assert con.execute("SELECT day, start_minute, end_minute, no_schedule FROM sdk_grupos WHERE section_id = 'mat-b'"
+                           ).fetchall() == [(6, 420, 540, 0)]
+
+
+def test_un_grupo_sin_franjas_y_sin_marca_no_sale_ni_cuenta(api, mini):
+    antes = huellas(mini)
+    with psycopg.connect(mini.conninfo) as con:
+        con.execute("DELETE FROM horarios WHERE grupo = 'mat-b'")
+    assert huellas(mini)[0] == antes[0] - 1
+    with psycopg.connect(mini.conninfo) as con:
+        assert con.execute("SELECT count(*) FROM sdk_grupos WHERE section_id = 'mat-b'").fetchone()[0] == 0
+
+
 def test_el_cambio_de_horario_se_ve_en_la_vista_de_cambios(api, mini, envejecer):
     api.put("/admin/grupos/mat-b", json={"horario": [{"dia": 6, "inicio": "07:00", "fin": "09:00"}]}, headers=ADMIN)
     with psycopg.connect(mini.conninfo) as con:

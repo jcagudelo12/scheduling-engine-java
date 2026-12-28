@@ -47,7 +47,8 @@ class GrupoNuevo(BaseModel):
     cupo_libre: int | None = Field(default=None, ge=0, description="Si no se indica, es igual a cupo_total")
     jornada: Texto | None = None
     sede: Texto | None = None
-    horario: list[Franja] = Field(min_length=1)
+    horario: list[Franja] = Field(default_factory=list, description="Al menos una franja, salvo con `sin_horario`")
+    sin_horario: bool = Field(default=False, description="Grupo virtual sin horario: exige `horario` vacío o ausente")
 
 
 class GrupoCambios(BaseModel):
@@ -55,7 +56,8 @@ class GrupoCambios(BaseModel):
     cupo_libre: int | None = Field(default=None, ge=0)
     jornada: Texto | None = None
     sede: Texto | None = None
-    horario: list[Franja] | None = Field(default=None, min_length=1)
+    horario: list[Franja] | None = Field(default=None, description="Con franjas, quita la marca `sin_horario`")
+    sin_horario: bool | None = Field(default=None, description="`true` borra las franjas; `false` exige mandar `horario`")
 
 
 class Creditos(BaseModel):
@@ -118,6 +120,7 @@ class InscripcionSalida(BaseModel):
     sede: str | None
     creada_en: Fecha
     horario: list[FranjaSalida]
+    sin_horario: bool
 
 
 class MisInscripciones(BaseModel):
@@ -133,6 +136,7 @@ class GrupoSalida(BaseModel):
     jornada: str | None
     sede: str | None
     horario: list[FranjaSalida]
+    sin_horario: bool
 
 
 class AsignaturaConGrupos(Asignatura):

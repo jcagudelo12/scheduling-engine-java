@@ -138,7 +138,8 @@
        "inicio": "08:00",
        "fin": "10:00"
       }
-     ]
+     ],
+     "sin_horario": false
     },
     {
      "codigo": "mat-b",
@@ -152,7 +153,8 @@
        "inicio": "08:00",
        "fin": "10:00"
       }
-     ]
+     ],
+     "sin_horario": false
     }
    ]
   }
@@ -375,7 +377,8 @@
        "inicio": "08:00",
        "fin": "10:00"
       }
-     ]
+     ],
+     "sin_horario": false
     },
     {
      "grupo": "qui-a",
@@ -391,7 +394,8 @@
        "inicio": "08:00",
        "fin": "10:00"
       }
-     ]
+     ],
+     "sin_horario": false
     }
    ]
   }
@@ -522,7 +526,8 @@
        "inicio": "08:00",
        "fin": "10:00"
       }
-     ]
+     ],
+     "sin_horario": false
     },
     {
      "codigo": "mat-b",
@@ -536,7 +541,8 @@
        "inicio": "08:00",
        "fin": "10:00"
       }
-     ]
+     ],
+     "sin_horario": false
     },
     {
      "codigo": "mat-c",
@@ -555,7 +561,8 @@
        "inicio": "18:00",
        "fin": "20:00"
       }
-     ]
+     ],
+     "sin_horario": false
     }
    ]
   }

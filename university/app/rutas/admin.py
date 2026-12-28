@@ -13,20 +13,22 @@ def _horario_tuplas(horario: list[esquemas.Franja]):
 
 @router.post("/admin/grupos", status_code=201, summary="Crear un grupo", response_model=esquemas.GrupoRef)
 def admin_crear(g: esquemas.GrupoNuevo, con=CONEXION):
-    reglas.crear_grupo(con, g.codigo, g.asignatura, g.cupo_total, g.cupo_libre, g.jornada, g.sede, _horario_tuplas(g.horario))
+    reglas.crear_grupo(con, g.codigo, g.asignatura, g.cupo_total, g.cupo_libre, g.jornada, g.sede, _horario_tuplas(g.horario),
+                       g.sin_horario)
     return {"grupo": g.codigo}
 
 
 @router.put("/admin/grupos/{codigo}", summary="Cambiar cupo, jornada, sede u horario de un grupo", response_model=esquemas.GrupoRef)
 def admin_cambiar(codigo: str, g: esquemas.GrupoCambios, con=CONEXION):
     """Solo se cambia lo que se envía (un campo en null borra jornada o sede). Al cambiar `cupo_total`, `cupo_libre`
-    se mueve lo mismo, así los cupos ya ocupados se conservan."""
+    se mueve lo mismo, así los cupos ya ocupados se conservan. `sin_horario: true` deja el grupo sin franjas (virtual);
+    mandar un `horario` con franjas quita esa marca."""
     cambios = {k: getattr(g, k) for k in g.model_fields_set}
     if "horario" in cambios:
         if g.horario is None:
             raise HTTPException(422, "horario no puede ser null.")
         cambios["horario"] = _horario_tuplas(g.horario)
-    for k in ("cupo_total", "cupo_libre"):
+    for k in ("cupo_total", "cupo_libre", "sin_horario"):
         if k in cambios and cambios[k] is None:
             raise HTTPException(422, f"{k} no puede ser null.")
     reglas.actualizar_grupo(con, codigo, cambios)
