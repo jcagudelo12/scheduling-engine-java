@@ -12,8 +12,8 @@
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/AlternativesController.java": {
-    "mtime": 1798471996.4253397,
-    "seen": 1798472643.7016196,
+    "mtime": 1798473697.0907035,
+    "seen": 1798477547.9263568,
     "ast_hash": "d4cae842568189717c0cdd45d4138db3",
     "semantic_hash": ""
   },
@@ -42,8 +42,8 @@
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/CombinationsController.java": {
-    "mtime": 1798471996.4232583,
-    "seen": 1798472643.7018514,
+    "mtime": 1798473697.0908399,
+    "seen": 1798477547.9265938,
     "ast_hash": "b69955476c644b70f93a802663b85714",
     "semantic_hash": ""
   },
@@ -66,8 +66,8 @@
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/JwtAuthFilter.java": {
-    "mtime": 1798471996.4209146,
-    "seen": 1798472643.7020214,
+    "mtime": 1798473697.0909739,
+    "seen": 1798477547.9267626,
     "ast_hash": "d5824a0f9c002b0653b065b00b0c2410",
     "semantic_hash": ""
   },
@@ -84,8 +84,8 @@
     "semantic_hash": "19dbd392fd73eb903061a3d3cdde732a"
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/RequestIdentity.java": {
-    "mtime": 1798471996.42145,
-    "seen": 1798472643.7021906,
+    "mtime": 1798473697.0910816,
+    "seen": 1798477547.9269302,
     "ast_hash": "d0bdca9ecb1acf398fd06bd9263c0089",
     "semantic_hash": ""
   },
@@ -102,20 +102,20 @@
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/VerifiedStudent.java": {
-    "mtime": 1798471996.4207144,
-    "seen": 1798472643.702303,
+    "mtime": 1798473697.091182,
+    "seen": 1798477547.927043,
     "ast_hash": "1da63cf24b269b3238caf4ae7ff71196",
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/auth/InvalidTokenException.java": {
-    "mtime": 1798471996.4162536,
-    "seen": 1798472643.7023056,
+    "mtime": 1798473697.09129,
+    "seen": 1798477547.9270458,
     "ast_hash": "313d8ce2ad7068786f6803f83237af39",
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/java/sched/adapters/http/auth/JwtVerifier.java": {
-    "mtime": 1798471996.420253,
-    "seen": 1798472643.702308,
+    "mtime": 1798473697.0914254,
+    "seen": 1798477547.9270482,
     "ast_hash": "12c8f059892282043f2f00125d397930",
     "semantic_hash": ""
   },
@@ -126,8 +126,8 @@
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/main/resources/static/app/js/logic.js": {
-    "mtime": 1798472010.4421153,
-    "seen": 1798472643.7023697,
+    "mtime": 1798473697.0916014,
+    "seen": 1798477547.927111,
     "ast_hash": "d5c131b40ea9accc95d05853f1c26576",
     "semantic_hash": ""
   },
@@ -150,8 +150,8 @@
     "semantic_hash": "9c6840ae6c8a2a87bb6403812c7bfa77"
   },
   "adapters/gateway-http/src/test/java/sched/adapters/http/CombinationsControllerTest.java": {
-    "mtime": 1798472039.1183941,
-    "seen": 1798472643.7026017,
+    "mtime": 1798473697.091787,
+    "seen": 1798477547.9273365,
     "ast_hash": "5a0e648af9597d056117569883435547",
     "semantic_hash": ""
   },
@@ -168,8 +168,8 @@
     "semantic_hash": "109838ed3d860af628b9bcb4658dfa52"
   },
   "adapters/gateway-http/src/test/java/sched/adapters/http/JwtAuthFilterTest.java": {
-    "mtime": 1798472050.2825,
-    "seen": 1798472643.702883,
+    "mtime": 1798473697.0919187,
+    "seen": 1798477547.927619,
     "ast_hash": "b501b286d5f3e81149574b44d135f3fd",
     "semantic_hash": ""
   },
@@ -186,14 +186,14 @@
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/test/java/sched/adapters/http/auth/ExportJwtVectorsTest.java": {
-    "mtime": 1798472039.1178322,
-    "seen": 1798472643.7031648,
+    "mtime": 1798473697.0920677,
+    "seen": 1798477547.9278953,
     "ast_hash": "0a3c0c545bc7d7107033a708985dd38b",
     "semantic_hash": ""
   },
   "adapters/gateway-http/src/test/java/sched/adapters/http/auth/JwtVerifierTest.java": {
-    "mtime": 1798472010.4438546,
-    "seen": 1798472643.7031672,
+    "mtime": 1798473697.092264,
+    "seen": 1798477547.9278982,
     "ast_hash": "438007fe1de95c3a02c46e8ad00f4844",
     "semantic_hash": ""
   },
@@ -210,8 +210,8 @@
     "semantic_hash": "36f7c98513a3b148852a75b02e733d06"
   },
   "adapters/gateway-http/src/test/js/logic.test.js": {
-    "mtime": 1798472010.4434218,
-    "seen": 1798472643.7032878,
+    "mtime": 1798473697.0924182,
+    "seen": 1798477547.9280193,
     "ast_hash": "3bc5e13df0a568572c4c6942bb126a7c",
     "semantic_hash": ""
   },
@@ -312,14 +312,14 @@
     "semantic_hash": "8b2ef33597d007a8e6762a455e94627b"
   },
   "application/src/main/java/sched/application/Alternatives.java": {
-    "mtime": 1798471996.4159412,
-    "seen": 1798472643.7042322,
+    "mtime": 1798473697.0925832,
+    "seen": 1798477547.9289482,
     "ast_hash": "113648249c6a62a9064f60282c36231e",
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/AppException.java": {
-    "mtime": 1798472253.7314255,
-    "seen": 1798472643.7042346,
+    "mtime": 1798473697.0928204,
+    "seen": 1798477547.9289508,
     "ast_hash": "6ab19610ebbe3bab9b3ecb26eb0e2ede",
     "semantic_hash": ""
   },
@@ -342,20 +342,20 @@
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/Combinations.java": {
-    "mtime": 1798471996.4157133,
-    "seen": 1798472643.704389,
+    "mtime": 1798473697.0929306,
+    "seen": 1798477547.9291043,
     "ast_hash": "516acb413442c8e591fffebf2f27da73",
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/CreditCheck.java": {
-    "mtime": 1798471996.4116335,
-    "seen": 1798472643.704447,
+    "mtime": 1798473697.093044,
+    "seen": 1798477547.9291563,
     "ast_hash": "d803b1a98c7ba3dc3390347377408786",
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/GenerateCombinations.java": {
-    "mtime": 1798471996.4153426,
-    "seen": 1798472643.7046514,
+    "mtime": 1798473697.0932121,
+    "seen": 1798477547.9293554,
     "ast_hash": "804ff419e6d8c726debecfc1218bd00f",
     "semantic_hash": ""
   },
@@ -396,8 +396,8 @@
     "semantic_hash": ""
   },
   "application/src/main/java/sched/application/SuggestAlternatives.java": {
-    "mtime": 1798471996.414975,
-    "seen": 1798472643.7050498,
+    "mtime": 1798473697.093355,
+    "seen": 1798477547.929753,
     "ast_hash": "4bf807d42c3d176ca0aa8520f37f07a9",
     "semantic_hash": ""
   },
@@ -714,8 +714,8 @@
     "semantic_hash": "13b3812da34586cca35ac58ac20ba7fa"
   },
   "domain/src/main/java/sched/domain/EnrollmentRules.java": {
-    "mtime": 1798471996.4114366,
-    "seen": 1798472643.7105362,
+    "mtime": 1798473697.0943022,
+    "seen": 1798477547.935105,
     "ast_hash": "0aff09bbd4594434def69ec0b1943353",
     "semantic_hash": ""
   },
@@ -756,8 +756,8 @@
     "semantic_hash": ""
   },
   "domain/src/main/java/sched/domain/StudentContext.java": {
-    "mtime": 1798471996.4112906,
-    "seen": 1798472643.7108362,
+    "mtime": 1798473697.0943022,
+    "seen": 1798477547.9353967,
     "ast_hash": "18d9e843d709fb12bf9d112c9a7a1052",
     "semantic_hash": ""
   },
@@ -888,9 +888,9 @@
     "semantic_hash": ""
   },
   "pom.xml": {
-    "mtime": 1798418446.6146882,
-    "seen": 1798418456.5597947,
-    "ast_hash": "25425ec3b31dba62a384e7a16e7246f2",
+    "mtime": 1798474036.2492194,
+    "seen": 1798477547.9370327,
+    "ast_hash": "0286c43ed87b77704f7b688c7e055f9b",
     "semantic_hash": ""
   },
   "proto/pom.xml": {
@@ -990,8 +990,8 @@
     "semantic_hash": "99f4e1f464ce4b298c7d9205489fe822"
   },
   "server/src/main/java/sched/server/Warmup.java": {
-    "mtime": 1798471996.4256775,
-    "seen": 1798472643.7165964,
+    "mtime": 1798473697.1138384,
+    "seen": 1798477547.9417827,
     "ast_hash": "38afc980c3f4ab5f7a3313773ce5bc23",
     "semantic_hash": ""
   },
@@ -1146,8 +1146,8 @@
     "semantic_hash": "e223bb23ab414e9ea558f8323e56dfa6"
   },
   "simulation/src/main/java/sched/simulation/DevAuth.java": {
-    "mtime": 1798471996.427618,
-    "seen": 1798472643.7177784,
+    "mtime": 1798473697.1138384,
+    "seen": 1798477547.9429612,
     "ast_hash": "2eb6cc6ea17db4a2acf984e842c39635",
     "semantic_hash": ""
   },
@@ -1158,8 +1158,8 @@
     "semantic_hash": ""
   },
   "simulation/src/main/java/sched/simulation/Main.java": {
-    "mtime": 1798471996.4285698,
-    "seen": 1798472643.71783,
+    "mtime": 1798473697.1138384,
+    "seen": 1798477547.9430134,
     "ast_hash": "083c889811ac169df7bd081f4bac7fee",
     "semantic_hash": ""
   },
@@ -1482,8 +1482,8 @@
     "semantic_hash": ""
   },
   "simulation/src/test/java/sched/simulation/DevAuthTest.java": {
-    "mtime": 1798472050.308918,
-    "seen": 1798472643.720685,
+    "mtime": 1798473697.1138384,
+    "seen": 1798477547.9458237,
     "ast_hash": "8b673314fc2eb1f9d9f0147992b0d861",
     "semantic_hash": ""
   },
@@ -1644,9 +1644,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798472633.6419125,
-    "seen": 1798472643.7238572,
-    "ast_hash": "05293e855efda19b9dd9c67cde99d906",
+    "mtime": 1798477153.7480204,
+    "seen": 1798477547.949007,
+    "ast_hash": "f87db9c10f539fecce4c26a8a7c2b03d",
     "semantic_hash": ""
   },
   "adapters/README.md": {
@@ -1668,8 +1668,8 @@
     "semantic_hash": ""
   },
   "application/README.md": {
-    "mtime": 1798472240.4368327,
-    "seen": 1798472643.7240195,
+    "mtime": 1798473697.0925832,
+    "seen": 1798477547.9491684,
     "ast_hash": "b4ccc26b26ef8e2d1d5723951c028595",
     "semantic_hash": ""
   },
@@ -1722,10 +1722,10 @@
     "semantic_hash": "9ce42ad856295d0f666f897ff61ea9af"
   },
   "benchmarks/README.md": {
-    "mtime": 1795483880.9732256,
-    "seen": 1798415902.8780851,
-    "ast_hash": "43fbe6cba6bd1d549a8f5e0a640b8974",
-    "semantic_hash": "43fbe6cba6bd1d549a8f5e0a640b8974"
+    "mtime": 1798477153.748066,
+    "seen": 1798477547.9521294,
+    "ast_hash": "aeabe5dfc8b56c1d89d57afcad987fba",
+    "semantic_hash": ""
   },
   "deploy/README.md": {
     "mtime": 1798420691.9411156,
@@ -1758,8 +1758,8 @@
     "semantic_hash": "10e43c7b1eef82feb22822a23a812269"
   },
   "docs/adr/0004-contexto-del-estudiante-en-token-firmado.md": {
-    "mtime": 1798472240.3757358,
-    "seen": 1798472643.7271903,
+    "mtime": 1798473697.0936198,
+    "seen": 1798477547.9523172,
     "ast_hash": "87d62a3b2b5a9106c01479d3235b79d9",
     "semantic_hash": ""
   },
@@ -1806,21 +1806,21 @@
     "semantic_hash": ""
   },
   "docs/adr/README.md": {
-    "mtime": 1798472240.3999245,
-    "seen": 1798472643.7278807,
+    "mtime": 1798473697.09376,
+    "seen": 1798477547.953005,
     "ast_hash": "74f9ee8146517c7d1069a809a5f39007",
     "semantic_hash": ""
   },
   "docs/api-http.md": {
-    "mtime": 1798472240.4218025,
-    "seen": 1798472643.727883,
+    "mtime": 1798473697.09376,
+    "seen": 1798477547.9530075,
     "ast_hash": "92a7fde33b223330297d96085de81cd3",
     "semantic_hash": ""
   },
   "docs/arquitectura.md": {
-    "mtime": 1798420691.9421155,
-    "seen": 1798420702.027851,
-    "ast_hash": "71cd94c19ccdbdbfcf51a43bfccbc644",
+    "mtime": 1798477153.7508962,
+    "seen": 1798477547.9530096,
+    "ast_hash": "7527799473e2e26b5cb985e38ac54dea",
     "semantic_hash": ""
   },
   "docs/calidad/01-ficha-de-contexto.md": {
@@ -1860,14 +1860,14 @@
     "semantic_hash": ""
   },
   "docs/contrato-institucion.md": {
-    "mtime": 1798472240.4287343,
-    "seen": 1798472643.7281456,
+    "mtime": 1798473697.0943022,
+    "seen": 1798477547.9532356,
     "ast_hash": "a51a8d56b9783a9da74643e1967cce9f",
     "semantic_hash": ""
   },
   "docs/glosario.md": {
-    "mtime": 1798472240.4306567,
-    "seen": 1798472643.728148,
+    "mtime": 1798473697.0943022,
+    "seen": 1798477547.953238,
     "ast_hash": "ee5d5045c81f87c3e4d7a38930e74169",
     "semantic_hash": ""
   },
@@ -1884,20 +1884,20 @@
     "semantic_hash": ""
   },
   "docs/simulador.md": {
-    "mtime": 1798472240.4343033,
-    "seen": 1798472643.7282205,
+    "mtime": 1798473697.0943022,
+    "seen": 1798477547.9533188,
     "ast_hash": "bbb40401b88c02e3127fea3884faaece",
     "semantic_hash": ""
   },
   "docs/solucion-de-problemas.md": {
-    "mtime": 1798472240.4359827,
-    "seen": 1798472643.7282226,
+    "mtime": 1798473697.0943022,
+    "seen": 1798477547.9533215,
     "ast_hash": "8655b40797f9cfaade7122702d6161d2",
     "semantic_hash": ""
   },
   "domain/README.md": {
-    "mtime": 1798472240.4372435,
-    "seen": 1798472643.7282248,
+    "mtime": 1798473697.0943022,
+    "seen": 1798477547.9533238,
     "ast_hash": "9bfe9d18a2de61a155b3f3a0f8a2c04a",
     "semantic_hash": ""
   },
@@ -2340,8 +2340,8 @@
     "semantic_hash": ""
   },
   "university/app/reglas.py": {
-    "mtime": 1798471994.674782,
-    "seen": 1798472643.72289,
+    "mtime": 1798473697.1144245,
+    "seen": 1798477547.948054,
     "ast_hash": "93079ecd950f4240577cdf200fc3a587",
     "semantic_hash": ""
   },
@@ -2352,8 +2352,8 @@
     "semantic_hash": ""
   },
   "university/app/tokens.py": {
-    "mtime": 1798471994.6703048,
-    "seen": 1798472643.7230978,
+    "mtime": 1798473697.1150632,
+    "seen": 1798477547.9482625,
     "ast_hash": "9fc7851b9c42507240864fd58a4073d2",
     "semantic_hash": ""
   },
@@ -2412,8 +2412,8 @@
     "semantic_hash": ""
   },
   "university/README.md": {
-    "mtime": 1798472075.8308897,
-    "seen": 1798472643.731533,
+    "mtime": 1798473697.1144245,
+    "seen": 1798477547.9565911,
     "ast_hash": "2a8705361dfffdd4c2fd3d63bfad85f2",
     "semantic_hash": ""
   },
@@ -3000,8 +3000,8 @@
     "semantic_hash": ""
   },
   "scripts/e2e_universidad.py": {
-    "mtime": 1798472156.6723514,
-    "seen": 1798472643.7128422,
+    "mtime": 1798473697.113651,
+    "seen": 1798477547.937404,
     "ast_hash": "4285fd4a4d6a9c266a2ec27aa8db64c0",
     "semantic_hash": ""
   },
@@ -3618,9 +3618,9 @@
     "semantic_hash": ""
   },
   ".github/dependabot.yml": {
-    "mtime": 1798418112.833588,
-    "seen": 1798418456.5482442,
-    "ast_hash": "cf1b39dd08f3fc3b670b3cfce3c2e473",
+    "mtime": 1798477449.3242981,
+    "seen": 1798477547.926123,
+    "ast_hash": "dde8eff05102ea8de09d2a55ee54e21b",
     "semantic_hash": ""
   },
   ".github/workflows/codeql.yml": {
@@ -3696,8 +3696,8 @@
     "semantic_hash": ""
   },
   "university/app/esquemas.py": {
-    "mtime": 1798471994.6765263,
-    "seen": 1798472643.7227752,
+    "mtime": 1798473697.1144245,
+    "seen": 1798477547.9479392,
     "ast_hash": "0671f820080c83921c69d0dab450d6ac",
     "semantic_hash": ""
   },
@@ -3714,14 +3714,14 @@
     "semantic_hash": ""
   },
   "university/app/rutas/admin.py": {
-    "mtime": 1798471994.676835,
-    "seen": 1798472643.722933,
+    "mtime": 1798473697.1144245,
+    "seen": 1798477547.9480972,
     "ast_hash": "edbbdf40a58ca66029e15b4f3744dcc1",
     "semantic_hash": ""
   },
   "university/app/rutas/auth.py": {
-    "mtime": 1798471994.6708682,
-    "seen": 1798472643.7229352,
+    "mtime": 1798473697.11496,
+    "seen": 1798477547.9480999,
     "ast_hash": "3eef4efa48ed3760d04fb4d3f7be0136",
     "semantic_hash": ""
   },
@@ -3744,8 +3744,8 @@
     "semantic_hash": ""
   },
   "university/tests/golden_contrato.json": {
-    "mtime": 1798472005.889507,
-    "seen": 1798472643.723279,
+    "mtime": 1798473697.1150632,
+    "seen": 1798477547.9484463,
     "ast_hash": "42509b1d8cc054acff5a23a0eaae5aec",
     "semantic_hash": ""
   },
@@ -3762,8 +3762,8 @@
     "semantic_hash": ""
   },
   "university/tests/test_contrato_json.py": {
-    "mtime": 1798471994.6772692,
-    "seen": 1798472643.723435,
+    "mtime": 1798473697.1150632,
+    "seen": 1798477547.9486005,
     "ast_hash": "4b34fbd146a669957a1e61e02fb09025",
     "semantic_hash": ""
   },
@@ -4410,8 +4410,8 @@
     "semantic_hash": ""
   },
   "university/tests/test_grupos_sin_horario.py": {
-    "mtime": 1798472075.8223839,
-    "seen": 1798472643.723485,
+    "mtime": 1798473697.1150632,
+    "seen": 1798477547.9486406,
     "ast_hash": "a83a1409fb70e0102dcd1b657ae14dec",
     "semantic_hash": ""
   },
@@ -4422,33 +4422,117 @@
     "semantic_hash": ""
   },
   "application/src/test/java/sched/application/StudentCreditLimitUseCasesTest.java": {
-    "mtime": 1798472039.0934124,
-    "seen": 1798472643.7057114,
+    "mtime": 1798473697.093355,
+    "seen": 1798477547.930394,
     "ast_hash": "a2953e2511a876836e85d18fc1d6a74c",
     "semantic_hash": ""
   },
   "domain/src/test/java/sched/domain/EnrollmentRulesTest.java": {
-    "mtime": 1798472039.0909448,
-    "seen": 1798472643.7112298,
+    "mtime": 1798473697.0943022,
+    "seen": 1798477547.9358435,
     "ast_hash": "756022632b71ab07e382126d2b49880e",
     "semantic_hash": ""
   },
   "university/tests/test_tope_por_estudiante.py": {
-    "mtime": 1798471994.6816776,
-    "seen": 1798472643.7236392,
+    "mtime": 1798473697.1150632,
+    "seen": 1798477547.948792,
     "ast_hash": "17a1795cd03618d743fc75611af1a4a5",
     "semantic_hash": ""
   },
   "docs/adr/0023-teoria-y-laboratorio-por-separado.md": {
-    "mtime": 1798421252.6608768,
-    "seen": 1798472643.727875,
+    "mtime": 1798473697.093696,
+    "seen": 1798477547.9529998,
     "ast_hash": "f84dfb2c1cb741e874b93393ef35784d",
     "semantic_hash": ""
   },
   "docs/adr/0024-tope-de-creditos-por-estudiante.md": {
-    "mtime": 1798472240.3751237,
-    "seen": 1798472643.727878,
+    "mtime": 1798473697.09376,
+    "seen": 1798477547.9530025,
     "ast_hash": "078dd48c5cfd7aac37008dea23f704c7",
+    "semantic_hash": ""
+  },
+  "comparison/pom.xml": {
+    "mtime": 1798474036.2525,
+    "seen": 1798477547.9343,
+    "ast_hash": "801e6a3da8491f603be42d05704510dd",
+    "semantic_hash": ""
+  },
+  "comparison/src/main/java/sched/comparison/Cases.java": {
+    "mtime": 1798474036.2605,
+    "seen": 1798477547.9343028,
+    "ast_hash": "3399be6722d3e99291cb8d4a11d4cbe1",
+    "semantic_hash": ""
+  },
+  "comparison/src/main/java/sched/comparison/ChocoSolver.java": {
+    "mtime": 1798474036.2594159,
+    "seen": 1798477547.934305,
+    "ast_hash": "db9e100285b1e2f342ca20ab4765cd49",
+    "semantic_hash": ""
+  },
+  "comparison/src/main/java/sched/comparison/CpSatSolver.java": {
+    "mtime": 1798474650.5028706,
+    "seen": 1798477547.934307,
+    "ast_hash": "97419124b8bde95b779d0f84e2db7fe9",
+    "semantic_hash": ""
+  },
+  "comparison/src/main/java/sched/comparison/Evaluator.java": {
+    "mtime": 1798474036.2535,
+    "seen": 1798477547.9343095,
+    "ast_hash": "4a41b9882ba51cdf519b1c4d764a4092",
+    "semantic_hash": ""
+  },
+  "comparison/src/main/java/sched/comparison/ExternalSolver.java": {
+    "mtime": 1798474036.2572212,
+    "seen": 1798477547.9343112,
+    "ast_hash": "b353d9e193b9a34932d7503137f495b4",
+    "semantic_hash": ""
+  },
+  "comparison/src/main/java/sched/comparison/Measure.java": {
+    "mtime": 1798475141.229421,
+    "seen": 1798477547.9343135,
+    "ast_hash": "84cec8d94b4814ca8245ae9ef096d060",
+    "semantic_hash": ""
+  },
+  "comparison/src/main/java/sched/comparison/Model.java": {
+    "mtime": 1798474036.2545002,
+    "seen": 1798477547.9343152,
+    "ast_hash": "11d6d2e483a8f052ad10c6bb20f162cc",
+    "semantic_hash": ""
+  },
+  "comparison/src/main/java/sched/comparison/RealCases.java": {
+    "mtime": 1798474036.2625,
+    "seen": 1798477547.9343174,
+    "ast_hash": "75a37a46ef5ed168ad6ba9990efb93c0",
+    "semantic_hash": ""
+  },
+  "comparison/src/test/java/sched/comparison/CorrectnessTest.java": {
+    "mtime": 1798474734.35137,
+    "seen": 1798477547.9343193,
+    "ast_hash": "3d530db6a4bff855ec0b86156893899e",
+    "semantic_hash": ""
+  },
+  "bench/results/comparacion-con-otros-buscadores.md": {
+    "mtime": 1798477541.3788218,
+    "seen": 1798477547.9498296,
+    "ast_hash": "f8cf0cb474023fdd9adf238a5d793a72",
+    "semantic_hash": ""
+  },
+  "bench/results/comparacion-con-otros-buscadores/piloto.md": {
+    "mtime": 1798477133.2843864,
+    "seen": 1798477547.949832,
+    "ast_hash": "6ac531ca3d00a279022719bdc6a1fa9a",
+    "semantic_hash": ""
+  },
+  "bench/results/comparacion-con-otros-buscadores/resumen-completa.md": {
+    "mtime": 1798477133.2825215,
+    "seen": 1798477547.9498343,
+    "ast_hash": "8ba5a22901e73536bb3a5b3793f8b9f6",
+    "semantic_hash": ""
+  },
+  "comparison/README.md": {
+    "mtime": 1798477153.747685,
+    "seen": 1798477547.952132,
+    "ast_hash": "8b971a8e8c4108058a04c75976cf5df5",
     "semantic_hash": ""
   }
 }
