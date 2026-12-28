@@ -70,11 +70,11 @@ pluggy==1.7.0
     # via
     #   pytest
     #   pytest-cov
-psycopg==3.3.10
+psycopg==3.3.11
     # via
     #   -c requirements.txt
     #   -r requirements.in
-psycopg-binary==3.3.10
+psycopg-binary==3.3.11
     # via
     #   -c requirements.txt
     #   psycopg
