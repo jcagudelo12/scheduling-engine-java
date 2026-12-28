@@ -41,15 +41,37 @@ puede hacer `SELECT` sobre ellas. Las lecturas de un ciclo ocurren en **una sola
 
 | Vista | Columnas | Una fila por |
 |---|---|---|
-| `sdk_grupos` | `section_id`, `course_id`, `capacity`, `available_seats`, `shift`, `campus`, `day` (1 lunes a 7 domingo), `start_minute`, `end_minute` | franja horaria de cada grupo |
+| `sdk_grupos` | `section_id`, `course_id`, `capacity`, `available_seats`, `shift`, `campus`, `day` (1 lunes a 7 domingo), `start_minute`, `end_minute` y, **opcional**, `no_schedule` (0 o 1) | franja horaria de cada grupo (un grupo sin horario marcado: una sola fila) |
 | `sdk_asignaturas` | `course_id`, `credits` | asignatura con grupos |
 | `sdk_reglas` | `max_credits` (0 = sin tope) | periodo activo |
 | `sdk_grupos_cambios` | las de `sdk_grupos` más `updated_at` (la última modificación del grupo) | franja horaria de cada grupo (solo para el modo incremental) |
 | `sdk_huellas` | `group_count`, `group_id_hash`, `credits_hash`, `max_credits` | una sola fila (solo para el modo incremental, **solo PostgreSQL**: en las demás bases el SDK calcula la huella él mismo, ver [Usar otra base de datos](#usar-otra-base-de-datos)) |
 
+### Grupos sin horario (virtuales)
+
+El motor acepta grupos sin franjas (`slots` vacío), por ejemplo los virtuales asincrónicos. Como una fila sin horario suele ser
+un dato incompleto, hay que **marcarlos a propósito** con la columna opcional `no_schedule` (entero) en `sdk_grupos` **y** en
+`sdk_grupos_cambios` ([ADR 0022](../docs/adr/0022-grupos-sin-horario.md)):
+
+| `no_schedule` | Filas del grupo | Qué hace el SDK |
+|---|---|---|
+| no existe la columna, `NULL` o `0` | con franjas | lo envía, como siempre |
+| no existe la columna, `NULL` o `0` | una fila con `day`, `start_minute` o `end_minute` en `NULL` | lo descarta y avisa; si es virtual, el aviso dice que lo marque |
+| no existe la columna, `NULL` o `0` | ninguna | no se entera del grupo |
+| `1` | una fila con los tres en `NULL` | lo envía sin franjas (`slots` vacío) |
+| `1` | con alguna franja | lo descarta y avisa (contradictorio) |
+| distinta entre filas del mismo grupo, u otro valor | cualquiera | lo descarta y avisa |
+
+Para que la fila exista, la vista debe unir grupos con horarios con `LEFT JOIN` y dejar los que tienen franjas **o** están
+marcados (ejemplos en [`esquemas/`](esquemas/README.md) y [`university/db/`](../university/db/005_grupos_sin_horario.sql)).
+Las vistas creadas sin la columna **siguen funcionando sin configurar nada**. Si usa consultas propias, agregue `no_schedule`
+a `SDK_SQL_GRUPOS` y a `SDK_SQL_CAMBIOS`. Actualice primero el SDK y después las vistas.
+Si cambia una vista con el SDK encendido, en PostgreSQL puede fallar **un ciclo** (aviso `cached plan must not change result type`): el SDK abre
+otra conexión y sigue solo.
+
 Una universidad real puede apuntar a **sus propias tablas** sin tocar el código: basta darle al SDK sus tres consultas
 (`SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS`) con **las mismas columnas** (se leen por nombre; `shift` y
-`campus` pueden ser `NULL`). Para el modo incremental, además `SDK_SQL_CAMBIOS` (igual que grupos, más `updated_at`, con
+`campus` pueden ser `NULL`, y `no_schedule` es opcional). Para el modo incremental, además `SDK_SQL_CAMBIOS` (igual que grupos, más `updated_at`, con
 `WHERE updated_at > ?`; el SDK lee `updated_at` para medir el retraso de publicación y, si una consulta propia no la trae, solo se deja de medir) y `SDK_SQL_HUELLAS` (`group_count, group_id_hash, credits_hash, max_credits` y `db_now`, la hora
 de la base: `now()`). Si cambia las tres primeras y no estas dos, el SDK lee todo cada vez (modo `completa`) y lo avisa; **salvo** en
 MySQL/MariaDB, SQL Server y Oracle (y en PostgreSQL con `SDK_HUELLA_MODO=java`), donde la huella la calcula el SDK con tus consultas de grupos,

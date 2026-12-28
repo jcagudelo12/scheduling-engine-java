@@ -198,7 +198,7 @@ jobs:
       # BLOQUEA cualquier vulnerabilidad conocida en las tres, con una única excepción, solo para bench y lab:
       # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9), Pillow <= 13.0.0, sin versión corregida al 2026-12-24. En bench, Pillow
       # llega con matplotlib (gráficas) y pdfplumber (leer PDF); en lab, con Streamlit. El fallo exige operar ImageMath sobre
-      # un TIFF manipulado, y ni el código de bench/ y lab/ ni matplotlib, pdfplumber 0.11.11 o streamlit 1.68.0 usan
+      # un TIFF manipulado, y ni el código de bench/ y lab/ ni matplotlib, pdfplumber 0.11.11 o streamlit 1.69.0 usan
       # ImageMath (comprobado buscando en sus paquetes). TODO: quitar la excepción en ambas cuando haya versión corregida.
       - name: pip-audit (dependencias de Python)  # BLOQUEA
         run: |
