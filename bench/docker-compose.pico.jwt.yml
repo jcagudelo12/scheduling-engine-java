@@ -1,0 +1,15 @@
+# Se suma a docker-compose.pico.yml con AUTH=jwt bench/run-pico.sh: las réplicas exigen un token EdDSA, como en deploy/.
+# Las llaves las genera run-pico.sh en una carpeta temporal y las borra al terminar. No sirve para nada más.
+x-jwt: &jwt
+  environment:
+    SCHED_AUTH: jwt
+    SCHED_JWT_PUBLIC_KEYS: /keys
+    SCHED_JWT_ISSUER: ${JWT_ISSUER}
+    SCHED_JWT_AUDIENCE: ${JWT_AUDIENCE}
+  volumes:
+    - ${JWT_PUBLIC_DIR}:/keys:ro
+
+services:
+  engine1: *jwt
+  engine2: *jwt
+  engine3: *jwt
