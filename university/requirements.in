@@ -1,7 +1,7 @@
 # Dependencias DIRECTAS de ejecución (las que el código usa). Para probar: requirements-dev.in.
 # Aquí se edita a mano; requirements.txt (lo que instala el Dockerfile) se genera a partir de este archivo
 # con todas las dependencias indirectas fijadas (ver CONTRIBUTING.md, "Dependencias de Python").
-fastapi==0.168.4
+fastapi==0.168.5
 starlette==1.11.2
 uvicorn==0.58.0
 psycopg[binary]==3.3.11

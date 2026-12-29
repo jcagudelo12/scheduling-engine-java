@@ -40,7 +40,7 @@ cryptography==51.0.1
     # via
     #   -c requirements.txt
     #   -r requirements.in
-fastapi==0.168.4
+fastapi==0.168.5
     # via
     #   -c requirements.txt
     #   -r requirements.in
