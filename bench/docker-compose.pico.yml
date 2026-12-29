@@ -14,9 +14,11 @@
 name: bench-pico
 
 x-engine: &engine
-  image: sched-engine-java:dev
+  image: ${ENGINE_IMAGE:-sched-engine-java:dev}
   pull_policy: never
-  mem_limit: 1g
+  # run-pico.sh: ENGINE_MEM_LIMIT y ENGINE_MEMSWAP_LIMIT (0 = sin fijar el swap, lo que hace Docker por defecto).
+  mem_limit: ${ENGINE_MEM_LIMIT:-1g}
+  memswap_limit: ${ENGINE_MEMSWAP_LIMIT:-0}
   depends_on: [nats, ingest]
   environment: &engine-env
     SCHED_ROLE: query
@@ -48,7 +50,7 @@ services:
     cpuset: ${NATS_CPUS:-5,7}
 
   ingest:
-    image: sched-engine-java:dev
+    image: ${INGEST_IMAGE:-${ENGINE_IMAGE:-sched-engine-java:dev}}
     pull_policy: never
     cpuset: ${NATS_CPUS:-5,7}
     mem_limit: 1g

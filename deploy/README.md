@@ -95,7 +95,9 @@ Se cambian con variables en `deploy/.env` (los valores de abajo son los de por d
 [`Dockerfile`](../Dockerfile)), así que `1g` da un heap de 768 MB, que es justo lo que usó la prueba de carga
 ([`bench/`](../bench/README.md): `mem_limit: 1g`, 2 núcleos). Medido en esta pila: ~190 MB por réplica en reposo. No lo subas
 "por si acaso": con el recolector Serial un heap grande no mejora la latencia (ver `bench/results/profile-server.md`).
-Bajar `ENGINE_MEM_LIMIT` por debajo de ~512m encoge el heap y el motor puede quedarse sin memoria con catálogos grandes.
+**No bajes `ENGINE_MEM_LIMIT` de `1g`:** en las pruebas, con `640m` o menos la réplica se quedó sin memoria y murió tras unos minutos
+de carga alta, y con `768m` murió en sobrecarga. La causa no es el tamaño del catálogo, sino el heap y las solicitudes que se acumulan
+(medición: [`memoria-512.md`](../bench/results/memoria-512.md)).
 
 ## Traefik y el socket de Docker
 

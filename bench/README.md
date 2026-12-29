@@ -380,6 +380,24 @@ Sin `SCENARIO_DIR`, todo es como siempre. `OUT` también puede apuntar a cualqui
 usa `bench/lab-runs/runs/<id>`, ignorada por git, con el prefijo `lab`); el resumen se hace igual:
 `python3 bench/report_pico.py bench/lab-runs/runs/<id> lab`.
 
+## Cuánta memoria necesita una réplica (`run-memoria.sh`)
+
+Repite la prueba del pico cambiando el tope de memoria del contenedor de la réplica (y, con él, el *heap*: la zona de memoria
+donde Java guarda sus objetos), con token, sin swap y con k6 directo contra la réplica. Incluye sobrecarga, catálogos hasta 11
+veces mayores y el tiempo que tarda en volver a estar lista. Respuesta corta, método y límites:
+[`results/memoria-512.md`](results/memoria-512.md).
+
+```sh
+python3 -m venv /tmp/venv-bench && /tmp/venv-bench/bin/pip install cryptography   # firma los tokens
+docker build -t sched-engine-java:mem512 .
+PYTHON=/tmp/venv-bench/bin/python ENGINE_IMAGE=sched-engine-java:mem512 bench/run-memoria.sh barrido sobrecarga
+python3 bench/report_memoria.py bench/lab-runs/memoria/runs resumen.tsv          # una fila por corrida
+```
+
+Las fases son `barrido`, `catalogo`, `sobrecarga`, `prolongada`, `mitigacion`, `traefik`, `decisivas`, `peor`, `sostenida` y
+`arranque`; todas juntas tardan varias horas y conviene no usar el equipo mientras tanto. `run-pico.sh` admite para ello `ENGINE_MEM_LIMIT`,
+`ENGINE_MEMSWAP_LIMIT`, `ENGINE_IMAGE`, `PROJECT`, `AUTH=jwt` y `MEM_STATS=1` (explicadas al comienzo del script).
+
 ## En qué condiciones se midió cada cifra
 
 Las cifras de rendimiento que aparecen en este repositorio **no son comparables entre sí** si no se

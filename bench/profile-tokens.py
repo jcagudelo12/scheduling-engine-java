@@ -25,6 +25,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--ttl", type=int, default=900)
     ap.add_argument("--data", default=str(Path(__file__).parent))
+    ap.add_argument("--combos", default="students.json", help="cuerpos de /combinations (p. ej. worst.json)")
     a = ap.parse_args()
     key = load_pem_private_key(Path(a.key).read_bytes(), password=None)
     now = int(time.time())
@@ -38,7 +39,7 @@ def main():
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    for src, dst in (("students.json", "tokens-combos.json"), ("alternatives.json", "tokens-alts.json")):
+    for src, dst in ((a.combos, "tokens-combos.json"), ("alternatives.json", "tokens-alts.json")):
         bodies = json.loads((Path(a.data) / src).read_text())
         (out / dst).write_text(json.dumps([token(b) for b in bodies]))
         print(f"{dst}: {len(bodies)} tokens")
