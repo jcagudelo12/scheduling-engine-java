@@ -22,7 +22,7 @@
 
 Con la poda de la cola activa (ya existente: tras 200 nodos seguidos sin guardar nada y con 64 candidatos o más), cuando la cota de días de un nodo queda por debajo de la de la peor:
 
-1. Se prueba que **ninguna combinación del nodo usa menos días** que la peor (`RankedSearch.noDaysBelow`): por curso restante, los grupos que caben en un día menos con los ya elegidos y en el tope diario
+1. Se prueba que **ninguna combinación del nodo usa menos días** que la peor (`DayProof.noDaysBelow`): por curso restante, los grupos que caben en un día menos con los ya elegidos y en el tope diario
    (con lo menos que aportan los demás cursos), y cada uno con un grupo compatible en cada otro curso (una pasada de soporte). Si algún curso se queda sin grupos, la prueba tiene éxito.
 2. Con esa prueba, los días **empatan** con la peor, y entonces las cotas de lo que sigue (huecos, `avoid`, ids) deciden la poda como siempre. El nodo se corta solo si, además, ninguna de
    esas cotas deja empatar o mejorar.

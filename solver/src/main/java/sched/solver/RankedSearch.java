@@ -1,12 +1,5 @@
 package sched.solver;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
-import java.util.PriorityQueue;
-import sched.domain.Criterion;
-import sched.domain.Schedule;
 import sched.domain.Section;
 import sched.domain.WeekSpans;
 
@@ -54,18 +47,18 @@ import sched.domain.WeekSpans;
  *
  * <p><b>Cola larga.</b> Igual que en {@link ForwardCheckingSolver}, tras {@value Equivalence#AFTER_NODES} nodos seguidos
  * sin guardar ninguna combinación se activan los grupos equivalentes ({@link Equivalence}: mismas franjas, sede, cupo y costos) y la poda por soporte de
- * los grupos viables para el primer criterio ({@code improvable}); ninguna cambia el resultado, que es único.
+ * los grupos viables para el primer criterio ({@link ViableSupport}); ninguna cambia el resultado, que es único.
  *
  * <p><b>El criterio de días en la cola.</b> Si la cota de días de un nodo queda por debajo de la de la peor (casi
  * siempre: la cota barata ignora los cruces y el tope diario), la comparación lexicográfica se detiene ahí y las
  * cotas de los criterios siguientes (huecos, costo, ids) nunca cortan nada, aunque ninguna combinación del nodo pueda
  * mejorar los días de la peor. Con la cola activa, el nodo (y cada hijo, antes de crearlo) se corta si dos cosas se
  * cumplen: (1) no hay forma de empatar los días y mejorar el resto, mirando las cotas de lo que sigue; (2) se prueba
- * que ninguna combinación usa menos días ({@link #noDaysBelow}). Es exacto: solo descarta nodos donde ninguna combinación
+ * que ninguna combinación usa menos días ({@link DayProof#noDaysBelow}). Es exacto: solo descarta nodos donde ninguna combinación
  * puede ser mejor que la peor, o igual a ella con ids menores.
  *
  * <p><b>El piso de días y la búsqueda por conjuntos de días.</b> Con los días como primer criterio, la cola larga activa y la
- * lista llena, se prueba una vez ({@link #proveDaysFloor}) que ninguna combinación usa menos días que la peor guardada: para cada
+ * lista llena, se prueba una vez ({@link DaySets#proveFloor}) que ninguna combinación usa menos días que la peor guardada: para cada
  * conjunto de {@code w - 1} días con clase se busca, aparte y con los grupos que caben en él, una combinación completa; si ninguno la
  * tiene, el mínimo de días de todo el problema es {@code w}. Con eso las {@code k} mejores usan exactamente {@code w} días, y la
  * búsqueda sigue, conservando las {@code k} halladas, conjunto por conjunto de {@code w} días ({@link #searchByDaySets}), cada uno con los dominios reducidos a
@@ -75,27 +68,29 @@ import sched.domain.WeekSpans;
  * <p>Estado incremental por nivel (sin asignar memoria en el bucle): valores parciales, máscara de días y
  * cupo mínimo por nivel; y, si hay huecos o cambios de sede, las clases elegidas de cada día en arreglos
  * ordenados que se actualizan al probar un grupo y se deshacen al volver.
+ *
+ * <p><b>Reparto.</b> Aquí quedan el recorrido del árbol y su estado incremental. Lo demás está aparte:
+ * {@link RankingTables} (lo que se arma una vez por solicitud), {@link UnassignedCourses} (lo que aportarán los cursos sin asignar),
+ * {@link RankedTop} (las {@code k} mejores y la respuesta), {@link ViableSupport} y {@link DayProof} (podas de la cola
+ * larga), {@link DaySets} (el piso de días) y {@link ConflictRows} (cruces y forward checking).
  */
 final class RankedSearch {
 
-    private static final int DAYS = 7;
+    private static final int DAYS = RankingTables.DAYS;
 
-    private static final int LEAD = 0;
-    private static final int AVOID = 1;
-    private static final int DAYS_KIND = 2;
-    private static final int GAPS = 3;
-    private static final int SEATS = 4;
-    private static final int CAMPUS = 5;
+    private static final int LEAD = RankingTables.LEAD;
+    private static final int AVOID = RankingTables.AVOID;
+    private static final int DAYS_KIND = RankingTables.DAYS_KIND;
+    private static final int GAPS = RankingTables.GAPS;
+    private static final int SEATS = RankingTables.SEATS;
 
     private final int n;
     private final int words;
-    private final int k;
     private final int nv;
     private final Ranking ranking;
     private final Section[] sections;
-    private final int[] courseOf;
     private final WeekSpans[] spans;
-    private final long[][] conflicts;
+    private final ConflictRows conflicts;
     private final int[] rank;
     private final int[][] order;
     private final int[][] byRank;
@@ -104,6 +99,8 @@ final class RankedSearch {
     private final boolean[] assigned;
     private final ForwardCheckingSolver.Stats stats;
     private final Budget budget;
+    /** Lo que se arma una vez a partir de los criterios. */
+    private final RankingTables tables;
     /** Tope de minutos de clase por día; null si no hay. */
     private final DailyLimit daily;
 
@@ -111,23 +108,17 @@ final class RankedSearch {
     private final int[] kind;
     /** Costo de cada grupo en los componentes aditivos (null en los demás). */
     private final long[][] cost;
-    /** Valor de ordenación de cada grupo por componente (menor primero). */
-    private final long[][] heuristic;
     private final long[] avoidOf;
     private final int[] seats;
     private final int[] dayMask;
     private final int[] campus;
-    /** Minutos de clase por día que más dicta cualquier grupo del curso. */
-    private final long[][] maxDayMinutes;
     /** Tope de minutos de clase por día; 0 si no hay. */
     private final int dailyCap;
-    private final int[] additive;
     private final int daysAt;
     private final int gapsAt;
     private final int seatsAt;
     private final int campusAt;
     private final boolean needStruct;
-    private final boolean needRemaining;
 
     // Estado por nivel.
     private final long[][] value;
@@ -135,6 +126,8 @@ final class RankedSearch {
     private final int[] minSeats;
     private final long[][] remaining;
     private final long[][] fill;
+    /** Lo que aportarán los cursos sin asignar: llena {@code remaining} y {@code fill}. */
+    private final UnassignedCourses unassigned;
 
     // Clases elegidas por día, ordenadas por inicio (solo con huecos o cambios de sede).
     private final int[][] starts;
@@ -144,22 +137,9 @@ final class RankedSearch {
     private final long[] busy = new long[DAYS];
     private long gapDelta;
     private long changeDelta;
-    private final long[][] minAdd;
-    private final long[] bestSeats;
-    private final long[] fewestDays;
 
-    private static final class Entry {
-        final long[] vector;
-        final int[] chosen;
-
-        Entry(long[] vector, int[] chosen) {
-            this.vector = vector;
-            this.chosen = chosen;
-        }
-    }
-
-    private final Comparator<Entry> output;
-    private final PriorityQueue<Entry> top;
+    /** Las mejores combinaciones halladas. */
+    private final RankedTop best;
 
     /** Clase de equivalencia de cada grupo; null mientras no se calcule (o si no hay equivalentes). */
     private int[] equivalent;
@@ -171,18 +151,10 @@ final class RankedSearch {
     private long enableAt;
     /** Poda por soporte de los grupos que aún pueden mejorar a la peor (se activa junto con las equivalencias). */
     private boolean strong;
-    private int checks;
-    private int cuts;
-    private long[][] viable;
-    /** Por nivel, los grupos de cada curso que caben en menos días que la peor (ver {@link #noDaysBelow}). */
-    private long[][][] daysSets;
-    /** Por nivel, si {@code daysSets} quedó calculado y con qué {@code w}. */
-    private boolean[] daysStored;
-    /** Por nivel, {@code W} tal que se probó que ninguna combinación del nodo usa menos de {@code W} días (0 si no se sabe). */
-    private long[] daysProven;
-    private int[] daysW;
-    /** Días mínimos que se probó que usa cualquier combinación (0 = no se sabe), ver {@link #proveDaysFloor}. */
-    private int daysFloor;
+    private final SupportPayoff payoff = new SupportPayoff();
+    /** Poda por soporte y prueba de días del nodo: null hasta que se activan las podas de la cola larga. */
+    private ViableSupport support;
+    private DayProof dayProof;
     /** La {@code w} para la que ya se intentó la prueba global (0 = ninguna). */
     private int floorTriedFor;
     /** Se probó el piso de días y hay que seguir por conjuntos de días ({@link #searchByDaySets}). */
@@ -191,9 +163,8 @@ final class RankedSearch {
     private boolean layered;
     /** Días de cada conjunto de la búsqueda por conjuntos: el piso probado, que es lo que usan las {@code k} mejores. */
     private int layerDays;
-    private long[][][] floorDomains;
-    private DailyLimit floorDaily;
-    private boolean[] floorAssigned;
+    /** La prueba del piso de días y sus conjuntos; null hasta que hace falta. */
+    private DaySets daySetsFloor;
 
     RankedSearch(
             Problem problem,
@@ -203,258 +174,45 @@ final class RankedSearch {
             Budget budget) {
         this.ranking = problem.ranking();
         this.n = problem.courses().size();
-        this.k = problem.maxResults();
         this.sections = sections;
-        this.courseOf = courseOf;
         this.stats = stats;
         this.budget = budget;
         this.enableAt = stats.equivalenceAfter;
         this.dailyCap = problem.maxDayMinutes();
         this.daily = problem.maxDayMinutes() > 0 ? new DailyLimit(problem.maxDayMinutes(), sections, n) : null;
-        int m = sections.length;
-        this.words = Math.max((m + 63) >>> 6, 1);
-        this.nv = ranking.size();
-
-        // Componentes del vector.
-        kind = new int[nv];
-        int at = 0;
-        if (ranking.lead() != null) {
-            kind[at++] = LEAD;
-        }
-        for (Criterion c : ranking.order()) {
-            kind[at++] = switch (c) {
-                case DAYS -> DAYS_KIND;
-                case GAPS -> GAPS;
-                case AVOID -> AVOID;
-                case SEATS -> SEATS;
-                case CAMPUS_CHANGES -> CAMPUS;
-            };
-        }
-        int additives = 0;
-        int d = -1;
-        int g0 = -1;
-        int s0 = -1;
-        int c0 = -1;
-        for (int i = 0; i < nv; i++) {
-            switch (kind[i]) {
-                case LEAD, AVOID -> additives++;
-                case DAYS_KIND -> d = i;
-                case GAPS -> g0 = i;
-                case SEATS -> s0 = i;
-                case CAMPUS -> c0 = i;
-                default -> throw new AssertionError("componente desconocido: " + kind[i]);
-            }
-        }
-        additive = new int[additives];
-        additives = 0;
-        for (int i = 0; i < nv; i++) {
-            if (kind[i] == LEAD || kind[i] == AVOID) {
-                additive[additives++] = i;
-            }
-        }
-        daysAt = d;
-        gapsAt = g0;
-        seatsAt = s0;
-        campusAt = c0;
-        needStruct = gapsAt >= 0 || campusAt >= 0;
-        needRemaining = additives > 0 || daysAt >= 0 || seatsAt >= 0 || gapsAt >= 0;
-
-        // Datos estáticos por grupo.
-        cost = new long[nv][];
-        heuristic = new long[nv][];
-        avoidOf = new long[m];
-        seats = new int[m];
-        dayMask = new int[m];
-        campus = new int[m];
-        long[] ownGap = new long[m];
-        maxDayMinutes = new long[n][DAYS];
-        int[] maxSpans = new int[n];
-        java.util.Map<String, Integer> campusIds = new java.util.HashMap<>();
-        long[] dayBusy = new long[DAYS];
-        for (int g = 0; g < m; g++) {
-            Section s = sections[g];
-            avoidOf[g] = ranking.avoid().of(s);
-            if (avoidOf[g] < 0) {
-                throw new IllegalArgumentException("El costo de un grupo no puede ser negativo: " + s.id());
-            }
-            if (seatsAt >= 0) {
-                seats[g] = ranking.seats().applyAsInt(s);
-            }
-            campus[g] = campusIds.computeIfAbsent(s.campus(), key -> campusIds.size());
-            WeekSpans w = s.weekSpans();
-            Arrays.fill(dayBusy, 0);
-            int lastDay = -1;
-            int lastEnd = 0;
-            for (int i = 0; i < w.count(); i++) {
-                int day = Metrics.dayOf(w.start(i));
-                dayMask[g] |= 1 << day;
-                dayBusy[day] += w.end(i) - w.start(i);
-                if (day == lastDay) {
-                    ownGap[g] += w.start(i) - lastEnd;
-                }
-                lastDay = day;
-                lastEnd = w.end(i);
-            }
-            for (int day = 0; day < DAYS; day++) {
-                maxDayMinutes[courseOf[g]][day] = Math.max(maxDayMinutes[courseOf[g]][day], dayBusy[day]);
-            }
-            maxSpans[courseOf[g]] = Math.max(maxSpans[courseOf[g]], w.count());
-        }
-        for (int i = 0; i < nv; i++) {
-            heuristic[i] = new long[m];
-            switch (kind[i]) {
-                case LEAD -> {
-                    cost[i] = new long[m];
-                    for (int g = 0; g < m; g++) {
-                        cost[i][g] = ranking.lead().of(sections[g]);
-                        if (cost[i][g] < 0) {
-                            throw new IllegalArgumentException(
-                                    "El costo de un grupo no puede ser negativo: " + sections[g].id());
-                        }
-                        heuristic[i][g] = cost[i][g];
-                    }
-                }
-                case AVOID -> {
-                    cost[i] = avoidOf;
-                    heuristic[i] = avoidOf;
-                }
-                case DAYS_KIND -> {
-                    for (int g = 0; g < m; g++) {
-                        heuristic[i][g] = Integer.bitCount(dayMask[g]);
-                    }
-                }
-                case GAPS -> heuristic[i] = ownGap;
-                case SEATS -> {
-                    for (int g = 0; g < m; g++) {
-                        heuristic[i][g] = -(long) seats[g];
-                    }
-                }
-                case CAMPUS -> {
-                    // Sin valor propio útil: empata y decide el siguiente criterio o el id.
-                }
-                default -> throw new AssertionError("componente desconocido: " + kind[i]);
-            }
-        }
-        int capacity = 1;
-        for (int c = 0; c < n; c++) {
-            capacity += maxSpans[c];
-        }
-        starts = needStruct ? new int[DAYS][capacity] : null;
-        ends = needStruct ? new int[DAYS][capacity] : null;
-        campuses = needStruct ? new int[DAYS][capacity] : null;
-
-        int[] positions = problem.idOrdered() ? ForwardCheckingSolver.Search.positionsInCourse(problem, sections, courseOf) : null;
-        if (problem.idOrdered() && positions == null) {
-            stats.idOrderFallbacks++;
-        }
-        rank = positions != null ? positions : ForwardCheckingSolver.Search.ranks(sections);
-
-        int[] perCourse = new int[n];
-        for (int g = 0; g < m; g++) {
-            perCourse[courseOf[g]]++;
-        }
-        order = new int[n][];
-        byRank = new int[n][];
-        for (int c = 0; c < n; c++) {
-            order[c] = new int[perCourse[c]];
-            perCourse[c] = 0;
-        }
-        for (int g = 0; g < m; g++) {
-            order[courseOf[g]][perCourse[courseOf[g]]++] = g;
-        }
-        for (int c = 0; c < n; c++) {
-            // Orden por rango (ids): con promesa de ids ordenados ya viene así.
-            sortByRank(order[c]);
-            byRank[c] = order[c].clone();
-            sortByHeuristic(order[c]);
-        }
-
-        domains = new long[n + 1][n][words];
-        for (int g = 0; g < m; g++) {
-            domains[0][courseOf[g]][g >>> 6] |= 1L << g;
-        }
-        conflicts = new long[m][];
-        spans = new WeekSpans[m];
-        for (int g = 0; g < m; g++) {
-            spans[g] = sections[g].weekSpans();
-        }
+        tables = new RankingTables(problem, sections, courseOf, stats);
+        this.nv = tables.nv;
+        kind = tables.kind;
+        daysAt = tables.daysAt;
+        gapsAt = tables.gapsAt;
+        seatsAt = tables.seatsAt;
+        campusAt = tables.campusAt;
+        needStruct = tables.needStruct;
+        cost = tables.cost;
+        avoidOf = tables.avoidOf;
+        seats = tables.seats;
+        dayMask = tables.dayMask;
+        campus = tables.campus;
+        starts = needStruct ? new int[DAYS][tables.dayCapacity] : null;
+        ends = needStruct ? new int[DAYS][tables.dayCapacity] : null;
+        campuses = needStruct ? new int[DAYS][tables.dayCapacity] : null;
+        words = tables.groups.words;
+        spans = tables.groups.spans;
+        rank = tables.groups.rank;
+        order = tables.order;
+        byRank = tables.byRank;
+        domains = tables.groups.domains();
+        conflicts = new ConflictRows(spans, courseOf, words, stats);
         chosen = new int[n];
         assigned = new boolean[n];
         value = new long[n + 1][nv];
         mask = new int[n + 1];
         minSeats = new int[n + 1];
         minSeats[0] = Integer.MAX_VALUE;
-        remaining = new long[n + 1][nv];
-        fill = new long[n + 1][DAYS];
-        minAdd = new long[n][additive.length];
-        bestSeats = new long[n];
-        fewestDays = new long[n];
-
-        output = this::compare;
-        top = new PriorityQueue<>(output.reversed());
-    }
-
-    private int compare(Entry a, Entry b) {
-        for (int i = 0; i < nv; i++) {
-            if (a.vector[i] != b.vector[i]) {
-                return a.vector[i] < b.vector[i] ? -1 : 1;
-            }
-        }
-        for (int c = 0; c < n; c++) {
-            int x = rank[a.chosen[c]];
-            int y = rank[b.chosen[c]];
-            if (x != y) {
-                return x < y ? -1 : 1;
-            }
-        }
-        return 0;
-    }
-
-    private void sortByRank(int[] groups) {
-        // Inserción estable: pocos grupos por curso; con ids ordenados no mueve nada.
-        for (int i = 1; i < groups.length; i++) {
-            int g = groups[i];
-            int j = i - 1;
-            while (j >= 0 && rank[g] < rank[groups[j]]) {
-                groups[j + 1] = groups[j];
-                j--;
-            }
-            groups[j + 1] = g;
-        }
-    }
-
-    private void sortByHeuristic(int[] groups) {
-        if (groups.length > 16) {
-            Integer[] boxed = new Integer[groups.length];
-            for (int i = 0; i < boxed.length; i++) {
-                boxed[i] = groups[i];
-            }
-            Arrays.sort(boxed, (a, b) -> before(a, b) ? -1 : before(b, a) ? 1 : 0);
-            for (int i = 0; i < boxed.length; i++) {
-                groups[i] = boxed[i];
-            }
-            return;
-        }
-        for (int i = 1; i < groups.length; i++) {
-            int g = groups[i];
-            int j = i - 1;
-            while (j >= 0 && before(g, groups[j])) {
-                groups[j + 1] = groups[j];
-                j--;
-            }
-            groups[j + 1] = g;
-        }
-    }
-
-    private boolean before(int a, int b) {
-        for (int i = 0; i < nv; i++) {
-            long x = heuristic[i][a];
-            long y = heuristic[i][b];
-            if (x != y) {
-                return x < y;
-            }
-        }
-        return rank[a] < rank[b];
+        unassigned = new UnassignedCourses(tables, domains, assigned);
+        remaining = unassigned.remaining;
+        fill = unassigned.fill;
+        best = new RankedTop(problem.maxResults(), rank);
     }
 
     SearchResult run() {
@@ -462,31 +220,7 @@ final class RankedSearch {
         if (restart) {
             searchByDaySets();
         }
-        List<Entry> entries = new ArrayList<>(top);
-        entries.sort(output);
-        int lead = ranking.lead() == null ? 0 : 1;
-        List<Scored> result = new ArrayList<>(entries.size());
-        List<List<Long>> allScores = new ArrayList<>(entries.size());
-        for (Entry e : entries) {
-            List<Section> picked = new ArrayList<>(n);
-            long avoid = 0;
-            for (int c = 0; c < n; c++) {
-                picked.add(sections[e.chosen[c]]);
-                avoid += avoidOf[e.chosen[c]];
-            }
-            List<Long> scores = new ArrayList<>(ranking.order().size());
-            for (int i = 0; i < ranking.order().size(); i++) {
-                long v = e.vector[lead + i];
-                scores.add(Metrics.signed(ranking.order().get(i), v));
-            }
-            result.add(new Scored(new Schedule(picked), avoid));
-            allScores.add(scores);
-        }
-        return new SearchResult(result, !budget.cut(), stats.nodes, allScores);
-    }
-
-    private boolean full() {
-        return top.size() >= k;
+        return best.result(ranking, sections, avoidOf, !budget.cut(), stats.nodes);
     }
 
     private void search(int level) {
@@ -494,9 +228,8 @@ final class RankedSearch {
             return;
         }
         stats.nodes++;
-        if (daysStored != null) {
-            daysStored[level] = false;
-            daysProven[level] = 0;
+        if (dayProof != null) {
+            dayProof.enter(level);
         }
         long nodeId = stats.nodes;
         if (nodeId > enableAt) {
@@ -507,11 +240,14 @@ final class RankedSearch {
             record();
             return;
         }
-        if (strong && !layered && kind[0] == DAYS_KIND && full()) {
-            int w = (int) top.peek().vector[0];
+        if (strong && !layered && kind[0] == DAYS_KIND && best.full()) {
+            int w = (int) best.worst().vector[0];
             if (w != floorTriedFor) {
                 floorTriedFor = w;
-                if (proveDaysFloor(w)) {
+                if (daySetsFloor == null) {
+                    daySetsFloor = new DaySets(n, words, dayMask, conflicts, sections, dailyCap, budget);
+                }
+                if (daySetsFloor.proveFloor(domains[0], w)) {
                     stats.daysFloorProofs++;
                     restart = true;
                     layerDays = w;
@@ -539,14 +275,14 @@ final class RankedSearch {
                 v = c;
             }
         }
-        scanDomains(level);
+        unassigned.scan(level);
         if (strong && cutByLackOfSupport(level)) {
             return;
         }
-        if (full()) {
+        if (best.full()) {
             // Si ya ni el mejor caso de este nodo mejora a la peor, solo queda decidir por ids: se asignan los
             // cursos en el orden de la solicitud, así la cota por ids es exacta y la poda es mucho más fuerte.
-            aggregate(level, -1);
+            unassigned.aggregate(level, -1);
             if (nodePrunable(level)) {
                 return;
             }
@@ -554,7 +290,7 @@ final class RankedSearch {
                 v = first;
             }
         }
-        aggregate(level, v);
+        unassigned.aggregate(level, v);
 
         long[] dv = domains[level][v];
         int[] same = equivalent;
@@ -563,7 +299,7 @@ final class RankedSearch {
                 continue;
             }
             // Si el primer componente (aditivo o cupo) ya supera a la peor, también los grupos siguientes.
-            if (full() && firstExceeds(level, g)) {
+            if (best.full() && firstExceeds(level, g)) {
                 break;
             }
             long before = recorded;
@@ -575,7 +311,7 @@ final class RankedSearch {
             }
             apply(level, g);
             chosen[v] = g;
-            if (full() && prunable(level, v, g)) {
+            if (best.full() && prunable(level, v, g)) {
                 undo(g);
                 if (same != null) {
                     failedAt[same[g]] = nodeId;
@@ -622,224 +358,34 @@ final class RankedSearch {
         if (equivalent != null) {
             failedAt = new long[m];
         }
-        viable = new long[n][words];
-        daysSets = new long[n + 1][n][words];
-        daysStored = new boolean[n + 1];
-        daysProven = new long[n + 1];
-        daysW = new int[n + 1];
+        support = new ViableSupport(tables, value, mask, minSeats, unassigned.minAdd, domains, assigned, conflicts, daily, best);
+        dayProof = new DayProof(words, dayMask, mask, domains, assigned, conflicts, daily);
         strong = true;
     }
 
     /**
-     * {@code true} si el nodo no tiene nada que encontrar (ver {@link #improvable}). Sin tope diario y sin la lista
+     * {@code true} si el nodo no tiene nada que encontrar (ver {@link ViableSupport#improvable}). Sin tope diario y sin la lista
      * llena no se revisa (no recorta nada que la verificación hacia adelante no haya recortado ya). Si revisar casi
      * nunca corta, se apaga.
      */
     private boolean cutByLackOfSupport(int level) {
-        boolean full = full();
+        boolean full = best.full();
         if (daily == null && !full) {
             return false;
         }
-        if (!improvable(level, full)) {
-            cuts++;
+        if (!support.improvable(level, full)) {
+            payoff.cut();
             return true;
         }
-        if (++checks == Equivalence.USEFUL_AFTER && cuts * Equivalence.USEFUL_RATIO < checks) {
+        if (payoff.passedWithoutPayingOff()) {
             strong = false;
         }
         return false;
     }
 
-    /**
-     * Con la lista llena, {@code false} si ninguna combinación de este nodo puede mejorar a la peor (o igualarla en
-     * el primer criterio). Se arma, por curso sin asignar, el conjunto de grupos "viables" para el primer criterio
-     * (los que aún caben en la cota: costo aditivo, días o cupo) y se descartan los que no tienen un grupo viable
-     * compatible en cada otro curso (una pasada) o que no caben en el tope diario con lo que aportan los demás.
-     * Si un curso se queda sin ninguno, o el costo mínimo que suman los viables ya pasa de la peor, el nodo no sirve.
-     * No toca los dominios de la búsqueda: el resultado y el orden de exploración son los de siempre.
-     */
-    private boolean improvable(int level, boolean full) {
-        // Sin la lista llena cualquier combinación sirve: solo se comprueba que el nodo pueda completarse.
-        long worst = full ? top.peek().vector[0] : Long.MAX_VALUE / 4;
-        int first = full ? kind[0] : -1;
-        boolean additiveFirst = first == LEAD || first == AVOID;
-        long slack = 0;
-        if (additiveFirst) {
-            long sum = 0;
-            for (int c = 0; c < n; c++) {
-                if (!assigned[c]) {
-                    sum += minAdd[c][0];
-                }
-            }
-            slack = worst - value[level][0] - sum;
-            if (slack < 0) {
-                return false;
-            }
-        }
-        for (int c = 0; c < n; c++) {
-            if (assigned[c]) {
-                continue;
-            }
-            long[] bits = viable[c];
-            long[] d = domains[level][c];
-            for (int w = 0; w < words; w++) {
-                long x = d[w];
-                long keep = x;
-                while (x != 0) {
-                    int g = (w << 6) + Long.numberOfTrailingZeros(x);
-                    x &= x - 1;
-                    boolean ok = switch (first) {
-                        case LEAD, AVOID -> cost[0][g] - minAdd[c][0] <= slack;
-                        case DAYS_KIND -> Integer.bitCount(mask[level] | dayMask[g]) <= worst;
-                        case SEATS -> -(long) Math.min(minSeats[level], seats[g]) <= worst;
-                        default -> true;
-                    };
-                    if (!ok) {
-                        keep &= ~(1L << g);
-                    }
-                }
-                bits[w] = keep;
-            }
-        }
-        if (daily != null) {
-            daily.begin();
-            for (int c = 0; c < n; c++) {
-                if (!assigned[c] && !daily.restrictAt(level, viable[c])) {
-                    return false;
-                }
-            }
-            if (!daily.feasibleAt(level)) {
-                return false;
-            }
-        }
-        long total = 0;
-        for (int c = 0; c < n; c++) {
-            if (assigned[c]) {
-                continue;
-            }
-            long[] bits = viable[c];
-            long min = Long.MAX_VALUE;
-            for (int w = 0; w < words; w++) {
-                long b = bits[w];
-                while (b != 0) {
-                    int g = (w << 6) + Long.numberOfTrailingZeros(b);
-                    b &= b - 1;
-                    long[] conf = conflicts[g];
-                    if (conf == null) {
-                        conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
-                    }
-                    if (!hasViableSupport(c, conf, viable)) {
-                        bits[w] &= ~(1L << g);
-                    } else if (additiveFirst && cost[0][g] < min) {
-                        min = cost[0][g];
-                    } else if (!additiveFirst) {
-                        min = 0;
-                    }
-                }
-            }
-            if (min == Long.MAX_VALUE) {
-                return false;
-            }
-            total += min;
-        }
-        return !additiveFirst || value[level][0] + total <= worst;
-    }
-
-    private boolean hasViableSupport(int c, long[] conf, long[][] sets) {
-        for (int o = 0; o < n; o++) {
-            if (assigned[o] || o == c) {
-                continue;
-            }
-            long[] other = sets[o];
-            long any = 0;
-            for (int w = 0; w < words; w++) {
-                any |= other[w] & ~conf[w];
-            }
-            if (any == 0) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * Para cada curso sin asignar, lo mínimo (o máximo) que sus grupos del dominio actual aportan a cada
-     * componente: menor costo aditivo, mayor cupo y menos días. Una pasada por los dominios por nodo.
-     */
-    private void scanDomains(int level) {
-        if (!needRemaining) {
-            return;
-        }
-        for (int c = 0; c < n; c++) {
-            if (assigned[c]) {
-                continue;
-            }
-            long[] mins = minAdd[c];
-            for (int a = 0; a < additive.length; a++) {
-                mins[a] = Long.MAX_VALUE;
-            }
-            long maxSeat = Long.MIN_VALUE;
-            long minDays = Long.MAX_VALUE;
-            long[] d = domains[level][c];
-            for (int w = 0; w < words; w++) {
-                long bits = d[w];
-                while (bits != 0) {
-                    int g = (w << 6) + Long.numberOfTrailingZeros(bits);
-                    bits &= bits - 1;
-                    for (int a = 0; a < additive.length; a++) {
-                        mins[a] = Math.min(mins[a], cost[additive[a]][g]);
-                    }
-                    if (seatsAt >= 0) {
-                        maxSeat = Math.max(maxSeat, seats[g]);
-                    }
-                    if (daysAt >= 0) {
-                        minDays = Math.min(minDays, Integer.bitCount(dayMask[g]));
-                    }
-                }
-            }
-            bestSeats[c] = maxSeat;
-            fewestDays[c] = minDays;
-        }
-    }
-
-    /**
-     * Lo que los cursos sin asignar, salvo {@code v}, aportarán como mínimo a cada componente (ver la
-     * documentación de la clase), a partir de {@link #scanDomains}.
-     */
-    private void aggregate(int level, int v) {
-        long[] rem = remaining[level];
-        Arrays.fill(rem, 0);
-        Arrays.fill(fill[level], 0);
-        if (seatsAt >= 0) {
-            rem[seatsAt] = Long.MAX_VALUE;
-        }
-        if (!needRemaining) {
-            return;
-        }
-        for (int c = 0; c < n; c++) {
-            if (assigned[c] || c == v) {
-                continue;
-            }
-            for (int a = 0; a < additive.length; a++) {
-                rem[additive[a]] += minAdd[c][a];
-            }
-            if (seatsAt >= 0) {
-                rem[seatsAt] = Math.min(rem[seatsAt], bestSeats[c]);
-            }
-            if (daysAt >= 0) {
-                rem[daysAt] = Math.max(rem[daysAt], fewestDays[c]);
-            }
-            if (gapsAt >= 0) {
-                for (int day = 0; day < DAYS; day++) {
-                    fill[level][day] += maxDayMinutes[c][day];
-                }
-            }
-        }
-    }
-
-    /** La cota de días {@code b} subida a lo que se probó para el nodo ({@link #daysProven}), sin pasar de la peor. */
+    /** La cota de días {@code b} subida a lo que se probó para el nodo ({@link DayProof#provenDays}), sin pasar de la peor. */
     private long provenDays(int level, int i, long b) {
-        return daysProven == null ? b : Math.max(b, Math.min(Math.max(daysProven[level], daysFloor), top.peek().vector[i]));
+        return dayProof == null ? b : Math.max(b, Math.min(dayProof.provenDays(level), best.worst().vector[i]));
     }
 
     /**
@@ -851,7 +397,7 @@ final class RankedSearch {
         return kind[i] == DAYS_KIND ? provenDays(level, i, b) : b;
     }
 
-    /** Cota inferior del componente {@code i} del nodo (sin elegir aún el siguiente grupo), a partir de {@link #aggregate}. */
+    /** Cota inferior del componente {@code i} del nodo (sin elegir aún el siguiente grupo), a partir de {@link UnassignedCourses#aggregate}. */
     private long nodeBound(int level, int i) {
         return switch (kind[i]) {
             case LEAD, AVOID -> value[level][i] + remaining[level][i];
@@ -869,145 +415,6 @@ final class RankedSearch {
     }
 
     /**
-     * {@code true} si se prueba que ninguna combinación del nodo usa menos de {@code w} días con clase (la {@code w} es
-     * la de la peor de las {@code k}). La cota barata de días ({@link #aggregate}) casi nunca llega a eso: un grupo
-     * cualquiera siempre cabe "en menos días" si se ignoran los cruces y el tope diario. Aquí se arma, por curso sin
-     * asignar, el conjunto de grupos que caben en {@code w - 1} días con los ya elegidos y en el tope diario (con lo
-     * menos que aportan los demás cursos, como {@link DailyLimit}), y se descartan los que no tienen un grupo así
-     * compatible en cada otro curso (una pasada, como {@link #improvable}). Si algún curso se queda sin ninguno, no hay
-     * combinación con menos de {@code w} días. Los conjuntos que quedan ({@code daysSets}) contienen a los de cualquier
-     * hijo del nodo, y {@link #childNoDaysBelow} parte de ellos. Solo con la poda de la cola activa (usa sus arreglos).
-     */
-    private boolean noDaysBelow(int level, int w) {
-        int limit = w - 1;
-        long[][] sets = daysSets[level];
-        daysStored[level] = false;
-        for (int c = 0; c < n; c++) {
-            if (assigned[c]) {
-                continue;
-            }
-            long[] bits = sets[c];
-            long[] d = domains[level][c];
-            long any = 0;
-            for (int word = 0; word < words; word++) {
-                long x = d[word];
-                long keep = x;
-                while (x != 0) {
-                    int g = (word << 6) + Long.numberOfTrailingZeros(x);
-                    x &= x - 1;
-                    if (Integer.bitCount(mask[level] | dayMask[g]) > limit) {
-                        keep &= ~(1L << g);
-                    }
-                }
-                bits[word] = keep;
-                any |= keep;
-            }
-            if (any == 0) {
-                return true;
-            }
-        }
-        if (daily != null) {
-            daily.begin();
-            for (int c = 0; c < n; c++) {
-                if (!assigned[c] && !daily.restrictAt(level, sets[c])) {
-                    return true;
-                }
-            }
-            if (!daily.feasibleAt(level)) {
-                return true;
-            }
-        }
-        for (int c = 0; c < n; c++) {
-            if (assigned[c]) {
-                continue;
-            }
-            long[] bits = sets[c];
-            long any = 0;
-            for (int word = 0; word < words; word++) {
-                long x = bits[word];
-                while (x != 0) {
-                    int g = (word << 6) + Long.numberOfTrailingZeros(x);
-                    x &= x - 1;
-                    long[] conf = conflicts[g];
-                    if (conf == null) {
-                        conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
-                    }
-                    if (!hasViableSupport(c, conf, sets)) {
-                        bits[word] &= ~(1L << g);
-                    }
-                }
-                any |= bits[word];
-            }
-            if (any == 0) {
-                return true;
-            }
-        }
-        daysStored[level] = true;
-        daysW[level] = w;
-        return false;
-    }
-
-    /** Días con clase en algún grupo del problema (un bit por día). */
-    private int presentDays() {
-        int present = 0;
-        for (int g = 0; g < sections.length; g++) {
-            present |= dayMask[g];
-        }
-        return present;
-    }
-
-    /** Copia en {@code to} los grupos de {@code from} cuyos días caben en {@code allowed}; devuelve cuántos son. */
-    private int copyWithin(long[] from, long[] to, int allowed) {
-        int count = 0;
-        for (int i = 0; i < words; i++) {
-            long x = from[i];
-            long keep = x;
-            while (x != 0) {
-                int g = (i << 6) + Long.numberOfTrailingZeros(x);
-                x &= x - 1;
-                if ((dayMask[g] & ~allowed) != 0) {
-                    keep &= ~(1L << g);
-                }
-            }
-            to[i] = keep;
-            count += Long.bitCount(keep);
-        }
-        return count;
-    }
-
-    /**
-     * Prueba, desde la raíz, que ninguna combinación usa menos de {@code w} días: para cada conjunto de {@code w - 1} días
-     * (de los que alguna clase usa) se busca una combinación con todos los grupos dentro de él (verificación hacia adelante
-     * con el tope diario). Si ninguno la tiene, toda combinación usa al menos {@code w} días. Es una búsqueda aparte: no
-     * cuenta nodos de la principal ni toca su estado. {@code false} también si el tiempo se agotó antes de decidir.
-     */
-    private boolean proveDaysFloor(int w) {
-        int present = presentDays();
-        if (w <= 1 || Integer.bitCount(present) <= w - 1) {
-            return false;
-        }
-        if (floorDomains == null) {
-            floorDomains = new long[n + 1][n][words];
-            floorDaily = daily != null ? new DailyLimit(dailyCap, sections, n) : null;
-            floorAssigned = new boolean[n];
-        }
-        for (int set = present; ; set = (set - 1) & present) {
-            if (Integer.bitCount(set) == w - 1) {
-                for (int c = 0; c < n; c++) {
-                    copyWithin(domains[0][c], floorDomains[0][c], set);
-                }
-                Arrays.fill(floorAssigned, false);
-                if (floorSearch(0)) {
-                    return false;
-                }
-            }
-            if (set == 0) {
-                return true;
-            }
-        }
-    }
-
-    /**
      * Sigue la búsqueda tras probar que ninguna combinación usa menos de {@code layerDays} días (y con la lista llena, así que
      * las {@code k} mejores usan exactamente esos días): conserva lo guardado (que ya da una peor con la que podar desde el primer
      * nodo) y recorre, uno por uno, los conjuntos de
@@ -1019,36 +426,13 @@ final class RankedSearch {
     private void searchByDaySets() {
         restart = false;
         layered = true;
-        daysFloor = layerDays;
+        dayProof.floor(layerDays);
         long[][] root = new long[n][];
         for (int c = 0; c < n; c++) {
             root[c] = domains[0][c].clone();
         }
-        // Los conjuntos con más grupos primero: llenan la lista con combinaciones buenas y la poda empieza antes.
-        List<int[]> sets = new ArrayList<>();
-        int present = presentDays();
-        for (int set = present; ; set = (set - 1) & present) {
-            if (Integer.bitCount(set) == layerDays) {
-                int total = 0;
-                boolean empty = false;
-                for (int c = 0; c < n && !empty; c++) {
-                    int in = copyWithin(root[c], domains[0][c], set);
-                    empty = in == 0;
-                    total += in;
-                }
-                if (!empty) {
-                    sets.add(new int[] {set, total});
-                }
-            }
-            if (set == 0) {
-                break;
-            }
-        }
-        sets.sort((a, b) -> Integer.compare(b[1], a[1]));
-        for (int[] entry : sets) {
-            for (int c = 0; c < n; c++) {
-                copyWithin(root[c], domains[0][c], entry[0]);
-            }
+        for (int set : daySetsFloor.covering(root, domains[0], layerDays)) {
+            daySetsFloor.restrict(root, domains[0], set);
             search(0);
             if (budget.expired()) {
                 return;
@@ -1056,84 +440,9 @@ final class RankedSearch {
         }
     }
 
-    /** {@code true} si hay una combinación completa con los dominios {@code floorDomains[level]} (o no se pudo decidir). */
-    private boolean floorSearch(int level) {
-        if (budget.expired()) {
-            return true;
-        }
-        if (level == n) {
-            return true;
-        }
-        boolean[] done = floorAssigned;
-        int v = -1;
-        int best = Integer.MAX_VALUE;
-        for (int c = 0; c < n; c++) {
-            if (done[c]) {
-                continue;
-            }
-            int card = 0;
-            for (long x : floorDomains[level][c]) {
-                card += Long.bitCount(x);
-            }
-            if (card == 0) {
-                return false;
-            }
-            if (card < best) {
-                best = card;
-                v = c;
-            }
-        }
-        long[] dv = floorDomains[level][v];
-        for (int i = 0; i < words; i++) {
-            long x = dv[i];
-            while (x != 0) {
-                int g = (i << 6) + Long.numberOfTrailingZeros(x);
-                x &= x - 1;
-                if (floorDaily != null && !floorDaily.fits(level, g)) {
-                    continue;
-                }
-                long[] conf = conflicts[g];
-                if (conf == null) {
-                    conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
-                }
-                if (floorDaily != null) {
-                    floorDaily.begin();
-                }
-                boolean ok = true;
-                for (int c = 0; c < n && ok; c++) {
-                    if (done[c] || c == v) {
-                        continue;
-                    }
-                    long[] from = floorDomains[level][c];
-                    long[] to = floorDomains[level + 1][c];
-                    long any = 0;
-                    for (int w = 0; w < words; w++) {
-                        long y = from[w] & ~conf[w];
-                        to[w] = y;
-                        any |= y;
-                    }
-                    ok = any != 0 && (floorDaily == null || floorDaily.restrict(level, to));
-                }
-                if (ok && floorDaily != null) {
-                    ok = floorDaily.feasible(level);
-                }
-                if (!ok) {
-                    continue;
-                }
-                done[v] = true;
-                boolean found = floorSearch(level + 1);
-                done[v] = false;
-                if (found) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     /** {@code true} si la cota de cada componente del nodo (sin elegir aún el siguiente grupo) es igual a la de la peor. */
     private boolean nodeTied(int level) {
-        Entry worst = top.peek();
+        RankedTop.Entry worst = best.worst();
         for (int i = 0; i < nv; i++) {
             if (nodeBound(level, i) != worst.vector[i]) {
                 return false;
@@ -1149,10 +458,10 @@ final class RankedSearch {
      *
      * <p>Si en el criterio de días la cota queda por debajo de la peor, el nodo solo se corta si no hay forma de
      * empatar en días y mejorar en el resto (lo barato se mira primero) y además se prueba que ninguna combinación
-     * del nodo usa menos días ({@link #noDaysBelow}).
+     * del nodo usa menos días ({@link DayProof#noDaysBelow}).
      */
     private boolean nodePrunable(int level) {
-        Entry worst = top.peek();
+        RankedTop.Entry worst = best.worst();
         for (int i = 0; i < nv; i++) {
             long b = provenBound(level, i);
             long w = worst.vector[i];
@@ -1162,11 +471,11 @@ final class RankedSearch {
             if (b > w) {
                 return true;
             }
-            if (kind[i] == DAYS_KIND && viable != null) {
+            if (kind[i] == DAYS_KIND && dayProof != null) {
                 // Se intenta siempre: aunque el nodo se salve, lo que queda de la prueba acota a sus hijos.
                 boolean cannotTie = !canTie(level, i + 1);
-                if (noDaysBelow(level, (int) w)) {
-                    daysProven[level] = w;
+                if (dayProof.noDaysBelow(level, (int) w)) {
+                    dayProof.proven(level, (int) w);
                     return cannotTie;
                 }
                 return false;
@@ -1178,7 +487,7 @@ final class RankedSearch {
 
     /** {@code true} si, con todos los criterios hasta {@code from} empatados con la peor, aún se puede igualarla o mejorarla. */
     private boolean canTie(int level, int from) {
-        Entry worst = top.peek();
+        RankedTop.Entry worst = best.worst();
         for (int i = from; i < nv; i++) {
             long b = provenBound(level, i);
             long w = worst.vector[i];
@@ -1191,7 +500,7 @@ final class RankedSearch {
 
     /** Con todos los criterios empatados, {@code true} si los ids no descartan el nodo (cota con el menor id posible de cada curso). */
     private boolean canBeatByIds(int level) {
-        Entry worst = top.peek();
+        RankedTop.Entry worst = best.worst();
         for (int c = 0; c < n; c++) {
             int lower = assigned[c] ? rank[chosen[c]] : minRank(domains[level][c], byRank[c]);
             int w = rank[worst.chosen[c]];
@@ -1212,7 +521,7 @@ final class RankedSearch {
                 return false;
             }
         }
-        return bound > top.peek().vector[0];
+        return bound > best.worst().vector[0];
     }
 
     /** Estado del siguiente nivel tras elegir {@code g}: valores parciales, días, cupo y clases por día. */
@@ -1251,7 +560,7 @@ final class RankedSearch {
         WeekSpans w = spans[g];
         for (int i = 0; i < w.count(); i++) {
             int s = w.start(i);
-            int d = Metrics.dayOf(s);
+            int d = WeekSpans.dayOf(s);
             int c = count[d];
             int[] st = starts[d];
             int p = 0;
@@ -1290,7 +599,7 @@ final class RankedSearch {
         for (int i = 0; i < w.count(); i++) {
             int s = w.start(i);
             int e = w.end(i);
-            int d = Metrics.dayOf(s);
+            int d = WeekSpans.dayOf(s);
             long before = gapOf(d);
             int c = count[d];
             int[] st = starts[d];
@@ -1346,7 +655,7 @@ final class RankedSearch {
      * su vector de cotas es mayor, o igual y con ids no menores.
      */
     private boolean prunable(int level, int v, int g) {
-        Entry worst = top.peek();
+        RankedTop.Entry worst = best.worst();
         for (int i = 0; i < nv; i++) {
             long b = bound(level, i);
             long w = worst.vector[i];
@@ -1355,8 +664,8 @@ final class RankedSearch {
                     return true;
                 }
                 // Días por debajo de la peor: el hijo solo sirve si puede mejorar en días o empatar y mejorar el resto.
-                return kind[i] == DAYS_KIND && daysStored != null && daysStored[level] && w <= daysW[level]
-                        && !childCanTie(level, v, g, i + 1) && childNoDaysBelow(level, v, g, (int) w);
+                return kind[i] == DAYS_KIND && dayProof != null && dayProof.storedFor(level, w)
+                        && !childCanTie(level, v, g, i + 1) && dayProof.childNoDaysBelow(level, v, g, (int) w);
             }
         }
         return !childCanBeatByIds(level, v, g);
@@ -1364,7 +673,7 @@ final class RankedSearch {
 
     /** Con los criterios hasta {@code from} empatados con la peor, {@code true} si el hijo aún puede igualarla o mejorarla. */
     private boolean childCanTie(int level, int v, int g, int from) {
-        Entry worst = top.peek();
+        RankedTop.Entry worst = best.worst();
         for (int i = from; i < nv; i++) {
             long b = bound(level, i);
             long w = worst.vector[i];
@@ -1377,7 +686,7 @@ final class RankedSearch {
 
     /** Con todos los criterios empatados, {@code true} si los ids no descartan el hijo (cota con el menor id posible de cada curso). */
     private boolean childCanBeatByIds(int level, int v, int g) {
-        Entry worst = top.peek();
+        RankedTop.Entry worst = best.worst();
         for (int c = 0; c < n; c++) {
             int lower;
             if (c == v) {
@@ -1395,92 +704,6 @@ final class RankedSearch {
         return false;
     }
 
-    /**
-     * Como {@link #noDaysBelow} pero para el hijo que elige {@code g} para {@code v}, antes de crearlo: parte de los grupos
-     * que el padre ya dejó como viables (que caben en menos de {@code w} días y tienen soporte), les quita los que chocan con
-     * {@code g} y vuelve a exigir los días con los de {@code g}. Como esos conjuntos contienen a los del hijo, si algún
-     * curso se queda sin grupos tampoco hay combinación del hijo con menos de {@code w} días. Requiere que
-     * {@code apply(level, g)} ya se haya hecho (días y carga del tope) y que el padre tenga sus conjuntos
-     * ({@code daysStored[level]} con una {@code w} no menor).
-     */
-    private boolean childNoDaysBelow(int level, int v, int g, int w) {
-        int limit = w - 1;
-        int next = level + 1;
-        long[][] sets = daysSets[next];
-        long[][] parent = daysSets[level];
-        long[] conf = conflicts[g];
-        if (conf == null) {
-            conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
-        }
-        int maskNow = mask[next];
-        assigned[v] = true;
-        try {
-            for (int c = 0; c < n; c++) {
-                if (assigned[c]) {
-                    continue;
-                }
-                long[] bits = sets[c];
-                long[] up = parent[c];
-                long any = 0;
-                for (int word = 0; word < words; word++) {
-                    long x = up[word] & ~conf[word];
-                    long keep = x;
-                    while (x != 0) {
-                        int h = (word << 6) + Long.numberOfTrailingZeros(x);
-                        x &= x - 1;
-                        if (Integer.bitCount(maskNow | dayMask[h]) > limit) {
-                            keep &= ~(1L << h);
-                        }
-                    }
-                    bits[word] = keep;
-                    any |= keep;
-                }
-                if (any == 0) {
-                    return true;
-                }
-            }
-            if (daily != null) {
-                daily.begin();
-                for (int c = 0; c < n; c++) {
-                    if (!assigned[c] && !daily.restrictAt(next, sets[c])) {
-                        return true;
-                    }
-                }
-                if (!daily.feasibleAt(next)) {
-                    return true;
-                }
-            }
-            for (int c = 0; c < n; c++) {
-                if (assigned[c]) {
-                    continue;
-                }
-                long[] bits = sets[c];
-                long any = 0;
-                for (int word = 0; word < words; word++) {
-                    long x = bits[word];
-                    while (x != 0) {
-                        int h = (word << 6) + Long.numberOfTrailingZeros(x);
-                        x &= x - 1;
-                        long[] row = conflicts[h];
-                        if (row == null) {
-                            row = conflicts[h] = ConflictRows.of(h, spans, courseOf, words, stats);
-                        }
-                        if (!hasViableSupport(c, row, sets)) {
-                            bits[word] &= ~(1L << h);
-                        }
-                    }
-                    any |= bits[word];
-                }
-                if (any == 0) {
-                    return true;
-                }
-            }
-            return false;
-        } finally {
-            assigned[v] = false;
-        }
-    }
-
     private int minRank(long[] domain, int[] byRank) {
         for (int g : byRank) {
             if ((domain[g >>> 6] & (1L << g)) != 0) {
@@ -1490,12 +713,13 @@ final class RankedSearch {
         throw new IllegalStateException("dominio vacío");
     }
 
-    /** Forward checking: dominios del siguiente nivel sin los grupos que chocan con {@code g}. */
+    /**
+     * Forward checking: dominios del siguiente nivel sin los grupos que chocan con {@code g}. Es lo mismo que hace
+     * {@link ConflictRows#forwardCheck}, repetido a propósito: es el bucle más recorrido de esta búsqueda y
+     * compartirlo la hacía cerca de un 2 % más lenta.
+     */
     private boolean filter(int level, int v, int g) {
-        long[] conf = conflicts[g];
-        if (conf == null) {
-            conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
-        }
+        long[] conf = conflicts.of(g);
         if (daily != null) {
             daily.begin();
         }
@@ -1522,28 +746,17 @@ final class RankedSearch {
     }
 
     private void record() {
-        if (layered) {
-            // La lista conserva lo hallado antes de pasar a los conjuntos de días: esa combinación puede volver a aparecer. Cuenta
-            // como guardada: los grupos equivalentes que vienen después no se pueden descartar por "este subárbol no dio nada".
-            for (Entry e : top) {
-                if (Arrays.equals(e.chosen, chosen)) {
-                    recorded++;
-                    return;
-                }
-            }
+        // La lista conserva lo hallado antes de pasar a los conjuntos de días: esa combinación puede volver a aparecer. Cuenta
+        // como guardada: los grupos equivalentes que vienen después no se pueden descartar por "este subárbol no dio nada".
+        if (layered && best.contains(chosen)) {
+            recorded++;
+            return;
         }
-        long[] vector = value[n].clone();
-        Entry entry = new Entry(vector, chosen.clone());
         if (enableAt != Long.MAX_VALUE) {
             enableAt = stats.nodes + Math.min(stats.equivalenceAfter, 1L << 40);
         }
-        if (!full()) {
+        if (best.offer(value[n], chosen)) {
             recorded++;
-            top.add(entry);
-        } else if (compare(entry, top.peek()) < 0) {
-            recorded++;
-            top.poll();
-            top.add(entry);
         }
     }
 }
