@@ -3,7 +3,6 @@ package sched.application;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,7 +12,6 @@ import sched.domain.Preferences;
 import sched.domain.Section;
 import sched.domain.SectionId;
 import sched.domain.StudentContext;
-import sched.solver.Problem;
 import sched.solver.Ranking;
 import sched.solver.Scored;
 import sched.solver.SearchResult;
@@ -139,7 +137,6 @@ public final class GenerateCombinations {
         // solver corta en cuanto reúne maxResults; con ellas devuelve las de menor penalización.
         Preferences preferences = student.preferences();
         SectionCost cost = preferences.isEmpty() ? SectionCost.ZERO : preferences::penaltyOf;
-        // idOrdered: openSectionsOf entrega los grupos de cada curso ordenados por id (ver Problem#idOrdered).
         // Con criterios del estudiante el orden lo da el vector de criterios (ver Ranking); sin ellos, todo igual que siempre.
         Ranking ranking = student.criteria().isEmpty()
                 ? null
@@ -148,56 +145,17 @@ public final class GenerateCombinations {
 
         Deadline deadline = new Deadline(searchTimeout);
         Effort effort = new Effort();
-        SearchResult found = effort.record(solver.search(new Problem(
-                student.eligibleCourses(), snapshot.candidates(), maxResults, problemCost,
-                deadline.remaining(), true, ranking, student.filters().maxDailyMinutes())));
-        // Camino rápido: con combinaciones, sin cursos quitables o sin poder probar que no caben, nada cambia.
-        if (!found.results().isEmpty() || dropOrder.isEmpty() || !found.complete()) {
-            metrics.searchFinished(EngineMetrics.Operation.COMBINATIONS, effort.elapsed(), found.results().size(),
-                    found.complete(), effort.nodes());
-            return respond(student, snapshot, ranking, found, snapshot.totalCredits(), found.complete(), List.of());
-        }
-
-        DropSearch dropSearch = new DropSearch(solver, deadline, effort, student.eligibleCourses(),
-                snapshot.candidates(), student.filters().maxDailyMinutes());
-        PriorityDrop.Plan plan = dropSearch.plan(dropOrder);
-        if (plan.outcome() != PriorityDrop.Outcome.PLANNED) {
-            // Ni las obligatorias caben (o no se pudo probar): se responde vacío, sin quitar nada.
-            metrics.searchFinished(EngineMetrics.Operation.COMBINATIONS, effort.elapsed(), 0, plan.exact(),
-                    effort.nodes());
-            return respond(student, snapshot, ranking, found, snapshot.totalCredits(), plan.exact(), List.of());
-        }
-
-        List<CourseId> kept = dropSearch.orderedLike(plan.kept());
-        int keptCredits = snapshot.totalCredits();
-        for (CourseId course : plan.dropped()) {
-            keptCredits -= snapshot.dropCredits().get(course);
-        }
-        // El mínimo se evalúa sobre lo que queda: si no se alcanza, no vale la pena la búsqueda final.
-        if (kept.isEmpty() || !student.filters().meetsMinCredits(keptCredits)) {
-            metrics.searchFinished(EngineMetrics.Operation.COMBINATIONS, effort.elapsed(), 0, plan.exact(),
-                    effort.nodes());
-            return new Combinations(snapshot.seq(), snapshot.stale(), keptCredits, snapshot.maxCredits(), List.of(),
-                    plan.exact(), CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()),
-                    student.filters().meetsMinCredits(keptCredits) ? null : EmptyReason.MIN_CREDITS_NOT_MET,
-                    Map.of(), plan.dropped());
-        }
-        SearchResult last = effort.record(solver.search(new Problem(
-                kept, dropSearch.candidatesOf(plan.kept()), maxResults, problemCost, deadline.remaining(), true, ranking,
-                student.filters().maxDailyMinutes())));
-        metrics.searchFinished(EngineMetrics.Operation.COMBINATIONS, effort.elapsed(), last.results().size(),
-                last.complete() && plan.exact(), effort.nodes());
-        return respond(student, snapshot, ranking, last, keptCredits, last.complete() && plan.exact(), plan.dropped());
+        DropSearch.Outcome outcome = new DropSearch(solver, deadline, effort, student.eligibleCourses(),
+                snapshot.candidates(), maxResults, problemCost, ranking, student.filters())
+                .search(dropOrder, snapshot.totalCredits(), snapshot.dropCredits());
+        metrics.searchFinished(EngineMetrics.Operation.COMBINATIONS, effort.elapsed(), outcome.found().results().size(),
+                outcome.complete(), effort.nodes());
+        return respond(student, snapshot, ranking, outcome);
     }
 
     private Combinations respond(
-            StudentContext student,
-            Snapshot snapshot,
-            Ranking ranking,
-            SearchResult found,
-            int totalCredits,
-            boolean complete,
-            List<CourseId> dropped) {
+            StudentContext student, Snapshot snapshot, Ranking ranking, DropSearch.Outcome outcome) {
+        SearchResult found = outcome.found();
         List<ScoredSchedule> schedules = new ArrayList<>(found.results().size());
         for (int i = 0; i < found.results().size(); i++) {
             Scored scored = found.results().get(i);
@@ -205,9 +163,11 @@ public final class GenerateCombinations {
                     ? new ScoredSchedule(scored.schedule(), scored.cost())
                     : new ScoredSchedule(scored.schedule(), scored.cost(), Ranks.scores(student.criteria(), found, i)));
         }
-        return new Combinations(snapshot.seq(), snapshot.stale(), totalCredits, snapshot.maxCredits(),
-                schedules, complete, CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()),
-                null, Ranks.seatsOfReturned(snapshot.seats(), schedules.stream().map(ScoredSchedule::schedule).toList(),
-                        Set.of()), dropped);
+        // Solo puede no llegar al mínimo cuando se quitaron cursos (antes de buscar ya se verificó con todos).
+        return new Combinations(snapshot.seq(), snapshot.stale(), outcome.totalCredits(), snapshot.maxCredits(),
+                schedules, outcome.complete(), CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()),
+                student.filters().meetsMinCredits(outcome.totalCredits()) ? null : EmptyReason.MIN_CREDITS_NOT_MET,
+                Ranks.seatsOfReturned(snapshot.seats(), schedules.stream().map(ScoredSchedule::schedule).toList(),
+                        Set.of()), outcome.dropped());
     }
 }

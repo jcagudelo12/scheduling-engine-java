@@ -24,7 +24,6 @@ import sched.domain.Preferences;
 import sched.domain.Section;
 import sched.domain.SectionId;
 import sched.domain.StudentContext;
-import sched.solver.Problem;
 import sched.solver.Ranking;
 import sched.solver.Scored;
 import sched.solver.SearchResult;
@@ -264,74 +263,38 @@ public final class SuggestAlternatives {
         // Un único presupuesto de tiempo para toda la solicitud: cada búsqueda recibe lo que queda.
         Deadline deadline = new Deadline(searchTimeout);
         Effort effort = new Effort();
-        SearchResult found = effort.record(solver.search(new Problem(
-                student.eligibleCourses(), snapshot.candidates(), maxAlternatives, cost, deadline.remaining(), true,
-                ranking, student.filters().maxDailyMinutes())));
-        // Camino rápido: con alternativas, sin cursos quitables o sin poder probar que no caben, nada cambia.
-        if (!found.results().isEmpty() || dropOrder.isEmpty() || !found.complete()) {
-            return respond(student, snapshot, student.eligibleCourses(), found, effort, snapshot.totalCredits(),
-                    found.complete(), List.of(), selectionValid, conflicts, chosen, reasons, penalties, enrolled);
-        }
-
-        DropSearch dropSearch = new DropSearch(solver, deadline, effort, student.eligibleCourses(),
-                snapshot.candidates(), student.filters().maxDailyMinutes());
-        PriorityDrop.Plan plan = dropSearch.plan(dropOrder);
-        if (plan.outcome() != PriorityDrop.Outcome.PLANNED) {
-            // Ni las obligatorias caben (o no se pudo probar): se responde vacío, sin quitar nada.
-            return respond(student, snapshot, student.eligibleCourses(), found, effort, snapshot.totalCredits(),
-                    plan.exact(), List.of(), selectionValid, conflicts, chosen, reasons, penalties, enrolled);
-        }
-
-        List<CourseId> kept = dropSearch.orderedLike(plan.kept());
-        int keptCredits = snapshot.totalCredits();
-        for (CourseId course : plan.dropped()) {
-            keptCredits -= snapshot.dropCredits().get(course);
-        }
-        // El mínimo se evalúa sobre lo que queda: si no se alcanza, no vale la pena la búsqueda final.
-        if (kept.isEmpty() || !student.filters().meetsMinCredits(keptCredits)) {
-            metrics.searchFinished(EngineMetrics.Operation.ALTERNATIVES, effort.elapsed(), 0, plan.exact(),
-                    effort.nodes());
-            return new Alternatives(snapshot.seq(), snapshot.stale(), keptCredits, snapshot.maxCredits(),
-                    selectionValid, conflicts, List.of(), plan.exact(),
-                    CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()),
-                    student.filters().meetsMinCredits(keptCredits) ? null : EmptyReason.MIN_CREDITS_NOT_MET,
-                    Map.of(), plan.dropped());
-        }
-        SearchResult last = effort.record(solver.search(new Problem(
-                kept, dropSearch.candidatesOf(plan.kept()), maxAlternatives, cost, deadline.remaining(), true, ranking,
-                student.filters().maxDailyMinutes())));
-        return respond(student, snapshot, kept, last, effort, keptCredits, last.complete() && plan.exact(),
-                plan.dropped(), selectionValid, conflicts, chosen, reasons, penalties, enrolled);
+        DropSearch.Outcome outcome = new DropSearch(solver, deadline, effort, student.eligibleCourses(),
+                snapshot.candidates(), maxAlternatives, cost, ranking, student.filters())
+                .search(dropOrder, snapshot.totalCredits(), snapshot.dropCredits());
+        metrics.searchFinished(EngineMetrics.Operation.ALTERNATIVES, effort.elapsed(), outcome.found().results().size(),
+                outcome.complete(), effort.nodes());
+        return respond(student, snapshot, outcome, selectionValid, conflicts, chosen, reasons, penalties, enrolled);
     }
 
     private Alternatives respond(
             StudentContext student,
             Snapshot snapshot,
-            List<CourseId> courses,
-            SearchResult found,
-            Effort effort,
-            int totalCredits,
-            boolean complete,
-            List<CourseId> dropped,
+            DropSearch.Outcome outcome,
             boolean selectionValid,
             Conflicts conflicts,
             Map<CourseId, SectionId> chosen,
             Map<CourseId, Reason> reasons,
             Penalties penalties,
             Set<SectionId> enrolled) {
-        metrics.searchFinished(EngineMetrics.Operation.ALTERNATIVES, effort.elapsed(), found.results().size(),
-                complete, effort.nodes());
+        SearchResult found = outcome.found();
         List<Alternative> alternatives = new ArrayList<>();
         for (int i = 0; i < found.results().size(); i++) {
-            alternatives.add(describe(found.results().get(i), courses, chosen, reasons, penalties,
+            alternatives.add(describe(found.results().get(i), outcome.courses(), chosen, reasons, penalties,
                     student.criteria().isEmpty() ? Map.of() : Ranks.scores(student.criteria(), found, i)));
         }
-        return new Alternatives(snapshot.seq(), snapshot.stale(), totalCredits, snapshot.maxCredits(),
-                selectionValid, conflicts, alternatives, complete,
-                CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()), null,
+        // Solo puede no llegar al mínimo cuando se quitaron cursos (antes de buscar ya se verificó con todos).
+        return new Alternatives(snapshot.seq(), snapshot.stale(), outcome.totalCredits(), snapshot.maxCredits(),
+                selectionValid, conflicts, alternatives, outcome.complete(),
+                CoursesWithoutOptions.of(student.eligibleCourses(), snapshot.candidates()),
+                student.filters().meetsMinCredits(outcome.totalCredits()) ? null : EmptyReason.MIN_CREDITS_NOT_MET,
                 Ranks.seatsOfReturned(snapshot.seats(),
                         alternatives.stream().map(Alternatives.Alternative::schedule).toList(), enrolled),
-                dropped);
+                outcome.dropped());
     }
 
     /**

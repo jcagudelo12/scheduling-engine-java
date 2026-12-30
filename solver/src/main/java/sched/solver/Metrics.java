@@ -12,23 +12,17 @@ import sched.domain.WeekSpans;
  * día y las recorre. Es la definición de referencia de cada criterio; {@link BacktrackingSolver} la usa para
  * puntuar y las pruebas la comparan con el cálculo incremental de {@link ForwardCheckingSolver}.
  *
- * <p>Un "día" es {@code inicio / 1440} (lunes = 0), acotado a domingo; las clases del día se ordenan por inicio
+ * <p>Un "día" es el de {@link WeekSpans#dayOf} (lunes = 0, acotado a domingo); las clases del día se ordenan por inicio
  * y, como no se cruzan, cada hueco es el inicio de una clase menos el fin de la anterior.
  */
 final class Metrics {
 
-    private static final int MINUTES_PER_DAY = 24 * 60;
     private static final int DAYS = 7;
 
     private record Interval(int day, int start, int end, String campus) {
     }
 
     private Metrics() {
-    }
-
-    /** Día (0 a 6) de un minuto absoluto de la semana. */
-    static int dayOf(int minute) {
-        return Math.min(Math.max(minute, 0) / MINUTES_PER_DAY, DAYS - 1);
     }
 
     /**
@@ -42,7 +36,7 @@ final class Metrics {
         for (Section s : sections) {
             WeekSpans spans = s.weekSpans();
             for (int i = 0; i < spans.count(); i++) {
-                intervals.add(new Interval(dayOf(spans.start(i)), spans.start(i), spans.end(i), s.campus()));
+                intervals.add(new Interval(WeekSpans.dayOf(spans.start(i)), spans.start(i), spans.end(i), s.campus()));
             }
             avoid += ranking.avoid().of(s);
             if (ranking.seats() != null) {

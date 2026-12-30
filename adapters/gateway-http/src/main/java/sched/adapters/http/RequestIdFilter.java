@@ -6,10 +6,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.web.filter.OncePerRequestFilter;
+import sched.domain.Identifiers;
 
 /**
  * Id de correlación de la solicitud: acepta {@code X-Request-Id} si trae una forma segura, y si no
@@ -29,7 +29,7 @@ public final class RequestIdFilter extends OncePerRequestFilter implements Order
     public static final String HEADER = "X-Request-Id";
     public static final String MDC_KEY = "request_id";
 
-    private static final Pattern SAFE = Pattern.compile("[A-Za-z0-9._-]{1,64}");
+    private static final int MAX_LENGTH = 64;
 
     @Override
     public int getOrder() {
@@ -40,7 +40,7 @@ public final class RequestIdFilter extends OncePerRequestFilter implements Order
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String id = request.getHeader(HEADER);
-        if (id == null || !SAFE.matcher(id).matches()) {
+        if (id == null || !Identifiers.isSafe(id, MAX_LENGTH)) {
             id = UUID.randomUUID().toString();
         }
         response.setHeader(HEADER, id);

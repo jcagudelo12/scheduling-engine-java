@@ -19,10 +19,8 @@ import sched.application.Alternatives;
 import sched.application.AppException;
 import sched.application.SuggestAlternatives;
 import sched.domain.CourseId;
-import sched.domain.Preferences;
 import sched.domain.SectionId;
 import sched.domain.StudentContext;
-import sched.domain.StudentId;
 import sched.domain.TimeSlot;
 
 /**
@@ -61,7 +59,7 @@ public class AlternativesController {
             Number maxDailyMinutes,
             Number minCredits,
             List<String> dropOrder,
-            Number maxCredits) {
+            Number maxCredits) implements StudentFields {
 
         /** Sin tope de créditos propio en el cuerpo. */
         public AlternativesRequestDto(
@@ -246,14 +244,7 @@ public class AlternativesController {
         }
         List<TimeSlot> avoid = CombinationsController.parseAvoid(request.avoid(), limits);
         List<String> eligible = RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits);
-        StudentContext student = new StudentContext(
-                new StudentId(RequestIdentity.studentId(request.studentId(), verified, limits)),
-                eligible.stream().map(CourseId::new).toList(),
-                new Preferences(avoid),
-                CombinationsController.parseFilters(request.shifts(), request.campuses(), request.allowed(),
-                        request.freeDays(), request.maxDailyMinutes(), request.minCredits(), limits),
-                CombinationsController.effectiveCriteria(request.criteria(), !avoid.isEmpty(), defaults),
-                RequestIdentity.maxCredits(request.maxCredits(), verified));
+        StudentContext student = StudentFields.context(request, avoid, eligible, verified, limits, defaults);
         boolean showScores = request.criteria() != null;
         Map<CourseId, SectionId> selection = parseSelection(request.selection());
         Set<SectionId> enrolled = parseEnrolled(request.enrolled());

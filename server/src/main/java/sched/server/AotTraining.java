@@ -9,7 +9,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
-import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Duration;
 import java.time.Instant;
@@ -245,15 +244,7 @@ final class AotTraining implements SmartLifecycle {
         payload.put("courses", courses);
         payload.put("iat", now);
         payload.put("exp", now + 600);
-        String input = b64(json.writeValueAsBytes(header)) + "." + b64(json.writeValueAsBytes(payload));
-        Signature signer = Signature.getInstance("Ed25519");
-        signer.initSign(key);
-        signer.update(input.getBytes(StandardCharsets.US_ASCII));
-        return input + "." + b64(signer.sign());
-    }
-
-    private static String b64(byte[] bytes) {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return CompactJws.sign(key, json.writeValueAsBytes(header), json.writeValueAsBytes(payload));
     }
 
     private static void await(String what, BooleanSupplier condition, Duration atMost) throws InterruptedException {

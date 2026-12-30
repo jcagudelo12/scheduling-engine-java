@@ -28,12 +28,8 @@ import sched.application.SuggestAlternatives;
 import sched.application.ports.EngineMetrics;
 import sched.domain.CourseId;
 import sched.domain.Criterion;
-import sched.domain.Preferences;
 import sched.domain.SectionId;
 import sched.domain.StudentContext;
-import sched.domain.StudentFilters;
-import sched.domain.StudentId;
-import sched.domain.TimeSlot;
 import sched.domain.Weekday;
 import sched.solver.Solver;
 import sched.solver.SolverKind;
@@ -321,28 +317,7 @@ public final class SearchEffort {
     }
 
     private static StudentContext student(JsonNode body) {
-        List<CourseId> courses = new ArrayList<>();
-        for (JsonNode c : body.path("eligible_courses")) {
-            courses.add(new CourseId(c.asString()));
-        }
-        List<TimeSlot> avoid = new ArrayList<>();
-        for (JsonNode w : body.path("avoid")) {
-            avoid.add(TimeSlot.of(Weekday.valueOf(w.get("day").asString().toUpperCase(Locale.ROOT)),
-                    w.get("start_minute").asInt(), w.get("end_minute").asInt()).orElseThrow());
-        }
-        // Filtros estrictos (ADR 0013), si la solicitud los trae (escenario con --jornada-sede).
-        Set<String> shifts = new HashSet<>();
-        body.path("shifts").forEach(n -> shifts.add(n.asString()));
-        Set<String> campuses = new HashSet<>();
-        body.path("campuses").forEach(n -> campuses.add(n.asString()));
-        List<TimeSlot> allowed = new ArrayList<>();
-        for (JsonNode w : body.path("allowed")) {
-            allowed.add(TimeSlot.of(Weekday.valueOf(w.get("day").asString().toUpperCase(Locale.ROOT)),
-                    w.get("start_minute").asInt(), w.get("end_minute").asInt()).orElseThrow());
-        }
-        return new StudentContext(new StudentId(body.get("student_id").asString()), courses, new Preferences(avoid),
-                new StudentFilters(shifts, campuses, allowed, FREE_DAYS, MAX_DAILY_MINUTES, MIN_CREDITS),
-                CRITERIA.isEmpty() ? Criterion.whenAbsent(DEFAULT_CRITERIA, !avoid.isEmpty()) : CRITERIA);
+        return Scenario.request(body, CRITERIA, DEFAULT_CRITERIA, FREE_DAYS, MAX_DAILY_MINUTES, MIN_CREDITS);
     }
 
     private static void row(PrintWriter out, String kind, int idx, StudentContext student, CatalogReplica replica,

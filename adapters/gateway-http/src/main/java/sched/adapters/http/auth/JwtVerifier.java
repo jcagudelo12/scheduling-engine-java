@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.bouncycastle.math.ec.rfc8032.Ed25519;
+import sched.domain.Identifiers;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -128,7 +129,7 @@ public final class JwtVerifier {
 
         // Cabecera: se confía en ella solo para elegir la llave y rechazar lo no admitido.
         String kid = header.path("kid").isString() ? header.path("kid").asString() : null;
-        String safeKid = kid != null && PublicKeys.KID.matcher(kid).matches() ? kid : null;
+        String safeKid = kid != null && Identifiers.isSafe(kid, PublicKeys.MAX_KID_LENGTH) ? kid : null;
         if (!header.path("alg").isString() || !"EdDSA".equals(header.path("alg").asString())) {
             throw new InvalidTokenException(UNSUPPORTED_ALGORITHM, safeKid);
         }

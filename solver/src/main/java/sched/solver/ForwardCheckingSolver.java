@@ -10,7 +10,6 @@ import java.util.PriorityQueue;
 import sched.domain.CourseId;
 import sched.domain.Schedule;
 import sched.domain.Section;
-import sched.domain.SectionId;
 import sched.domain.WeekSpans;
 
 /**
@@ -144,13 +143,10 @@ public final class ForwardCheckingSolver implements Solver {
         private final boolean costed;
         private final Section[] sections;
         private final long[] costs;
-        /** Cruces de cada grupo con los de otros cursos; la fila {@code g} es null hasta que se prueba {@code g}. */
-        private final long[][] conflicts;
+        private final ConflictRows conflicts;
         private final WeekSpans[] spans;
-        private final int[] courseOf;
-        private final boolean idOrdered;
         private final int[][] order;
-        /** Posición de cada grupo en el orden natural de {@code SectionId} (ids iguales, mismo rango). */
+        /** Rango de cada grupo por id (ver {@link CourseGroups#rank}). */
         private final int[] rank;
         private final long[][][] domains;
         private final int[] chosen;
@@ -169,8 +165,7 @@ public final class ForwardCheckingSolver implements Solver {
         private long enableAt;
         /** Poda por soporte de los grupos de costo viable (se activa junto con las equivalencias; ver {@link #improvable}). */
         private boolean strong;
-        private int checks;
-        private int cuts;
+        private final SupportPayoff payoff = new SupportPayoff();
         private long[][] viable;
         private final Comparator<Entry> output;
         /** Con costo: las mejores hasta ahora (la peor arriba). */
@@ -183,12 +178,10 @@ public final class ForwardCheckingSolver implements Solver {
             this.k = problem.maxResults();
             this.costed = problem.hasCost();
             this.sections = sections;
-            this.courseOf = courseOf;
             this.stats = stats;
             this.budget = budget;
             this.enableAt = stats.equivalenceAfter;
             int m = sections.length;
-            this.words = Math.max((m + 63) >>> 6, 1);
 
             costs = new long[m];
             for (int g = 0; g < m; g++) {
@@ -198,41 +191,19 @@ public final class ForwardCheckingSolver implements Solver {
                 }
             }
 
-            spans = new WeekSpans[m];
-            for (int g = 0; g < m; g++) {
-                spans[g] = sections[g].weekSpans();
-            }
-            conflicts = new long[m][];
-
-            int[] positions = problem.idOrdered() ? positionsInCourse(problem, sections, courseOf) : null;
-            if (problem.idOrdered() && positions == null) {
-                stats.idOrderFallbacks++;
-            }
-            // Sin promesa de orden (o incumplida): la ordenación general, que no supone nada.
-            this.idOrdered = positions != null;
-            rank = positions != null ? positions : ranks(sections);
+            CourseGroups groups = new CourseGroups(problem, sections, courseOf, stats);
+            words = groups.words;
+            spans = groups.spans;
+            conflicts = new ConflictRows(spans, courseOf, words, stats);
+            rank = groups.rank;
 
             // Grupos de cada curso por menor costo y luego SectionId (por rango).
-            int[] perCourse = new int[n];
-            for (int g = 0; g < m; g++) {
-                perCourse[courseOf[g]]++;
-            }
-            order = new int[n][];
+            order = groups.byCourse;
             for (int c = 0; c < n; c++) {
-                order[c] = new int[perCourse[c]];
-                perCourse[c] = 0;
-            }
-            for (int g = 0; g < m; g++) {
-                order[courseOf[g]][perCourse[courseOf[g]]++] = g;
-            }
-            for (int c = 0; c < n; c++) {
-                sortByCostThenRank(order[c], idOrdered);
+                sortByCostThenRank(order[c], groups.idOrdered);
             }
 
-            domains = new long[n + 1][n][words];
-            for (int g = 0; g < m; g++) {
-                domains[0][courseOf[g]][g >>> 6] |= 1L << g;
-            }
+            domains = groups.domains();
             chosen = new int[n];
             assigned = new boolean[n];
             daily = problem.maxDayMinutes() > 0 ? new DailyLimit(problem.maxDayMinutes(), sections, n) : null;
@@ -240,51 +211,6 @@ public final class ForwardCheckingSolver implements Solver {
             output = Comparator.comparingLong((Entry e) -> e.cost).thenComparing(this::compareIds);
             top = costed ? new PriorityQueue<>(output.reversed()) : null;
             found = costed ? null : new ArrayList<>(Math.min(k, 64));
-        }
-
-        /**
-         * Rango de cada grupo cuando los candidatos de cada curso vienen ordenados (estrictamente) por id: su
-         * posición entre los candidatos de su curso. Solo se comparan grupos del mismo curso, así que es el
-         * mismo orden que {@link #ranks} sin ordenar textos. La promesa de {@link Problem#idOrdered()} se
-         * verifica aquí (una pasada, una comparación de ids por candidato): si no se cumple se devuelve
-         * {@code null} y quien llama usa {@link #ranks}.
-         */
-        static int[] positionsInCourse(Problem problem, Section[] sections, int[] courseOf) {
-            int courses = problem.courses().size();
-            int[] next = new int[courses];
-            SectionId[] last = new SectionId[courses];
-            int[] rank = new int[sections.length];
-            for (int g = 0; g < rank.length; g++) {
-                int c = courseOf[g];
-                SectionId id = sections[g].id();
-                if (last[c] != null && last[c].compareTo(id) >= 0) {
-                    return null;
-                }
-                last[c] = id;
-                rank[g] = next[c]++;
-            }
-            return rank;
-        }
-
-        /** Rango de cada grupo según el orden natural de su id; ids iguales comparten rango. */
-        static int[] ranks(Section[] sections) {
-            int m = sections.length;
-            SectionId[] sorted = new SectionId[m];
-            for (int g = 0; g < m; g++) {
-                sorted[g] = sections[g].id();
-            }
-            Arrays.sort(sorted);
-            int unique = 0;
-            for (int g = 0; g < m; g++) {
-                if (unique == 0 || sorted[g].compareTo(sorted[unique - 1]) != 0) {
-                    sorted[unique++] = sorted[g];
-                }
-            }
-            int[] rank = new int[m];
-            for (int g = 0; g < m; g++) {
-                rank[g] = Arrays.binarySearch(sorted, 0, unique, sections[g].id());
-            }
-            return rank;
         }
 
         /** Ordena índices de grupo por costo y luego rango (inserción: son pocos grupos por curso; estable). */
@@ -458,10 +384,10 @@ public final class ForwardCheckingSolver implements Solver {
                 return true;
             }
             if (!improvable(level, cost, slack, limit)) {
-                cuts++;
+                payoff.cut();
                 return true;
             }
-            if (++checks == Equivalence.USEFUL_AFTER && cuts * Equivalence.USEFUL_RATIO < checks) {
+            if (payoff.passedWithoutPayingOff()) {
                 strong = false;
             }
             return false;
@@ -521,11 +447,7 @@ public final class ForwardCheckingSolver implements Solver {
                     while (b != 0) {
                         int g = (w << 6) + Long.numberOfTrailingZeros(b);
                         b &= b - 1;
-                        long[] conf = conflicts[g];
-                        if (conf == null) {
-                            conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
-                        }
-                        if (!hasViableSupport(c, conf)) {
+                        if (!conflicts.hasSupport(c, conflicts.of(g), assigned, viable)) {
                             bits[w] &= ~(1L << g);
                         } else if (costs[g] < min) {
                             min = costs[g];
@@ -540,23 +462,6 @@ public final class ForwardCheckingSolver implements Solver {
             return cost + sum < limit;
         }
 
-        private boolean hasViableSupport(int c, long[] conf) {
-            for (int o = 0; o < n; o++) {
-                if (assigned[o] || o == c) {
-                    continue;
-                }
-                long[] other = viable[o];
-                long any = 0;
-                for (int w = 0; w < words; w++) {
-                    any |= other[w] & ~conf[w];
-                }
-                if (any == 0) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         private static int firstIn(long[] domain, int[] order) {
             for (int g : order) {
                 if ((domain[g >>> 6] & (1L << g)) != 0) {
@@ -568,33 +473,7 @@ public final class ForwardCheckingSolver implements Solver {
 
         /** Forward checking: dominios del siguiente nivel sin los grupos que chocan con {@code g}. */
         private boolean filter(int level, int v, int g) {
-            long[] conf = conflicts[g];
-            if (conf == null) {
-                conf = conflicts[g] = ConflictRows.of(g, spans, courseOf, words, stats);
-            }
-            if (daily != null) {
-                daily.begin();
-            }
-            for (int c = 0; c < n; c++) {
-                if (assigned[c] || c == v) {
-                    continue;
-                }
-                long[] from = domains[level][c];
-                long[] to = domains[level + 1][c];
-                long any = 0;
-                for (int w = 0; w < words; w++) {
-                    long x = from[w] & ~conf[w];
-                    to[w] = x;
-                    any |= x;
-                }
-                if (any == 0) {
-                    return false;
-                }
-                if (daily != null && !daily.restrict(level, to)) {
-                    return false;
-                }
-            }
-            return daily == null || daily.feasible(level);
+            return conflicts.forwardCheck(domains[level], domains[level + 1], assigned, v, g, daily, level);
         }
 
         private void record(long cost) {

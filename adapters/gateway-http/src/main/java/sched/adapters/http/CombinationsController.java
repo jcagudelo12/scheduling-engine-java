@@ -22,13 +22,11 @@ import sched.application.GenerateCombinations;
 import sched.application.ScoredSchedule;
 import sched.domain.CourseId;
 import sched.domain.Criterion;
-import sched.domain.Preferences;
 import sched.domain.Schedule;
 import sched.domain.Section;
 import sched.domain.SectionId;
 import sched.domain.StudentFilters;
 import sched.domain.StudentContext;
-import sched.domain.StudentId;
 import sched.domain.TimeSlot;
 import sched.domain.Weekday;
 
@@ -76,7 +74,7 @@ public class CombinationsController {
             Number maxDailyMinutes,
             Number minCredits,
             List<String> dropOrder,
-            Number maxCredits) {
+            Number maxCredits) implements StudentFields {
 
         /** Sin tope de créditos propio en el cuerpo. */
         public StudentContextDto(
@@ -282,14 +280,7 @@ public class CombinationsController {
         }
         List<TimeSlot> avoid = parseAvoid(request.avoid(), limits);
         List<String> eligible = RequestIdentity.eligibleCourses(request.eligibleCourses(), verified, limits);
-        StudentContext student = new StudentContext(
-                new StudentId(RequestIdentity.studentId(request.studentId(), verified, limits)),
-                eligible.stream().map(CourseId::new).toList(),
-                new Preferences(avoid),
-                parseFilters(request.shifts(), request.campuses(), request.allowed(), request.freeDays(),
-                        request.maxDailyMinutes(), request.minCredits(), limits),
-                effectiveCriteria(request.criteria(), !avoid.isEmpty(), defaults),
-                RequestIdentity.maxCredits(request.maxCredits(), verified));
+        StudentContext student = StudentFields.context(request, avoid, eligible, verified, limits, defaults);
         List<CourseId> dropOrder = parseDropOrder(request.dropOrder(), eligible, limits);
         Combinations result = generate.execute(student, dropOrder);
         boolean showScores = request.criteria() != null;

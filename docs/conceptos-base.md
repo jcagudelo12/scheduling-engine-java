@@ -1116,7 +1116,7 @@ sin haber llegado todavía a FIS. Con eso ya sabemos que FIS será B.
 grupo entra al catálogo); dos grupos se cruzan si y solo si algún intervalo de uno se solapa con alguno del otro, y esa
 comparación se hace solo para los grupos que la búsqueda llega a probar (cruces perezosos). Es el solver por defecto (`SCHED_SOLVER=forward-checking`).
 
-**Dónde aparece.** `solver/.../ForwardCheckingSolver.java`.
+**Dónde aparece.** El método `forwardCheck` de `solver/.../ConflictRows.java`, que usa la búsqueda `ForwardCheckingSolver`, y el método `filter` de `RankedSearch`, que hace lo mismo en la búsqueda con criterios.
 
 ### MRV
 
