@@ -51,6 +51,46 @@ export function slotsText(slots) {
     .join(', ');
 }
 
+/** "2027-02-01" -> "01/02/2027". */
+const dayMonthYear = (iso) => String(iso).split('-').reverse().join('/');
+
+/** "del 01/02/2027 al 07/03/2027" si el grupo no dura todo el periodo; vacío si no trae fechas. */
+export function datesText(section) {
+  if (!section.start_date || !section.end_date) return '';
+  return `del ${dayMonthYear(section.start_date)} al ${dayMonthYear(section.end_date)}`;
+}
+
+/**
+ * Los bloques del calendario: { course, day, start, end, lane, lanes }, en el orden de los grupos. Las clases de un
+ * mismo día que comparten hora (grupos con fechas distintas) se reparten en carriles para que se vean todas;
+ * sin solapamientos, `lanes` es 1.
+ */
+export function calendarBlocks(sections) {
+  const blocks = sections.flatMap((section) => section.slots
+    .filter((slot) => dayByKey.has(slot.day)) // el domingo no se dibuja
+    .map((slot) => ({
+      course: section.course_id, day: slot.day, start: slot.start_minute, end: slot.end_minute, lane: 0, lanes: 1,
+    })));
+  for (const day of DAYS) {
+    let cluster = [];
+    let laneEnds = [];
+    const close = () => {
+      for (const block of cluster) block.lanes = laneEnds.length;
+      cluster = [];
+      laneEnds = [];
+    };
+    for (const block of blocks.filter((b) => b.day === day.key).sort((a, b) => a.start - b.start)) {
+      if (laneEnds.every((end) => end <= block.start)) close();
+      const free = laneEnds.findIndex((end) => end <= block.start);
+      block.lane = free < 0 ? laneEnds.length : free;
+      laneEnds[block.lane] = block.end;
+      cluster.push(block);
+    }
+    close();
+  }
+  return blocks;
+}
+
 /** Aviso bajo el calendario con las asignaturas cuyo grupo no se pinta por no tener franjas; null si no hay. */
 export function calendarNote(sections) {
   const courses = sections.filter((s) => s.slots.length === 0).map((s) => s.course_id);
@@ -388,11 +428,13 @@ export function reasonText(change) {
   }
 }
 
-/** Jornada y sede de un grupo en una frase corta ("Jornada: noche · Sede: Sede Norte"); vacía si no hay. */
+/** Jornada, sede y fechas de un grupo en una frase corta ("Jornada: noche · Sede: Sede Norte"); vacía si no hay. */
 export function sectionExtraText(section) {
   const parts = [];
   if (section.shift) parts.push(`Jornada: ${section.shift}`);
   if (section.campus) parts.push(`Sede: ${section.campus}`);
+  const dates = datesText(section);
+  if (dates) parts.push(`Fechas: ${dates}`);
   return parts.join(' · ');
 }
 

@@ -38,6 +38,10 @@ import sched.domain.WeekSpans;
  *       cada día es al menos {@code max(0, hueco actual - minutos restantes posibles de ese día)}.
  * </ul>
  *
+ * <p><b>Tramos</b> (ADR 0025). Con grupos que no duran todo el periodo, huecos y cambios de sede valen lo del peor
+ * tramo y se llevan en {@link SegmentDays}, que explica por qué sus cotas siguen siendo inferiores. Días, costos
+ * aditivos y cupo no dependen de las fechas.
+ *
  * <p>Se poda un nodo cuando su vector de cotas es mayor o igual (lexicográfico, y luego por una cota de los
  * ids) que la peor de las {@code k} mejores halladas. Un componente de la cota se calcula solo si los
  * anteriores empatan con la peor. Los grupos de cada curso se prueban por la heurística de los criterios (el
@@ -119,6 +123,10 @@ final class RankedSearch {
     private final int seatsAt;
     private final int campusAt;
     private final boolean needStruct;
+    /** Fechas de los grupos; null si ningún candidato las tiene. */
+    private final Segments segments;
+    /** Huecos y cambios de sede por tramo; null si la semana es una sola (entonces se usan los arreglos de abajo). */
+    private final SegmentDays segmentDays;
 
     // Estado por nivel.
     private final long[][] value;
@@ -170,8 +178,10 @@ final class RankedSearch {
             Problem problem,
             Section[] sections,
             int[] courseOf,
+            Segments segments,
             ForwardCheckingSolver.Stats stats,
             Budget budget) {
+        this.segments = segments;
         this.ranking = problem.ranking();
         this.n = problem.courses().size();
         this.sections = sections;
@@ -179,7 +189,9 @@ final class RankedSearch {
         this.budget = budget;
         this.enableAt = stats.equivalenceAfter;
         this.dailyCap = problem.maxDayMinutes();
-        this.daily = problem.maxDayMinutes() > 0 ? new DailyLimit(problem.maxDayMinutes(), sections, n) : null;
+        this.daily = problem.maxDayMinutes() > 0
+                ? DailyLimit.of(problem.maxDayMinutes(), sections, n, segments)
+                : null;
         tables = new RankingTables(problem, sections, courseOf, stats);
         this.nv = tables.nv;
         kind = tables.kind;
@@ -202,7 +214,10 @@ final class RankedSearch {
         order = tables.order;
         byRank = tables.byRank;
         domains = tables.groups.domains();
-        conflicts = new ConflictRows(spans, courseOf, words, stats);
+        conflicts = new ConflictRows(spans, courseOf, words, stats, segments);
+        segmentDays = needStruct && segments != null && segments.split
+                ? new SegmentDays(segments, spans, campus, tables.dayCapacity, dailyCap)
+                : null;
         chosen = new int[n];
         assigned = new boolean[n];
         value = new long[n + 1][nv];
@@ -245,7 +260,7 @@ final class RankedSearch {
             if (w != floorTriedFor) {
                 floorTriedFor = w;
                 if (daySetsFloor == null) {
-                    daySetsFloor = new DaySets(n, words, dayMask, conflicts, sections, dailyCap, budget);
+                    daySetsFloor = new DaySets(n, words, dayMask, conflicts, sections, dailyCap, segments, budget);
                 }
                 if (daySetsFloor.proveFloor(domains[0], w)) {
                     stats.daysFloorProofs++;
@@ -354,7 +369,9 @@ final class RankedSearch {
             seatsKey[g] = seats[g];
         }
         long[] leadKey = ranking.lead() != null ? cost[0] : new long[m];
-        equivalent = Equivalence.classes(order, spans, campusKey, seatsKey, avoidOf, leadKey);
+        equivalent = segments != null
+                ? Equivalence.classes(order, spans, campusKey, seatsKey, avoidOf, leadKey, segments.dateKeys())
+                : Equivalence.classes(order, spans, campusKey, seatsKey, avoidOf, leadKey);
         if (equivalent != null) {
             failedAt = new long[m];
         }
@@ -404,6 +421,9 @@ final class RankedSearch {
             case DAYS_KIND -> Math.max(value[level][i], remaining[level][i]);
             case SEATS -> -Math.min(minSeats[level], remaining[level][i]);
             case GAPS -> {
+                if (segmentDays != null) {
+                    yield segmentDays.gapBound(fill[level]);
+                }
                 long sum = 0;
                 for (int d = 0; d < DAYS; d++) {
                     sum += Math.max(0, gapOf(d) - fillAt(level, d));
@@ -543,6 +563,10 @@ final class RankedSearch {
             }
         }
         if (needStruct) {
+            if (segmentDays != null) {
+                applySegments(g, next);
+                return;
+            }
             insert(g);
             if (gapsAt >= 0) {
                 next[gapsAt] = now[gapsAt] + gapDelta;
@@ -553,8 +577,23 @@ final class RankedSearch {
         }
     }
 
+    /** Como el final de {@link #apply}, con las clases por tramo. */
+    private void applySegments(int g, long[] next) {
+        segmentDays.apply(g);
+        if (gapsAt >= 0) {
+            next[gapsAt] = segmentDays.gaps();
+        }
+        if (campusAt >= 0) {
+            next[campusAt] = segmentDays.changes();
+        }
+    }
+
     private void undo(int g) {
         if (!needStruct) {
+            return;
+        }
+        if (segmentDays != null) {
+            segmentDays.undo(g);
             return;
         }
         WeekSpans w = spans[g];
@@ -640,6 +679,9 @@ final class RankedSearch {
             case DAYS_KIND -> provenDays(level, i, Math.max(value[level + 1][i], remaining[level][i]));
             case SEATS -> -Math.min(minSeats[level + 1], remaining[level][i]);
             case GAPS -> {
+                if (segmentDays != null) {
+                    yield segmentDays.gapBound(fill[level]);
+                }
                 long sum = 0;
                 for (int d = 0; d < DAYS; d++) {
                     sum += Math.max(0, gapOf(d) - fillAt(level, d));
@@ -755,8 +797,21 @@ final class RankedSearch {
         if (enableAt != Long.MAX_VALUE) {
             enableAt = stats.nodes + Math.min(stats.equivalenceAfter, 1L << 40);
         }
+        if (segmentDays != null) {
+            exactSegmentValues();
+        }
         if (best.offer(value[n], chosen)) {
             recorded++;
+        }
+    }
+
+    /** Con la combinación completa, el peor tramo se calcula exacto (el de los niveles es una cota). */
+    private void exactSegmentValues() {
+        if (gapsAt >= 0) {
+            value[n][gapsAt] = segmentDays.exactGaps(chosen);
+        }
+        if (campusAt >= 0) {
+            value[n][campusAt] = segmentDays.exactChanges(chosen);
         }
     }
 }

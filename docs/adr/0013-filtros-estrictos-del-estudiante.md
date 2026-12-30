@@ -127,3 +127,8 @@ Se implementan los tres filtros estrictos que quedaban pendientes en "Consecuenc
 Alternativas descartadas: pedir `max_daily_hours` (las horas decimales invitan a errores de redondeo y el resto
 de la API habla en minutos; el cliente web sí pregunta en horas y convierte); filtrar el máximo por día solo por
 grupo (dejaría pasar combinaciones que juntas lo superan).
+
+## Nota de revisión (2026-12-30)
+
+Con grupos que duran solo parte del periodo ([ADR 0025](0025-grupos-con-fechas.md)), el máximo de minutos por día se cumple en cada tramo:
+dos grupos que no coinciden en fechas no se suman.

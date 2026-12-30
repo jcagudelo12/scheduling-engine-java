@@ -5,7 +5,7 @@ import {
   FILTER_MODES, buildAlternativesRequest, buildCombinationsRequest, callEngine, cellKey, cellsToWindows,
   conflictsText, courseColors, creditsText, decodeTokenPayload, dropOrderFrom, droppedText, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters,
   minutesToHHMM, newRequestId, noOptionsText, parseCourses, reasonText, sectionExtraText, selectionFrom,
-  slotsText, timeoutFromQuery, tooManyWindows, calendarNote,
+  slotsText, timeoutFromQuery, tooManyWindows, calendarNote, calendarBlocks,
   UNIVERSITY_BASE, UNIVERSITY_TIMEOUT_MS, buildEnrollRequest, buildLoginRequest, enrollmentErrorMessage,
   enrollmentSuccessText, loginErrorMessage, sessionText, studentText,
 } from './logic.js';
@@ -393,18 +393,19 @@ function renderCalendar(sections) {
     line.style.gridRow = `${row} / span 1`;
     calendar.append(line);
   }
-  for (const section of sections) {
-    const color = state.colors.get(section.course_id) ?? 0;
-    for (const slot of section.slots) {
-      const dayIndex = DAYS.findIndex((d) => d.key === slot.day);
-      if (dayIndex < 0) continue; // el domingo no se dibuja
-      const block = el('div', { cls: `block c${color}`, text: section.course_id });
-      const first = Math.max(0, Math.floor((slot.start_minute - START_HOUR * 60) / 30)) + 2;
-      const last = Math.min(32, Math.ceil((slot.end_minute - START_HOUR * 60) / 30)) + 2;
-      block.style.gridColumn = String(dayIndex + 2);
-      block.style.gridRow = `${first} / ${Math.max(last, first + 1)}`;
-      calendar.append(block);
+  for (const { course, day, start, end, lane, lanes } of calendarBlocks(sections)) {
+    const color = state.colors.get(course) ?? 0;
+    const block = el('div', { cls: `block c${color}`, text: course });
+    const first = Math.max(0, Math.floor((start - START_HOUR * 60) / 30)) + 2;
+    const last = Math.min(32, Math.ceil((end - START_HOUR * 60) / 30)) + 2;
+    block.style.gridColumn = String(DAYS.findIndex((d) => d.key === day) + 2);
+    block.style.gridRow = `${first} / ${Math.max(last, first + 1)}`;
+    // Grupos de fechas distintas a la misma hora: lado a lado en la celda (no son un cruce).
+    if (lanes > 1) {
+      block.style.width = `${100 / lanes}%`;
+      block.style.marginLeft = `${(100 * lane) / lanes}%`;
     }
+    calendar.append(block);
   }
   const note = calendarNote(sections);
   return note ? el('div', {}, calendar, el('p', { cls: 'muted', text: note })) : calendar;

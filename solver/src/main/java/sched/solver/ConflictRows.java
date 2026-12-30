@@ -1,10 +1,12 @@
 package sched.solver;
 
+import sched.domain.DateRange;
 import sched.domain.WeekSpans;
 
 /**
  * Los cruces entre grupos de cursos distintos, y lo que las búsquedas deducen de ellos sobre sus dominios (bitsets de
- * grupos, uno por curso). La fila de un grupo se calcula la primera vez que se pide, no antes: cuesta una comparación
+ * grupos, uno por curso). Con fechas, dos grupos se cruzan solo si además coinciden en una fecha de ese día de la
+ * semana (ADR 0025). La fila de un grupo se calcula la primera vez que se pide, no antes: cuesta una comparación
  * con cada candidato y la mayoría de los grupos nunca se prueban. La comparten {@link ForwardCheckingSolver} y
  * {@link RankedSearch}. Una instancia por búsqueda.
  */
@@ -17,7 +19,11 @@ final class ConflictRows {
     private final int words;
     private final ForwardCheckingSolver.Stats stats;
 
-    ConflictRows(WeekSpans[] spans, int[] courseOf, int words, ForwardCheckingSolver.Stats stats) {
+    /** Las fechas de los grupos; {@code null} si ningún candidato las tiene. */
+    private final Segments dates;
+
+    ConflictRows(WeekSpans[] spans, int[] courseOf, int words, ForwardCheckingSolver.Stats stats, Segments segments) {
+        this.dates = segments;
         this.rows = new long[spans.length][];
         this.spans = spans;
         this.courseOf = courseOf;
@@ -32,6 +38,9 @@ final class ConflictRows {
     }
 
     private long[] build(int g) {
+        if (dates != null) {
+            return buildOnDates(g);
+        }
         stats.conflictRows++;
         long[] row = new long[words];
         WeekSpans mine = spans[g];
@@ -43,6 +52,28 @@ final class ConflictRows {
         }
         rows[g] = row;
         return row;
+    }
+
+    /** La fila de {@code g} cuando hay fechas. */
+    private long[] buildOnDates(int g) {
+        stats.conflictRows++;
+        long[] row = new long[words];
+        int course = courseOf[g];
+        for (int b = 0; b < spans.length; b++) {
+            if (courseOf[b] != course && clashOnDates(g, b)) {
+                row[b >>> 6] |= 1L << b;
+            }
+        }
+        rows[g] = row;
+        return row;
+    }
+
+    /** Solapamiento en un día de la semana que caiga en alguna fecha común a los dos grupos. */
+    private boolean clashOnDates(int a, int b) {
+        int days = dates.commonDays(a, b);
+        return days == DateRange.ALL_WEEKDAYS
+                ? spans[a].overlaps(spans[b])
+                : days != 0 && spans[a].overlaps(spans[b], days);
     }
 
     /**

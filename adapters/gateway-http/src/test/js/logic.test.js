@@ -7,7 +7,7 @@ import {
   courseColors, creditsText, decodeTokenPayload, dropOrderFrom, droppedText, emptyReasonText, errorMessage, extraFiltersFrom, filtersFrom, hasFilters, hhmmToMinutes, minutesToHHMM,
   noOptionsText, parseCourses, parseFilterList, reasonText, sectionExtraText, seatsText, selectionFrom, slotsText, timeoutFromQuery,
   UNIVERSITY_BASE, buildEnrollRequest, buildLoginRequest, enrollmentErrorMessage, enrollmentSuccessText, loginErrorMessage,
-  sessionText, studentText, calendarNote, NO_SCHEDULE_TEXT,
+  sessionText, studentText, calendarNote, NO_SCHEDULE_TEXT, calendarBlocks, datesText,
 } from '../../main/resources/static/app/js/logic.js';
 
 const b64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -454,4 +454,29 @@ test('se avisa de las materias quitadas solo cuando el motor quitó alguna', () 
   assert.equal(droppedText(undefined), null);
   assert.equal(droppedText([]), null);
   assert.match(droppedText(['FIS101', 'QUI101']), /^Se quitó: FIS101, QUI101\./);
+});
+
+test('fechas de un grupo que no dura todo el periodo', () => {
+  const dated = { campus: 'Norte', start_date: '2027-02-01', end_date: '2027-03-07' };
+  assert.equal(datesText(dated), 'del 01/02/2027 al 07/03/2027');
+  assert.equal(datesText({ campus: 'Norte' }), '');
+  assert.equal(sectionExtraText(dated), 'Sede: Norte · Fechas: del 01/02/2027 al 07/03/2027');
+});
+
+test('dos grupos a la misma hora se reparten en carriles; sin solapamiento, uno solo', () => {
+  const slot = (day, start, end) => ({ day, start_minute: start, end_minute: end });
+  const blocks = calendarBlocks([
+    { course_id: 'A', slots: [slot('monday', 480, 600), slot('tuesday', 480, 600)] },
+    { course_id: 'B', slots: [slot('monday', 480, 600)] },
+    { course_id: 'C', slots: [slot('monday', 540, 660), slot('tuesday', 600, 720), slot('sunday', 480, 600)] },
+    { course_id: 'D', slots: [slot('monday', 660, 720)] },
+  ]);
+  assert.deepEqual(blocks.map((b) => [b.course, b.day, b.lane, b.lanes]), [
+    ['A', 'monday', 0, 3],
+    ['A', 'tuesday', 0, 1],
+    ['B', 'monday', 1, 3],
+    ['C', 'monday', 2, 3],
+    ['C', 'tuesday', 0, 1],
+    ['D', 'monday', 0, 1],
+  ]);
 });

@@ -3,12 +3,14 @@ package sched.proto;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import sched.domain.CatalogChange;
 import sched.domain.CatalogEvent;
 import sched.domain.Course;
 import sched.domain.CourseId;
+import sched.domain.DateRange;
 import sched.domain.EnrollmentRules;
 import sched.domain.Section;
 import sched.domain.SectionId;
@@ -36,6 +38,49 @@ class ConvertTest {
         CatalogEvent event = new CatalogEvent(3, new CatalogChange.SectionUpserted(original, 7));
         var bytes = Convert.catalogEventToPb(event).toByteArray();
         assertEquals(event, Convert.catalogEvent(sched.proto.institution.v1.CatalogEvent.parseFrom(bytes)));
+    }
+
+    @Test
+    void sectionWithDatesRoundTripsAlsoInAnEvent() throws Exception {
+        Section original = new Section(new SectionId("MAT-M"), new CourseId("MAT"),
+                List.of(TimeSlot.of(Weekday.FRIDAY, 420, 540).orElseThrow()), 30, "", "",
+                new DateRange(LocalDate.parse("2027-02-01"), LocalDate.parse("2027-03-07")));
+        var pb = Convert.sectionToPb(original, 7);
+        assertEquals("2027-02-01", pb.getStartDate());
+        assertEquals("2027-03-07", pb.getEndDate());
+        var parsed = sched.proto.institution.v1.Section.parseFrom(pb.toByteArray());
+        assertEquals(new SectionSeats(original, 7), Convert.section(parsed));
+
+        CatalogEvent event = new CatalogEvent(3, new CatalogChange.SectionUpserted(original, 7));
+        var bytes = Convert.catalogEventToPb(event).toByteArray();
+        assertEquals(event, Convert.catalogEvent(sched.proto.institution.v1.CatalogEvent.parseFrom(bytes)));
+    }
+
+    @Test
+    void sectionWithoutDatesDoesNotWriteThem() throws Exception {
+        var pb = Convert.sectionToPb(new Section(new SectionId("MAT-01"), new CourseId("MAT"), List.of(), 30), 7);
+        assertEquals(false, pb.hasStartDate());
+        assertEquals(false, pb.hasEndDate());
+        assertEquals(true, Convert.section(pb).section().dates().isEmpty());
+    }
+
+    @Test
+    void invalidDatesAreRejected() {
+        String[][] invalid = {
+            {"2027-02-01", null}, {null, "2027-02-01"}, {"2027-03-01", "2027-02-01"}, {"", ""},
+            {"2027-2-1", "2027-03-01"}, {"2027-02-30", "2027-03-01"}, {"2027-02-01", "+12027-03-01"},
+            {" 2027-02-01", "2027-03-01"}, {"01/02/2027", "2027-03-01"}, {"2027-02-01T00:00", "2027-03-01"}};
+        for (String[] dates : invalid) {
+            var builder = sched.proto.institution.v1.Section.newBuilder().setSectionId("MAT-01").setCourseId("MAT");
+            if (dates[0] != null) {
+                builder.setStartDate(dates[0]);
+            }
+            if (dates[1] != null) {
+                builder.setEndDate(dates[1]);
+            }
+            assertThrows(Convert.ConversionException.class, () -> Convert.section(builder.build()),
+                    dates[0] + " .. " + dates[1]);
+        }
     }
 
     @Test

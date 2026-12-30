@@ -182,6 +182,7 @@ de aparecer y, tras el hueco, las respuestas llegan con `stale: true`.
 | `sections[].capacity` | sí | | Cupo total |
 | `sections[].available` | no | igual a `capacity` | Cupo disponible. Con `0` el grupo no se ofrece |
 | `sections[].shift`, `sections[].campus` | no | sin jornada ni sede | Jornada y sede del grupo, en texto libre. Los usan los filtros del estudiante (`shifts`, `campuses`) |
+| `sections[].start_date`, `sections[].end_date` | no | todo el periodo | Primer y último día de clases (`AAAA-MM-DD`, incluidos) de un grupo que dura solo parte del periodo; van las dos o ninguna ([ADR 0025](adr/0025-grupos-con-fechas.md)) |
 | `sections[].slots[].day` | sí | | `monday` … `sunday`, en minúsculas |
 | `sections[].slots[].start`, `end` | sí | | Hora `HH:MM` en formato 24 h; `start` debe ser menor que `end` |
 

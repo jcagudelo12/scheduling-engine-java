@@ -103,6 +103,37 @@ public final class WeekSpans {
         return false;
     }
 
+    /**
+     * Como {@link #overlaps(WeekSpans)}, pero solo cuentan los solapamientos en los días de la semana de
+     * {@code weekdays} (bit 0 = lunes): para grupos cuyas fechas comunes no tienen los siete días.
+     */
+    public boolean overlaps(WeekSpans other, int weekdays) {
+        if ((summary & other.summary) == 0) {
+            return false;
+        }
+        int[] a = spans;
+        int[] b = other.spans;
+        int i = 0;
+        int j = 0;
+        while (i < a.length && j < b.length) {
+            int from = Math.max(a[i], b[j]);
+            int to = Math.min(a[i + 1], b[j + 1]);
+            if (from < to) {
+                for (int day = dayOf(from); day <= dayOf(to - 1); day++) {
+                    if ((weekdays & 1 << day) != 0) {
+                        return true;
+                    }
+                }
+            }
+            if (a[i + 1] <= b[j + 1]) {
+                i += 2;
+            } else {
+                j += 2;
+            }
+        }
+        return false;
+    }
+
     /** Inicio (minuto de la semana) del intervalo {@code i}, de {@code 0} a {@code count() - 1}. */
     public int start(int i) {
         return spans[2 * i];

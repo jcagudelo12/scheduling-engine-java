@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import sched.domain.CourseId;
+import sched.domain.DateRange;
 import sched.domain.Section;
 import sched.domain.StudentFilters;
 import sched.solver.Problem;
@@ -47,15 +48,18 @@ final class DropSearch {
     private final SectionCost cost;
     private final Ranking ranking;
     private final StudentFilters filters;
+    private final DateRange period;
 
     /**
      * @param requested los cursos pedidos, en el orden en que los pidió el estudiante
      * @param candidates los grupos candidatos de todos los cursos pedidos, en su orden original (por curso e id)
      * @param cost costo de la búsqueda principal y de la final (no de las comprobaciones)
      * @param ranking criterios de orden de esas mismas búsquedas; {@code null} = ninguno
+     * @param period fechas de los grupos con fechas de todo el catálogo ({@code null} si no hay), ver {@link Problem#period()}
      */
     DropSearch(Solver solver, Deadline deadline, Effort effort, List<CourseId> requested, List<Section> candidates,
-            int maxResults, SectionCost cost, Ranking ranking, StudentFilters filters) {
+            int maxResults, SectionCost cost, Ranking ranking, StudentFilters filters,
+            DateRange period) {
         this.solver = solver;
         this.deadline = deadline;
         this.effort = effort;
@@ -65,6 +69,7 @@ final class DropSearch {
         this.cost = cost;
         this.ranking = ranking;
         this.filters = filters;
+        this.period = period;
     }
 
     /**
@@ -118,7 +123,8 @@ final class DropSearch {
     private SearchResult searchFor(List<CourseId> courses, List<Section> sections) {
         // idOrdered: openSectionsOf entrega los grupos de cada curso ordenados por id (ver Problem#idOrdered).
         return effort.record(solver.search(new Problem(
-                courses, sections, maxResults, cost, deadline.remaining(), true, ranking, filters.maxDailyMinutes())));
+                courses, sections, maxResults, cost, deadline.remaining(), true, ranking, filters.maxDailyMinutes(),
+                period)));
     }
 
     /** Decide qué cursos de {@code dropOrder} conservar; el resto de los pedidos son obligatorios. */
@@ -139,7 +145,7 @@ final class DropSearch {
             // Solo existe / no existe: una combinación, sin costo ni ranking.
             SearchResult probed = effort.record(solver.search(new Problem(
                     courses.isEmpty() ? List.of() : orderedLike(courses), candidatesOf(courses), 1,
-                    SectionCost.ZERO, deadline.remaining(), true, null, filters.maxDailyMinutes())));
+                    SectionCost.ZERO, deadline.remaining(), true, null, filters.maxDailyMinutes(), period)));
             if (!probed.results().isEmpty()) {
                 return PriorityDrop.Verdict.FITS;
             }
