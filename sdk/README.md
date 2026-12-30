@@ -41,7 +41,7 @@ puede hacer `SELECT` sobre ellas. Las lecturas de un ciclo ocurren en **una sola
 
 | Vista | Columnas | Una fila por |
 |---|---|---|
-| `sdk_grupos` | `section_id`, `course_id`, `capacity`, `available_seats`, `shift`, `campus`, `day` (1 lunes a 7 domingo), `start_minute`, `end_minute` y, **opcional**, `no_schedule` (0 o 1) | franja horaria de cada grupo (un grupo sin horario marcado: una sola fila) |
+| `sdk_grupos` | `section_id`, `course_id`, `capacity`, `available_seats`, `shift`, `campus`, `day` (1 lunes a 7 domingo), `start_minute`, `end_minute` y, **opcionales**, `no_schedule` (0 o 1), `start_date` y `end_date` (`DATE`) | franja horaria de cada grupo (un grupo sin horario marcado: una sola fila) |
 | `sdk_asignaturas` | `course_id`, `credits` | asignatura con grupos |
 | `sdk_reglas` | `max_credits` (0 = sin tope) | periodo activo |
 | `sdk_grupos_cambios` | las de `sdk_grupos` más `updated_at` (la última modificación del grupo) | franja horaria de cada grupo (solo para el modo incremental) |
@@ -69,9 +69,30 @@ a `SDK_SQL_GRUPOS` y a `SDK_SQL_CAMBIOS`. Actualice primero el SDK y después la
 Si cambia una vista con el SDK encendido, en PostgreSQL puede fallar **un ciclo** (aviso `cached plan must not change result type`): el SDK abre
 otra conexión y sigue solo.
 
+### Grupos con fechas (parte del periodo)
+
+Un grupo que dura medio semestre o un módulo lleva las columnas **opcionales** `start_date` y `end_date` en `sdk_grupos` **y**
+en `sdk_grupos_cambios`: el primer y el último día de clases, ambos incluidos, de tipo `DATE`
+([ADR 0025](../docs/adr/0025-grupos-con-fechas.md); la regla de cruce está en
+[el contrato](../docs/contrato-institucion.md#grupos-que-duran-solo-parte-del-periodo)).
+
+| `start_date` y `end_date` | Qué hace el SDK |
+|---|---|
+| no existen las columnas, o las dos `NULL` | el grupo dura todo el periodo, como siempre |
+| las dos, con inicio anterior o igual al fin | las envía al motor como `AAAA-MM-DD` |
+| solo una, inicio posterior al fin, o un año fuera de 1 a 9999 | descarta el grupo y avisa |
+| distintas entre filas del mismo grupo | descarta el grupo y avisa |
+
+- **Sin corrimientos de zona horaria:** se leen como fechas de calendario (`LocalDate`), no como instantes. `SDK_DB_ZONA` solo
+  afecta a `updated_at`. En Oracle, cuyo `DATE` también guarda la hora, la hora se ignora.
+- **Cambiar las fechas** de un grupo debe actualizar su `updated_at`, como cualquier otro cambio: la huella solo mira qué grupos
+  hay (no mira franjas, sede ni fechas). Si no se actualiza, se ve en la lectura completa periódica.
+- Las vistas sin las columnas **siguen funcionando sin configurar nada**. Si usa consultas propias, agregue las dos a
+  `SDK_SQL_GRUPOS` y a `SDK_SQL_CAMBIOS`. Actualice primero el motor, después el SDK y por último las vistas.
+
 Una universidad real puede apuntar a **sus propias tablas** sin tocar el código: basta darle al SDK sus tres consultas
 (`SDK_SQL_GRUPOS`, `SDK_SQL_ASIGNATURAS`, `SDK_SQL_REGLAS`) con **las mismas columnas** (se leen por nombre; `shift` y
-`campus` pueden ser `NULL`, y `no_schedule` es opcional). Para el modo incremental, además `SDK_SQL_CAMBIOS` (igual que grupos, más `updated_at`, con
+`campus` pueden ser `NULL`, y `no_schedule`, `start_date` y `end_date` son opcionales). Para el modo incremental, además `SDK_SQL_CAMBIOS` (igual que grupos, más `updated_at`, con
 `WHERE updated_at > ?`; el SDK lee `updated_at` para medir el retraso de publicación y, si una consulta propia no la trae, solo se deja de medir) y `SDK_SQL_HUELLAS` (`group_count, group_id_hash, credits_hash, max_credits` y `db_now`, la hora
 de la base: `now()`). Si cambia las tres primeras y no estas dos, el SDK lee todo cada vez (modo `completa`) y lo avisa; **salvo** en
 MySQL/MariaDB, SQL Server y Oracle (y en PostgreSQL con `SDK_HUELLA_MODO=java`), donde la huella la calcula el SDK con tus consultas de grupos,

@@ -25,10 +25,16 @@ CREATE TABLE grupos (
     sede           VARCHAR(64) NULL,
     -- 1 = grupo sin horario a propósito (virtual asincrónico, ADR 0022): no tiene filas en horarios.
     sin_horario    BIT         NOT NULL DEFAULT 0,
+    -- Primer y último día de clases, ambos incluidos, de un grupo que dura solo parte del periodo (ADR 0025).
+    -- NULL las dos = todo el periodo.
+    fecha_inicio   DATE        NULL,
+    fecha_fin      DATE        NULL,
     -- Última modificación, en UTC y con precisión de 100 ns (DATETIME2). SQL Server no la actualiza sola: la API de la
     -- universidad (o un disparador propio) debe poner SYSUTCDATETIME() en cada cambio del grupo. Si su tabla ya tiene
     -- otra columna de "última modificación", úsela en la vista (convertida a UTC si es hora local).
     actualizado_en DATETIME2(6) NOT NULL DEFAULT SYSUTCDATETIME(),
+    CHECK ((fecha_inicio IS NULL AND fecha_fin IS NULL)
+        OR (fecha_inicio IS NOT NULL AND fecha_fin IS NOT NULL AND fecha_inicio <= fecha_fin)),
     CHECK (cupo_libre >= 0 AND cupo_libre <= cupo_total)
 );
 CREATE INDEX grupos_asignatura ON grupos (asignatura);

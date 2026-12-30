@@ -1,5 +1,6 @@
 package sched.sdk.dominio;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -17,7 +18,7 @@ import java.util.Map;
 public final class ConstructorDeFoto {
 
     private record Acumulado(String curso, Integer cupo, Integer libres, String jornada, String sede, int sinHorario,
-                             List<Franja> franjas, List<String> problemas) {
+                             LocalDate fechaInicio, LocalDate fechaFin, List<Franja> franjas, List<String> problemas) {
     }
 
     private final Map<String, Acumulado> porGrupo = new LinkedHashMap<>();
@@ -30,13 +31,16 @@ public final class ConstructorDeFoto {
         int marca = fila.sinHorario() == null ? 0 : fila.sinHorario();
         if (acumulado == null) {
             acumulado = new Acumulado(fila.idCurso(), fila.cupo(), fila.cuposLibres(),
-                    fila.jornada(), fila.sede(), marca, new ArrayList<>(), new ArrayList<>());
+                    fila.jornada(), fila.sede(), marca,
+                    fila.fechaInicio(), fila.fechaFin(), new ArrayList<>(), new ArrayList<>());
             porGrupo.put(fila.idGrupo(), acumulado);
         } else if (!java.util.Objects.equals(acumulado.curso(), fila.idCurso())
                 || !java.util.Objects.equals(acumulado.cupo(), fila.cupo())
                 || !java.util.Objects.equals(acumulado.libres(), fila.cuposLibres())
                 || !java.util.Objects.equals(acumulado.jornada(), fila.jornada())
-                || !java.util.Objects.equals(acumulado.sede(), fila.sede())) {
+                || !java.util.Objects.equals(acumulado.sede(), fila.sede())
+                || !java.util.Objects.equals(acumulado.fechaInicio(), fila.fechaInicio())
+                || !java.util.Objects.equals(acumulado.fechaFin(), fila.fechaFin())) {
             acumulado.problemas().add("las filas del grupo no coinciden entre sí");
         } else if (acumulado.sinHorario() != marca) {
             acumulado.problemas().add("las filas del grupo tienen marcas no_schedule distintas");
@@ -91,7 +95,8 @@ public final class ConstructorDeFoto {
                     problema = "cupo nulo";
                 } else {
                     grupo = new Grupo(id, acumulado.curso(), acumulado.cupo(), acumulado.libres(),
-                            acumulado.jornada(), acumulado.sede(), acumulado.franjas());
+                            acumulado.jornada(), acumulado.sede(), acumulado.franjas(),
+                            acumulado.fechaInicio(), acumulado.fechaFin());
                     problema = grupo.problema();
                 }
             }

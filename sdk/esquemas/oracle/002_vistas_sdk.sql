@@ -6,6 +6,7 @@
 --   day                          1 = lunes ... 7 = domingo
 --   start_minute, end_minute     minutos desde la medianoche (0..1440)
 --   no_schedule                  OPCIONAL, 0/1: 1 = sin horario a propósito (day, start_minute y end_minute nulos)
+--   start_date, end_date         OPCIONALES, DATE: primer y último día de clases (NULL las dos = todo el periodo)
 -- Cada sentencia termina en punto y coma (sin "/"): el SDK no ejecuta PL/SQL.
 
 -- Una fila POR FRANJA HORARIA de cada grupo del periodo activo. Un grupo sin horario aparece (en una sola fila, con la
@@ -20,7 +21,9 @@ SELECT g.codigo     AS section_id,
        h.dia        AS day,
        TO_NUMBER(SUBSTR(h.hora_inicio, 1, 2)) * 60 + TO_NUMBER(SUBSTR(h.hora_inicio, 4, 2)) AS start_minute,
        TO_NUMBER(SUBSTR(h.hora_fin, 1, 2)) * 60 + TO_NUMBER(SUBSTR(h.hora_fin, 4, 2))       AS end_minute,
-       g.sin_horario AS no_schedule
+       g.sin_horario AS no_schedule,
+       g.fecha_inicio AS start_date,
+       g.fecha_fin    AS end_date
 FROM grupos g
 JOIN periodos p ON p.codigo = g.periodo AND p.activo = 1
 LEFT JOIN horarios h ON h.grupo = g.codigo

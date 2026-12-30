@@ -6,6 +6,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HashMap;
@@ -31,7 +32,9 @@ import sched.sdk.dominio.FotoCatalogo;
  * <ul>
  *   <li>grupos: {@code section_id, course_id, capacity, available_seats, shift, campus, day, start_minute, end_minute},
  *       una fila por franja horaria, y la columna <b>opcional</b> {@code no_schedule} (0/1; ADR 0022): con 1, el grupo no
- *       tiene horario (virtual) y llega en una sola fila con {@code day, start_minute, end_minute} nulos;</li>
+ *       tiene horario (virtual) y llega en una sola fila con {@code day, start_minute, end_minute} nulos; y las columnas
+ *       <b>opcionales</b> {@code start_date, end_date} (tipo DATE; ADR 0025): primer y último día de un grupo que dura solo
+ *       parte del periodo;</li>
  *   <li>asignaturas: {@code course_id, credits};</li>
  *   <li>reglas: {@code max_credits} (una fila; ninguna = sin tope);</li>
  *   <li>solo para la lectura incremental: <b>cambios</b>, igual que grupos pero con un parámetro {@code ?} (una marca de
@@ -49,8 +52,8 @@ import sched.sdk.dominio.FotoCatalogo;
 public final class FuenteJdbc implements FuenteAcademica, OrigenIncremental, AutoCloseable {
 
     /**
-     * {@code SELECT *} y no la lista de columnas: {@code no_schedule} es opcional, y así las vistas que no la tienen siguen
-     * funcionando sin configurar nada. Las columnas se leen por nombre.
+     * {@code SELECT *} y no la lista de columnas: {@code no_schedule}, {@code start_date} y {@code end_date} son opcionales, y
+     * así las vistas que no las tienen siguen funcionando sin configurar nada. Las columnas se leen por nombre.
      */
     public static final String SQL_GRUPOS = "SELECT * FROM sdk_grupos";
     public static final String SQL_ASIGNATURAS = "SELECT course_id, credits FROM sdk_asignaturas";
@@ -191,9 +194,9 @@ public final class FuenteJdbc implements FuenteAcademica, OrigenIncremental, Aut
                 dialecto.fijarMarca(p, 1, desde, zona);
                 try (ResultSet r = p.executeQuery()) {
                     int columnaMarca = metricas == Metricas.NINGUNA ? 0 : columna(r, "updated_at");
-                    int columnaSinHorario = columna(r, "no_schedule");
+                    Opcionales opcionales = Opcionales.de(r);
                     while (r.next()) {
-                        FilaGrupo fila = fila(r, columnaSinHorario);
+                        FilaGrupo fila = fila(r, opcionales);
                         constructor.agregar(fila);
                         if (columnaMarca > 0) {
                             Instant marcaGrupo = dialecto.leerMarca(r, columnaMarca, zona);
@@ -238,9 +241,9 @@ public final class FuenteJdbc implements FuenteAcademica, OrigenIncremental, Aut
         // PreparedStatement (y no Statement): el driver los prepara en el servidor tras unos usos y se ahorra
         // planificar las vistas en cada ciclo.
         try (PreparedStatement p = preparar(c, sqlGrupos); ResultSet r = p.executeQuery()) {
-            int columnaSinHorario = columna(r, "no_schedule");
+            Opcionales opcionales = Opcionales.de(r);
             while (r.next()) {
-                constructor.agregar(fila(r, columnaSinHorario));
+                constructor.agregar(fila(r, opcionales));
                 filas++;
             }
         }
@@ -339,12 +342,28 @@ public final class FuenteJdbc implements FuenteAcademica, OrigenIncremental, Aut
         return 0;
     }
 
-    /** @param columnaSinHorario posición de {@code no_schedule}, o 0 si la consulta no la trae */
-    private static FilaGrupo fila(ResultSet r, int columnaSinHorario) throws SQLException {
+    /** Posiciones (desde 1) de las columnas opcionales de grupos, o 0 si la consulta no la trae. */
+    private record Opcionales(int sinHorario, int fechaInicio, int fechaFin) {
+
+        static Opcionales de(ResultSet r) throws SQLException {
+            return new Opcionales(columna(r, "no_schedule"), columna(r, "start_date"), columna(r, "end_date"));
+        }
+    }
+
+    private static FilaGrupo fila(ResultSet r, Opcionales opcionales) throws SQLException {
         return new FilaGrupo(r.getString("section_id"), r.getString("course_id"), entero(r, "capacity"),
                 entero(r, "available_seats"), r.getString("shift"), r.getString("campus"), entero(r, "day"),
                 entero(r, "start_minute"), entero(r, "end_minute"),
-                columnaSinHorario == 0 ? null : marcaSinHorario(r.getObject(columnaSinHorario)));
+                opcionales.sinHorario() == 0 ? null : marcaSinHorario(r.getObject(opcionales.sinHorario())),
+                fecha(r, opcionales.fechaInicio()), fecha(r, opcionales.fechaFin()));
+    }
+
+    /**
+     * Una columna DATE como fecha de calendario, sin pasar por un instante: así la zona horaria de la base, de la sesión o de
+     * este equipo no puede correrla un día. En Oracle, cuyo DATE trae hora, la hora se descarta.
+     */
+    private static LocalDate fecha(ResultSet r, int columna) throws SQLException {
+        return columna == 0 ? null : r.getObject(columna, LocalDate.class);
     }
 
     /**

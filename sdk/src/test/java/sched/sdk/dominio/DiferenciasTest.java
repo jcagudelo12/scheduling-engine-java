@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -124,6 +125,17 @@ class DiferenciasTest {
             resultado = resultado.aplicar(c);
         }
         assertEquals(despues, resultado);
+    }
+
+    @Test
+    void cambiarSoloLasFechasEsUnaActualizacionYElCupoSigueSiendoUnCambioDeCupos() {
+        Grupo todo = grupo("A", 5);
+        Grupo mitad = new Grupo("A", "MAT1", 30, 5, "diurna", "Norte", todo.franjas(),
+                LocalDate.of(2027, 1, 18), LocalDate.of(2027, 3, 14));
+        assertEquals(List.of(new Cambio.GrupoActualizado(mitad)), cambios(foto(0, Map.of(), todo), foto(0, Map.of(), mitad)));
+        assertEquals(List.of(new Cambio.GrupoActualizado(todo)), cambios(foto(0, Map.of(), mitad), foto(0, Map.of(), todo)));
+        assertEquals(List.of(new Cambio.CuposCambiados("A", 4)),
+                cambios(foto(0, Map.of(), mitad), foto(0, Map.of(), mitad.conCuposLibres(4))));
     }
 
     @Test

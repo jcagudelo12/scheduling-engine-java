@@ -25,10 +25,16 @@ CREATE TABLE grupos (
     sede           VARCHAR2(64),
     -- 1 = grupo sin horario a propósito (virtual asincrónico, ADR 0022): no tiene filas en horarios.
     sin_horario    NUMBER(1)    DEFAULT 0 NOT NULL CHECK (sin_horario IN (0, 1)),
+    -- Primer y último día de clases, ambos incluidos, de un grupo que dura solo parte del periodo (ADR 0025).
+    -- NULL las dos = todo el periodo.
+    fecha_inicio   DATE,
+    fecha_fin      DATE,
     -- Última modificación, en UTC y con microsegundos. Oracle no la actualiza sola: la API de la universidad (o un
     -- disparador propio) debe ponerla en cada cambio del grupo. Si su tabla ya tiene otra columna de "última
     -- modificación", úsela en la vista (convertida a UTC si es hora local).
     actualizado_en TIMESTAMP(6) DEFAULT CAST(SYS_EXTRACT_UTC(SYSTIMESTAMP) AS TIMESTAMP) NOT NULL,
+    CHECK ((fecha_inicio IS NULL AND fecha_fin IS NULL)
+        OR (fecha_inicio IS NOT NULL AND fecha_fin IS NOT NULL AND fecha_inicio <= fecha_fin)),
     CHECK (cupo_libre >= 0 AND cupo_libre <= cupo_total)
 );
 CREATE INDEX grupos_asignatura ON grupos (asignatura);

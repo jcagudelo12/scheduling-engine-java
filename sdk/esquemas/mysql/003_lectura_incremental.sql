@@ -16,7 +16,9 @@ SELECT g.codigo     AS section_id,
        CAST(HOUR(h.hora_inicio) * 60 + MINUTE(h.hora_inicio) AS SIGNED) AS start_minute,
        CAST(HOUR(h.hora_fin) * 60 + MINUTE(h.hora_fin) AS SIGNED)       AS end_minute,
        g.actualizado_en AS updated_at,
-       CAST(g.sin_horario AS SIGNED) AS no_schedule
+       CAST(g.sin_horario AS SIGNED) AS no_schedule,
+       g.fecha_inicio AS start_date,
+       g.fecha_fin    AS end_date
 FROM grupos g
 JOIN periodos p ON p.codigo = g.periodo AND p.activo = 1
 LEFT JOIN horarios h ON h.grupo = g.codigo

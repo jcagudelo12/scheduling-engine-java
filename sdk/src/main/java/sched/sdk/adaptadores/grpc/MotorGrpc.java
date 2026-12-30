@@ -176,6 +176,9 @@ public final class MotorGrpc implements Motor {
         if (g.sede() != null) {
             s.setCampus(g.sede());
         }
+        if (g.fechaInicio() != null && g.fechaFin() != null) {
+            s.setStartDate(g.fechaInicio().toString()).setEndDate(g.fechaFin().toString());   // AAAA-MM-DD
+        }
         return s.build();
     }
 

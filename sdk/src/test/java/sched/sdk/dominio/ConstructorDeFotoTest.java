@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -131,5 +132,65 @@ class ConstructorDeFotoTest {
         assertTrue(c.construir().grupos().isEmpty());
         assertEquals(2, c.descartados().size());
         assertTrue(c.descartados().stream().allMatch(d -> d.contains("no_schedule debe ser 0 o 1")), c.descartados().toString());
+    }
+
+    // ---- Grupos con fechas (ADR 0025) ----
+
+    private static final LocalDate ENERO = LocalDate.of(2027, 1, 18);
+    private static final LocalDate MARZO = LocalDate.of(2027, 3, 14);
+
+    private static FilaGrupo conFechas(String grupo, int dia, LocalDate inicio, LocalDate fin) {
+        return new FilaGrupo(grupo, "MAT1", 30, 12, null, null, dia, 0, 60, null, inicio, fin);
+    }
+
+    @Test
+    void lasFechasDelGrupoSeConservanYUnSoloDiaEsValido() {
+        ConstructorDeFoto c = new ConstructorDeFoto()
+                .agregar(conFechas("G1", 1, ENERO, MARZO))
+                .agregar(conFechas("G1", 3, ENERO, MARZO))
+                .agregar(conFechas("un-dia", 1, ENERO, ENERO))
+                .agregar(fila("todo", 1, 0, 60));
+        FotoCatalogo foto = c.construir();
+        assertEquals(ENERO, foto.grupos().get("G1").fechaInicio());
+        assertEquals(MARZO, foto.grupos().get("G1").fechaFin());
+        assertEquals(ENERO, foto.grupos().get("un-dia").fechaFin());
+        assertNull(foto.grupos().get("todo").fechaInicio());
+        assertNull(foto.grupos().get("todo").fechaFin());
+        assertTrue(c.descartados().isEmpty(), c.descartados().toString());
+    }
+
+    @Test
+    void unGrupoVirtualTambienPuedeTenerFechas() {
+        ConstructorDeFoto c = new ConstructorDeFoto()
+                .agregar(new FilaGrupo("V1", "MAT1", 30, 12, null, null, null, null, null, 1, ENERO, MARZO));
+        assertEquals(MARZO, c.construir().grupos().get("V1").fechaFin());
+    }
+
+    @Test
+    void fechasIncompletasAlRevesOFueraDeRangoSeDescartan() {
+        ConstructorDeFoto c = new ConstructorDeFoto()
+                .agregar(conFechas("solo-inicio", 1, ENERO, null))
+                .agregar(conFechas("solo-fin", 1, null, MARZO))
+                .agregar(conFechas("al-reves", 1, MARZO, ENERO))
+                .agregar(conFechas("enorme", 1, ENERO, LocalDate.of(10000, 1, 1)))
+                .agregar(conFechas("antigua", 1, LocalDate.of(0, 12, 31), MARZO));
+        assertTrue(c.construir().grupos().isEmpty());
+        assertEquals(5, c.descartados().size(), c.descartados().toString());
+        assertTrue(c.descartados().get(0).contains("van las dos o ninguna"), c.descartados().get(0));
+        assertTrue(c.descartados().get(2).contains("posterior"), c.descartados().get(2));
+    }
+
+    @Test
+    void lasFilasDeUnGrupoDebenCoincidirEnLasFechas() {
+        ConstructorDeFoto c = new ConstructorDeFoto()
+                .agregar(conFechas("inicio", 1, ENERO, MARZO))
+                .agregar(conFechas("inicio", 2, ENERO.plusDays(1), MARZO))
+                .agregar(conFechas("fin", 1, ENERO, MARZO))
+                .agregar(conFechas("fin", 2, ENERO, MARZO.plusDays(1)))
+                .agregar(conFechas("falta", 1, ENERO, MARZO))
+                .agregar(conFechas("falta", 2, null, null));
+        assertTrue(c.construir().grupos().isEmpty());
+        assertEquals(3, c.descartados().size(), c.descartados().toString());
+        assertTrue(c.descartados().stream().allMatch(d -> d.contains("no coinciden")), c.descartados().toString());
     }
 }

@@ -16,7 +16,9 @@ SELECT g.codigo     AS section_id,
        DATEPART(HOUR, h.hora_inicio) * 60 + DATEPART(MINUTE, h.hora_inicio) AS start_minute,
        DATEPART(HOUR, h.hora_fin) * 60 + DATEPART(MINUTE, h.hora_fin)       AS end_minute,
        g.actualizado_en AS updated_at,
-       CAST(g.sin_horario AS INT) AS no_schedule
+       CAST(g.sin_horario AS INT) AS no_schedule,
+       g.fecha_inicio AS start_date,
+       g.fecha_fin    AS end_date
 FROM dbo.grupos g
 JOIN dbo.periodos p ON p.codigo = g.periodo AND p.activo = 1
 LEFT JOIN dbo.horarios h ON h.grupo = g.codigo

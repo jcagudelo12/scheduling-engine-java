@@ -16,6 +16,17 @@ Si ya creó las vistas sin esa columna, **siguen funcionando sin cambiar nada**.
 tablas la forma de marcarlos, vuelva a crear las dos vistas como en `002` y `003`, y vuelva a dar los permisos si su base los
 pierde al recrear una vista. Primero actualice el SDK y después las vistas: un SDK anterior descarta las filas sin franja.
 
+## Grupos que duran solo parte del periodo
+
+`sdk_grupos` y `sdk_grupos_cambios` tienen además dos columnas **opcionales** de tipo `DATE`, `start_date` y `end_date`
+([ADR 0025](../../docs/adr/0025-grupos-con-fechas.md)): primer y último día de clases, ambos incluidos. En estos ejemplos
+salen de `grupos.fecha_inicio` y `grupos.fecha_fin`, con un `CHECK` que exige las dos o ninguna y en orden. Las dos `NULL`
+significan todo el periodo.
+
+Si ya creó las vistas sin esas columnas, **siguen funcionando sin cambiar nada**. Para usarlas, agregue las columnas a su tabla,
+vuelva a crear las dos vistas como en `002` y `003`, y vuelva a dar los permisos si su base los pierde al recrear una vista.
+Actualice primero el motor, después el SDK y por último las vistas.
+
 | Base | Carpeta | Probado con |
 |---|---|---|
 | PostgreSQL | [`university/db/`](../../university/db) (la universidad simulada) | PostgreSQL 17 |
