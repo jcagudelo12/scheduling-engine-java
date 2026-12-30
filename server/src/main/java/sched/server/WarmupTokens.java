@@ -1,13 +1,10 @@
 package sched.server;
 
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
-import java.security.Signature;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +39,7 @@ record WarmupTokens(JwtVerifier verifier, List<String> tokens) {
             header.put("alg", "EdDSA");
             header.put("typ", "JWT");
             header.put("kid", KID);
-            String encodedHeader = b64(json.writeValueAsBytes(header));
+            byte[] headerBytes = json.writeValueAsBytes(header);
             long now = Instant.now().getEpochSecond();
             var tokens = new java.util.ArrayList<String>(subjects.size());
             for (int i = 0; i < subjects.size(); i++) {
@@ -53,19 +50,11 @@ record WarmupTokens(JwtVerifier verifier, List<String> tokens) {
                 payload.put("courses", courses.get(i));
                 payload.put("iat", now);
                 payload.put("exp", now + TTL.getSeconds());
-                String input = encodedHeader + "." + b64(json.writeValueAsBytes(payload));
-                Signature signer = Signature.getInstance("Ed25519");
-                signer.initSign(pair.getPrivate());
-                signer.update(input.getBytes(StandardCharsets.US_ASCII));
-                tokens.add(input + "." + b64(signer.sign()));
+                tokens.add(CompactJws.sign(pair.getPrivate(), headerBytes, json.writeValueAsBytes(payload)));
             }
             return new WarmupTokens(verifier, List.copyOf(tokens));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("no se pudo crear la llave efímera del calentamiento", e);
         }
-    }
-
-    private static String b64(byte[] bytes) {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 }

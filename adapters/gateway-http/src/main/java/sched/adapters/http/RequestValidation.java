@@ -3,6 +3,7 @@ package sched.adapters.http;
 import java.util.List;
 import java.util.Map;
 import sched.adapters.http.CombinationsController.InvalidRequestException;
+import sched.domain.Identifiers;
 
 /** Validación de los campos de entrada: presencia, tamaño y forma de los ids. Lanza {@link InvalidRequestException}. */
 final class RequestValidation {
@@ -22,14 +23,9 @@ final class RequestValidation {
             throw new InvalidRequestException(
                     field + ": supera el máximo de " + limits.maxIdLength() + " caracteres");
         }
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            boolean allowed = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-                    || c == '-' || c == '_' || c == '.';
-            if (!allowed) {
-                throw new InvalidRequestException(
-                        field + ": solo se permiten letras, dígitos, '-', '_' y '.' (sin espacios ni otros símbolos)");
-            }
+        if (!Identifiers.hasOnlySafeChars(value)) {
+            throw new InvalidRequestException(
+                    field + ": solo se permiten letras, dígitos, '-', '_' y '.' (sin espacios ni otros símbolos)");
         }
         return value;
     }

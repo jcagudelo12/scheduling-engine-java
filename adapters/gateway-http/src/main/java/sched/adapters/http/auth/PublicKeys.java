@@ -11,8 +11,8 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import sched.domain.Identifiers;
 
 /**
  * Carga las llaves públicas Ed25519 con que la institución firma los tokens (ADR 0004).
@@ -28,8 +28,8 @@ import java.util.stream.Stream;
  */
 public final class PublicKeys {
 
-    /** Forma permitida de un {@code kid}: se registra en los logs y se compara con la cabecera. */
-    public static final Pattern KID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
+    /** Longitud máxima de un {@code kid}: se registra en los logs y se compara con la cabecera (ver {@link Identifiers}). */
+    static final int MAX_KID_LENGTH = 64;
 
     private static final String BEGIN = "-----BEGIN PUBLIC KEY-----";
     private static final String END = "-----END PUBLIC KEY-----";
@@ -75,7 +75,7 @@ public final class PublicKeys {
     }
 
     private static void add(Map<String, PublicKey> keys, String kid, Path file) {
-        if (!KID.matcher(kid).matches()) {
+        if (!Identifiers.isSafe(kid, MAX_KID_LENGTH)) {
             throw new IllegalArgumentException("kid inválido '" + kid + "' para " + file
                     + " (letras, dígitos, '.', '_' y '-', hasta 64 caracteres)");
         }

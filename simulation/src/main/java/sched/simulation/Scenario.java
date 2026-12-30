@@ -2,15 +2,20 @@ package sched.simulation;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import sched.domain.Course;
 import sched.domain.CourseId;
+import sched.domain.Criterion;
 import sched.domain.EnrollmentRules;
+import sched.domain.Preferences;
 import sched.domain.Section;
 import sched.domain.SectionId;
 import sched.domain.SectionSeats;
 import sched.domain.StudentContext;
+import sched.domain.StudentFilters;
 import sched.domain.StudentId;
 import sched.domain.TimeSlot;
 import sched.domain.Weekday;
@@ -79,6 +84,37 @@ public record Scenario(
         int maxResults = root.has("max_results") ? root.get("max_results").asInt() : 200;
         long catalogSeq = root.has("catalog_seq") ? root.get("catalog_seq").asLong() : 0;
         return new Scenario(maxResults, catalogSeq, sections, courses, rules, students);
+    }
+
+    /**
+     * Una solicitud de {@code students.json} o {@code alternatives.json} del banco: el cuerpo que recibiría la API
+     * ({@code student_id}, {@code eligible_courses}, {@code avoid} y, si los trae, {@code shifts}, {@code campuses} y
+     * {@code allowed}; las horas van en minutos). Lo que la solicitud no dice lo pone quien mide.
+     *
+     * @param criteria criterios de orden de la solicitud; vacía = los de por defecto
+     * @param defaultCriteria los de por defecto, con {@code avoid} antes si la solicitud la trae
+     */
+    public static StudentContext request(JsonNode body, List<Criterion> criteria, List<Criterion> defaultCriteria,
+            Set<Weekday> freeDays, int maxDailyMinutes, int minCredits) {
+        List<CourseId> courses = new ArrayList<>();
+        body.path("eligible_courses").forEach(c -> courses.add(new CourseId(c.asString())));
+        List<TimeSlot> avoid = windows(body.path("avoid"));
+        // Filtros estrictos (ADR 0013), si la solicitud los trae (escenario con --jornada-sede).
+        Set<String> shifts = new HashSet<>();
+        body.path("shifts").forEach(n -> shifts.add(n.asString()));
+        Set<String> campuses = new HashSet<>();
+        body.path("campuses").forEach(n -> campuses.add(n.asString()));
+        return new StudentContext(new StudentId(body.get("student_id").asString()), courses, new Preferences(avoid),
+                new StudentFilters(shifts, campuses, windows(body.path("allowed")), freeDays, maxDailyMinutes,
+                        minCredits),
+                criteria.isEmpty() ? Criterion.whenAbsent(defaultCriteria, !avoid.isEmpty()) : criteria);
+    }
+
+    private static List<TimeSlot> windows(JsonNode nodes) {
+        List<TimeSlot> windows = new ArrayList<>();
+        nodes.forEach(w -> windows.add(TimeSlot.of(Weekday.valueOf(w.get("day").asString().toUpperCase(Locale.ROOT)),
+                w.get("start_minute").asInt(), w.get("end_minute").asInt()).orElseThrow()));
+        return windows;
     }
 
     private static TimeSlot parseSlot(JsonNode slot, String sectionId) {

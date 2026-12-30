@@ -17,6 +17,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import sched.domain.Identifiers;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -38,7 +39,7 @@ final class DevAuth {
      * {@code dir}. El motor carga la pública por su nombre: {@code SCHED_JWT_PUBLIC_KEYS=<dir>}.
      */
     static void keygen(Path dir, String kid) throws IOException, GeneralSecurityException {
-        if (!kid.matches("[A-Za-z0-9._-]{1,64}")) {
+        if (!Identifiers.isSafe(kid, 64)) {
             throw new IllegalArgumentException("kid inválido: use letras, dígitos, '.', '_' y '-' (hasta 64)");
         }
         Files.createDirectories(dir);

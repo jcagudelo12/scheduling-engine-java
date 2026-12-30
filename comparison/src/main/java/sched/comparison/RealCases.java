@@ -4,9 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Random;
 import java.util.Set;
 import sched.adapters.inmemory.InMemoryCatalogLog;
@@ -16,14 +14,7 @@ import sched.application.CatalogReplica;
 import sched.application.GenerateCombinations;
 import sched.application.IngestCatalog;
 import sched.application.IngestState;
-import sched.domain.CourseId;
 import sched.domain.Criterion;
-import sched.domain.Preferences;
-import sched.domain.StudentContext;
-import sched.domain.StudentFilters;
-import sched.domain.StudentId;
-import sched.domain.TimeSlot;
-import sched.domain.Weekday;
 import sched.simulation.Scenario;
 import sched.solver.ForwardCheckingSolver;
 import sched.solver.Problem;
@@ -76,7 +67,8 @@ final class RealCases {
                 new GenerateCombinations(recorder, replica, maxResults, Duration.ofMillis(500));
         for (JsonNode body : students.subList(0, Math.min(limit, students.size()))) {
             try {
-                generate.execute(student(body, criteria, maxDayMinutes));
+                generate.execute(Scenario.request(
+                        body, criteria, List.of(Criterion.SEATS), Set.of(), maxDayMinutes, 0));
             } catch (AppException e) {
                 // Solicitud que el motor rechaza antes de buscar (por ejemplo, demasiados créditos): no es un caso.
             }
@@ -96,25 +88,5 @@ final class RealCases {
         return samples.stream()
                 .sorted(java.util.Comparator.comparingLong(Sample::nodes).reversed())
                 .limit(count).map(Sample::problem).toList();
-    }
-
-    private static StudentContext student(JsonNode body, List<Criterion> criteria, int maxDayMinutes) {
-        List<CourseId> courses = new ArrayList<>();
-        body.path("eligible_courses").forEach(c -> courses.add(new CourseId(c.asString())));
-        List<TimeSlot> avoid = windows(body.path("avoid"));
-        Set<String> shifts = new HashSet<>();
-        body.path("shifts").forEach(n -> shifts.add(n.asString()));
-        Set<String> campuses = new HashSet<>();
-        body.path("campuses").forEach(n -> campuses.add(n.asString()));
-        return new StudentContext(new StudentId(body.get("student_id").asString()), courses, new Preferences(avoid),
-                new StudentFilters(shifts, campuses, windows(body.path("allowed")), Set.of(), maxDayMinutes, 0),
-                criteria.isEmpty() ? Criterion.whenAbsent(List.of(Criterion.SEATS), !avoid.isEmpty()) : criteria);
-    }
-
-    private static List<TimeSlot> windows(JsonNode nodes) {
-        List<TimeSlot> windows = new ArrayList<>();
-        nodes.forEach(w -> windows.add(TimeSlot.of(Weekday.valueOf(w.get("day").asString().toUpperCase(Locale.ROOT)),
-                w.get("start_minute").asInt(), w.get("end_minute").asInt()).orElseThrow()));
-        return windows;
     }
 }
