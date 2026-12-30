@@ -117,9 +117,9 @@ def test_la_migracion_005_conserva_los_datos_y_los_permisos(cfg, tmp_path, monke
 
     lector = f"host={cfg.db_host} port={cfg.db_puerto} dbname={cfg.db_nombre} user={cfg.sdk_usuario} password={cfg.sdk_clave}"
     with psycopg.connect(lector) as con:
-        esperada = [("mat-a", "mat", 30, 7, None, None, 1, 480, 600, 0)]
+        esperada = [("mat-a", "mat", 30, 7, None, None, 1, 480, 600, 0, None, None)]   # 007 agrega las dos fechas
         assert con.execute("SELECT * FROM sdk_grupos").fetchall() == esperada
         cambios = con.execute("SELECT * FROM sdk_grupos_cambios")
-        assert [c.name for c in cambios.description][-2:] == ["updated_at", "no_schedule"]
+        assert [c.name for c in cambios.description][-4:] == ["updated_at", "no_schedule", "start_date", "end_date"]
         assert len(cambios.fetchall()) == 1
         assert con.execute("SELECT group_count FROM sdk_huellas").fetchone()[0] == 1

@@ -228,9 +228,11 @@ de 0 si algo falla (y muestra el registro de cada servicio). Comprueba, en este 
 6. Un **tope de créditos propio** de un estudiante, fijado por la administración y menor que lo que suman sus asignaturas, llega al
    motor en su token (`422 credit_limit_exceeded`); al quitarlo vuelven las combinaciones
    ([ADR 0024](docs/adr/0024-tope-de-creditos-por-estudiante.md)).
-7. El **flujo del estudiante**: login → combinaciones → inscripción de la combinación en la universidad; el motor ve los cupos agotados;
+7. Dos grupos a la **misma hora en mitades distintas** del periodo: el motor los ofrece juntos y la universidad deja inscribirlos; al
+   quitar las fechas, los dos los tratan como un cruce ([ADR 0025](docs/adr/0025-grupos-con-fechas.md)).
+8. El **flujo del estudiante**: login → combinaciones → inscripción de la combinación en la universidad; el motor ve los cupos agotados;
    otro estudiante que intenta los mismos grupos recibe `sin_cupo` y no queda inscrito en nada.
-8. El SDK publica sus [métricas](sdk/README.md#métricas-para-prometheus).
+9. El SDK publica sus [métricas](sdk/README.md#métricas-para-prometheus).
 
 Se ejecuta también en la integración continua (trabajo `e2e` de [`ci.yml`](.github/workflows/ci.yml)), después de construir las imágenes.
 

@@ -2,7 +2,7 @@
 
 Este módulo no sabe de HTTP: los errores dicen el MOTIVO (`Motivo`) y la capa web (app/main.py) lo traduce a un estado HTTP."""
 from collections import defaultdict
-from datetime import time
+from datetime import date, time
 from enum import Enum
 
 from psycopg.errors import UniqueViolation
@@ -74,7 +74,7 @@ def inscripciones_de(con, estudiante: str) -> dict:
     """«Mis inscripciones»: el periodo activo (o None), los créditos, el tope que rige para el estudiante y cada inscripción
     con su horario, en 2 consultas."""
     filas = con.execute(
-        """SELECT i.grupo, g.asignatura, a.nombre AS asignatura_nombre, a.creditos, g.jornada, g.sede, g.sin_horario, i.creada_en, """
+        """SELECT i.grupo, g.asignatura, a.nombre AS asignatura_nombre, a.creditos, g.jornada, g.sede, g.sin_horario, g.fecha_inicio, g.fecha_fin, i.creada_en, """
         + _HORARIO_JSON.format(g="i.grupo") + """
            FROM inscripciones i JOIN grupos g ON g.codigo = i.grupo JOIN asignaturas a ON a.codigo = g.asignatura
            WHERE i.estudiante = %s ORDER BY g.asignatura""", (estudiante,)).fetchall()
@@ -92,15 +92,35 @@ def grupos_de_asignatura(con, codigo: str) -> dict:
     if not a:
         raise ErrorNegocio(Motivo.NO_EXISTE, f"La asignatura {codigo} no existe.")
     grupos = con.execute(
-        """SELECT g.codigo, g.cupo_total, g.cupo_libre, g.jornada, g.sede, g.sin_horario, """ + _HORARIO_JSON.format(g="g.codigo") + """
+        """SELECT g.codigo, g.cupo_total, g.cupo_libre, g.jornada, g.sede, g.sin_horario, g.fecha_inicio, g.fecha_fin,
+                  """ + _HORARIO_JSON.format(g="g.codigo") + """
            FROM grupos g JOIN periodos p ON p.codigo = g.periodo AND p.activo
            WHERE g.asignatura = %s ORDER BY g.codigo""", (codigo,)).fetchall()
     return {**a, "grupos": grupos}
 
 
-def _chocan(a: list[tuple], b: list[tuple]) -> bool:
-    """¿Alguna franja (dia, inicio, fin) de `a` se cruza con alguna de `b`?"""
-    return any(d1 == d2 and i1 < f2 and i2 < f1 for d1, i1, f1 in a for d2, i2, f2 in b)
+def _hay_fecha_comun_en(dia: int, fechas_a: tuple[date, date] | None, fechas_b: tuple[date, date] | None) -> bool:
+    """¿Los dos grupos comparten al menos una fecha que caiga en ese día de la semana (1 = lunes ... 7 = domingo)? Cada
+    rango es (primer día, último día), ambos incluidos; None = el grupo dura todo el periodo (ADR 0025)."""
+    rangos = [r for r in (fechas_a, fechas_b) if r]
+    if not rangos:
+        return True
+    desde = max(inicio for inicio, _ in rangos)
+    hasta = min(fin for _, fin in rangos)
+    # Días que faltan desde `desde` hasta el primer `dia`: si ese día todavía está dentro del rango común, hay coincidencia.
+    return (dia - desde.isoweekday()) % 7 <= (hasta - desde).days
+
+
+def _chocan(a: list[tuple], b: list[tuple], fechas_a: tuple[date, date] | None = None,
+            fechas_b: tuple[date, date] | None = None) -> bool:
+    """¿Alguna franja (dia, inicio, fin) de `a` se cruza con alguna de `b` en un día en que los dos grupos tienen clase? Es la
+    misma regla de cruce del motor."""
+    return any(d1 == d2 and i1 < f2 and i2 < f1 and _hay_fecha_comun_en(d1, fechas_a, fechas_b)
+               for d1, i1, f1 in a for d2, i2, f2 in b)
+
+
+def _fechas(grupo: dict) -> tuple[date, date] | None:
+    return (grupo["fecha_inicio"], grupo["fecha_fin"]) if grupo["fecha_inicio"] else None
 
 
 def _inscribir_ordenados(con, estudiante: str, grupos: list[str], en_lote: bool) -> tuple[list[dict], int]:
@@ -127,12 +147,12 @@ def _inscribir_ordenados(con, estudiante: str, grupos: list[str], en_lote: bool)
     if not est:
         raise falla(ErrorNegocio(Motivo.NO_EXISTE, "El estudiante no existe.", "estudiante_no_existe"), grupos[0])
     existentes = {f["codigo"]: f for f in con.execute(
-        """SELECT g.codigo, g.asignatura, g.periodo, g.cupo_libre, a.creditos
+        """SELECT g.codigo, g.asignatura, g.periodo, g.cupo_libre, g.fecha_inicio, g.fecha_fin, a.creditos
            FROM grupos g JOIN asignaturas a ON a.codigo = g.asignatura
            WHERE g.codigo = ANY(%s) ORDER BY g.codigo COLLATE "C" FOR UPDATE OF g""", (grupos,)).fetchall()}
     activo = con.execute("SELECT codigo, max_creditos FROM periodos WHERE activo").fetchone()
     previas = con.execute(
-        """SELECT i.grupo, x.asignatura, x.periodo, a.creditos
+        """SELECT i.grupo, x.asignatura, x.periodo, x.fecha_inicio, x.fecha_fin, a.creditos
            FROM inscripciones i JOIN grupos x ON x.codigo = i.grupo JOIN asignaturas a ON a.codigo = x.asignatura
            WHERE i.estudiante = %s ORDER BY i.grupo COLLATE "C" """, (estudiante,)).fetchall()
     habilitadas = {f["asignatura"] for f in con.execute(
@@ -146,6 +166,7 @@ def _inscribir_ordenados(con, estudiante: str, grupos: list[str], en_lote: bool)
     # Lo que el estudiante ya tiene; cada grupo aceptado del lote se suma aquí para que el siguiente lo vea.
     inscrito_en = {p["asignatura"]: p["grupo"] for p in previas}   # asignatura -> grupo
     mias = [p["grupo"] for p in previas]
+    fechas = {p["grupo"]: _fechas(p) for p in previas} | {codigo: _fechas(g) for codigo, g in existentes.items()}
     usados = total_creditos(previas, activo["codigo"]) if activo else 0
     tope = tope_efectivo(est["max_creditos"], activo)
     nombre_tope = "el tope de créditos del periodo" if est["max_creditos"] is None else "tu tope de créditos"
@@ -168,7 +189,7 @@ def _inscribir_ordenados(con, estudiante: str, grupos: list[str], en_lote: bool)
                     raise ErrorNegocio(Motivo.CONFLICTO, "Ya estás inscrito en este grupo.", "ya_inscrito")
                 raise ErrorNegocio(Motivo.CONFLICTO, f"Ya estás inscrito en otro grupo de esta asignatura ({previo}). Cancélalo primero.",
                                    "otro_grupo_de_la_asignatura")
-            choque = next((m for m in sorted(mias) if _chocan(franjas[grupo], franjas[m])), None)
+            choque = next((m for m in sorted(mias) if _chocan(franjas[grupo], franjas[m], fechas[grupo], fechas[m])), None)
             if choque:
                 raise ErrorNegocio(Motivo.CONFLICTO, f"El horario choca con tu grupo {choque}.", "choque_de_horario")
             if tope > 0 and usados + g["creditos"] > tope:
@@ -242,6 +263,14 @@ def _exigir_horario_coherente(sin_horario: bool, horario) -> None:
         raise ErrorNegocio(Motivo.INVALIDO, "El grupo necesita al menos una franja en horario (o sin_horario=true si es virtual).")
 
 
+def _exigir_fechas_coherentes(fecha_inicio: date | None, fecha_fin: date | None) -> None:
+    """Las fechas de un grupo que dura solo parte del periodo van las dos o ninguna, y en orden."""
+    if (fecha_inicio is None) != (fecha_fin is None):
+        raise ErrorNegocio(Motivo.INVALIDO, "fecha_inicio y fecha_fin van las dos o ninguna.")
+    if fecha_inicio is not None and fecha_inicio > fecha_fin:
+        raise ErrorNegocio(Motivo.INVALIDO, "fecha_inicio no puede ser posterior a fecha_fin.")
+
+
 def _poner_horario(con, grupo: str, horario) -> None:
     _validar_horario(horario)
     con.execute("DELETE FROM horarios WHERE grupo = %s", (grupo,))
@@ -249,7 +278,8 @@ def _poner_horario(con, grupo: str, horario) -> None:
         con.execute("INSERT INTO horarios (grupo, dia, hora_inicio, hora_fin) VALUES (%s, %s, %s, %s)", (grupo, dia, ini, fin))
 
 
-def crear_grupo(con, codigo, asignatura, cupo_total, cupo_libre, jornada, sede, horario, sin_horario=False) -> None:
+def crear_grupo(con, codigo, asignatura, cupo_total, cupo_libre, jornada, sede, horario, sin_horario=False,
+                fecha_inicio=None, fecha_fin=None) -> None:
     activo = periodo_activo(con)
     if not con.execute("SELECT 1 FROM asignaturas WHERE codigo = %s", (asignatura,)).fetchone():
         raise ErrorNegocio(Motivo.NO_EXISTE, f"La asignatura {asignatura} no existe.")
@@ -260,18 +290,22 @@ def crear_grupo(con, codigo, asignatura, cupo_total, cupo_libre, jornada, sede, 
     if not 0 <= libre <= cupo_total:
         raise ErrorNegocio(Motivo.INVALIDO, "cupo_libre debe estar entre 0 y cupo_total.")
     _exigir_horario_coherente(sin_horario, horario)
+    _exigir_fechas_coherentes(fecha_inicio, fecha_fin)
     try:
-        con.execute("""INSERT INTO grupos (codigo, asignatura, periodo, cupo_total, cupo_libre, jornada, sede, sin_horario)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                    (codigo, asignatura, activo["codigo"], cupo_total, libre, jornada, sede, sin_horario))
+        con.execute("""INSERT INTO grupos (codigo, asignatura, periodo, cupo_total, cupo_libre, jornada, sede, sin_horario,
+                                           fecha_inicio, fecha_fin)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (codigo, asignatura, activo["codigo"], cupo_total, libre, jornada, sede, sin_horario, fecha_inicio, fecha_fin))
     except UniqueViolation as e:   # otra solicitud lo creó entre el SELECT de arriba y este INSERT
         raise existe from e
     _poner_horario(con, codigo, horario)
 
 
 def actualizar_grupo(con, codigo: str, cambios: dict) -> None:
-    """`cambios` solo trae lo que se quiere tocar: cupo_total, cupo_libre, jornada, sede, horario, sin_horario."""
-    g = con.execute("SELECT cupo_total, cupo_libre, sin_horario FROM grupos WHERE codigo = %s FOR UPDATE", (codigo,)).fetchone()
+    """`cambios` solo trae lo que se quiere tocar: cupo_total, cupo_libre, jornada, sede, horario, sin_horario,
+    fecha_inicio, fecha_fin."""
+    g = con.execute("SELECT cupo_total, cupo_libre, sin_horario, fecha_inicio, fecha_fin FROM grupos WHERE codigo = %s FOR UPDATE",
+                    (codigo,)).fetchone()
     if not g:
         raise ErrorNegocio(Motivo.NO_EXISTE, f"El grupo {codigo} no existe.")
     total, libre = g["cupo_total"], g["cupo_libre"]
@@ -289,12 +323,16 @@ def actualizar_grupo(con, codigo: str, cambios: dict) -> None:
     # Solo se comprueba cuando el cambio toca el horario o la marca.
     if "horario" in cambios or sin_horario != g["sin_horario"]:
         _exigir_horario_coherente(sin_horario, cambios.get("horario"))
+    # Las fechas que quedan: lo que no se pide se conserva.
+    fecha_inicio = cambios.get("fecha_inicio", g["fecha_inicio"])
+    fecha_fin = cambios.get("fecha_fin", g["fecha_fin"])
+    _exigir_fechas_coherentes(fecha_inicio, fecha_fin)
     jornada = cambios["jornada"] if "jornada" in cambios else None
     sede = cambios["sede"] if "sede" in cambios else None
     con.execute("""UPDATE grupos SET cupo_total = %s, cupo_libre = %s,
                    jornada = CASE WHEN %s THEN %s ELSE jornada END, sede = CASE WHEN %s THEN %s ELSE sede END,
-                   sin_horario = %s, actualizado_en = now() WHERE codigo = %s""",
-                (total, libre, "jornada" in cambios, jornada, "sede" in cambios, sede, sin_horario, codigo))
+                   sin_horario = %s, fecha_inicio = %s, fecha_fin = %s, actualizado_en = now() WHERE codigo = %s""",
+                (total, libre, "jornada" in cambios, jornada, "sede" in cambios, sede, sin_horario, fecha_inicio, fecha_fin, codigo))
     if sin_horario:
         con.execute("DELETE FROM horarios WHERE grupo = %s", (codigo,))
     elif "horario" in cambios:

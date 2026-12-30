@@ -1,6 +1,6 @@
 """Formas de las peticiones y respuestas de la API. Las reglas de forma (largos, patrones, rangos) viven AQUÍ, una sola vez:
 Pydantic las aplica (422 si no se cumplen) y OpenAPI las muestra en /docs."""
-from datetime import datetime, time
+from datetime import date, datetime, time
 from typing import Annotated
 
 from pydantic import BaseModel, Field, PlainSerializer
@@ -17,6 +17,8 @@ Texto = Annotated[str, Field(pattern=TEXTO)]
 Dia = Annotated[int, Field(ge=1, le=7, description="1 = lunes ... 7 = domingo")]
 # La API siempre ha escrito la fecha con isoformat() ("+00:00"); el serializador de Pydantic usaría "Z".
 Fecha = Annotated[datetime, PlainSerializer(lambda d: d.isoformat(), return_type=str)]
+# Fechas de un grupo que dura solo parte del periodo (ADR 0025): en las respuestas, la clave ni siquiera aparece si no hay fecha.
+FechaDeGrupo = Annotated[date | None, Field(exclude_if=lambda d: d is None)]
 
 
 # ------------------------------------------------------------------ peticiones
@@ -50,6 +52,9 @@ class GrupoNuevo(BaseModel):
     sede: Texto | None = None
     horario: list[Franja] = Field(default_factory=list, description="Al menos una franja, salvo con `sin_horario`")
     sin_horario: bool = Field(default=False, description="Grupo virtual sin horario: exige `horario` vacío o ausente")
+    fecha_inicio: date | None = Field(default=None, examples=["2027-01-18"], description="Primer día de clases, incluido, si el "
+                                      "grupo dura solo parte del periodo. Va junto con `fecha_fin`")
+    fecha_fin: date | None = Field(default=None, examples=["2027-03-14"], description="Último día de clases, incluido")
 
 
 class GrupoCambios(BaseModel):
@@ -59,6 +64,8 @@ class GrupoCambios(BaseModel):
     sede: Texto | None = None
     horario: list[Franja] | None = Field(default=None, description="Con franjas, quita la marca `sin_horario`")
     sin_horario: bool | None = Field(default=None, description="`true` borra las franjas; `false` exige mandar `horario`")
+    fecha_inicio: date | None = Field(default=None, description="`null` en las dos fechas las quita (vuelve a durar todo el periodo)")
+    fecha_fin: date | None = None
 
 
 class Creditos(BaseModel):
@@ -127,6 +134,8 @@ class InscripcionSalida(BaseModel):
     creada_en: Fecha
     horario: list[FranjaSalida]
     sin_horario: bool
+    fecha_inicio: FechaDeGrupo = None
+    fecha_fin: FechaDeGrupo = None
 
 
 class MisInscripciones(BaseModel):
@@ -144,6 +153,8 @@ class GrupoSalida(BaseModel):
     sede: str | None
     horario: list[FranjaSalida]
     sin_horario: bool
+    fecha_inicio: FechaDeGrupo = None
+    fecha_fin: FechaDeGrupo = None
 
 
 class AsignaturaConGrupos(Asignatura):
