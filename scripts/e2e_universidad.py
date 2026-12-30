@@ -224,6 +224,60 @@ def tope_propio(t, estudiante):
     ok("al quitar el tope propio vuelve a haber combinaciones")
 
 
+def mitades_distintas(t, token, combinacion):
+    """Deja dos grupos de la combinación a la misma hora, uno en cada mitad del periodo (ADR 0025): el motor los ofrece juntos y
+    la universidad los deja inscribir. Sin las fechas, los dos los tratan como un cruce. Al final todo queda como estaba. Mientras
+    dura, los demás grupos de esas dos asignaturas quedan sin cupo: así toda combinación tiene que usar estos dos."""
+    s1, s2 = combinacion["sections"][0], combinacion["sections"][1]
+    id1, id2 = s1["section_id"], s2["section_id"]
+    pareja = sorted((id1, id2))
+    sel = seleccion_de(combinacion)
+    grupos = {**t.grupos_de(token, s1["course_id"]), **t.grupos_de(token, s2["course_id"])}
+    franjas1, franjas2 = ([{k: f[k] for k in ("dia", "inicio", "fin")} for f in grupos[g]["horario"]] for g in (id1, id2))
+    sin_fechas = {"fecha_inicio": None, "fecha_fin": None}
+    for grupo in grupos:
+        if grupo not in pareja:
+            t.admin_grupo(grupo, {"cupo_libre": 0})
+
+    def juntos_a_la_misma_hora():
+        estado, c = t.combinaciones(token)
+        if estado != 200 or not c["schedules"]:
+            return False
+        secciones = {s["section_id"]: s for s in c["schedules"][0]["sections"]}
+        return (id1 in secciones and id2 in secciones and horario_motor(secciones[id2]) == horario_motor(secciones[id1])
+                and horario_motor(secciones[id1]) == horario_uni(grupos[id1]))
+
+    def cruzados():
+        return frozenset((id1, id2)) in cruces(t.alternativas(token, sel))
+
+    def inscribir_los_dos():
+        return http("POST", f"{t.motor}/universidad/inscripciones/lote", {"grupos": pareja}, token)
+
+    t.admin_grupo(id1, {"fecha_inicio": "2027-01-18", "fecha_fin": "2027-03-14"})
+    t.admin_grupo(id2, {"horario": franjas1, "fecha_inicio": "2027-03-15", "fecha_fin": "2027-05-23"})
+    esperar(f"/combinations ofrece juntos a {id1} y {id2}, a la misma hora en mitades distintas", juntos_a_la_misma_hora)
+    estado, r = inscribir_los_dos()
+    exigir(estado == 201, f"la universidad no dejó inscribir dos mitades a la misma hora: {estado} {r}")
+    for grupo in pareja:   # devuelve el cupo
+        estado, r = http("DELETE", f"{t.motor}/universidad/inscripciones/{grupo}", token=token)
+        exigir(estado == 200, f"cancelar {grupo}: {estado} {r}")
+    ok("la universidad acepta inscribir las dos mitades y cancelarlas")
+
+    for grupo in pareja:
+        t.admin_grupo(grupo, sin_fechas)
+    esperar(f"sin las fechas, el motor ve el cruce entre {id1} y {id2}", cruzados)
+    estado, r = inscribir_los_dos()
+    exigir(estado == 409 and r.get("codigo") == "choque_de_horario", f"sin fechas esperaba choque_de_horario: {estado} {r}")
+    ok("sin las fechas, la universidad también rechaza la pareja por choque de horario")
+
+    t.admin_grupo(id2, {"horario": franjas2})
+    for grupo, antes in grupos.items():
+        t.admin_grupo(grupo, {"cupo_libre": antes["cupo_libre"],
+                              "fecha_inicio": antes.get("fecha_inicio"), "fecha_fin": antes.get("fecha_fin")})
+    esperar("al restaurar horario y cupos desaparecen el cruce y los grupos sin cupo",
+            lambda: not cruzados() and not sin_cupo(t.alternativas(token, sel)))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--motor", required=True, help="URL del Traefik del motor, por ejemplo http://127.0.0.1:18080")
@@ -303,7 +357,10 @@ def main():
     print("6. Un tope de créditos propio del estudiante llega al motor en su token", flush=True)
     tope_propio(t, est_a)
 
-    print("7. Flujo del estudiante: combinaciones -> inscripción en la universidad -> el motor ve el cupo", flush=True)
+    print("7. Dos grupos a la misma hora en mitades distintas del periodo", flush=True)
+    mitades_distintas(t, token_a, primera)
+
+    print("8. Flujo del estudiante: combinaciones -> inscripción en la universidad -> el motor ve el cupo", flush=True)
     ids = sorted(sel.values())
     for g in ids:   # cada grupo con un solo cupo: la inscripción lo deja en cero
         t.admin_grupo(g, {"cupo_libre": 1})
@@ -332,7 +389,7 @@ def main():
     ok(f"{est_b} recibe 'sin_cupo' en {r['grupo']} y no queda inscrito en nada (todo o nada)")
 
     if a.metricas:
-        print("8. El SDK publica sus métricas", flush=True)
+        print("9. El SDK publica sus métricas", flush=True)
         salida = subprocess.run(a.metricas, capture_output=True, text=True, timeout=60)
         exigir(salida.returncode == 0, f"no pude leer /metrics del SDK: {salida.stderr.strip()[:300]}")
         lineas = salida.stdout.splitlines()

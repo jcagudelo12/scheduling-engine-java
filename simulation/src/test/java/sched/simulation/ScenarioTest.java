@@ -3,12 +3,17 @@ package sched.simulation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import sched.domain.CourseId;
 import sched.domain.Criterion;
+import sched.domain.DateRange;
 import sched.domain.Preferences;
 import sched.domain.StudentContext;
 import sched.domain.StudentFilters;
@@ -62,6 +67,28 @@ class ScenarioTest {
                 new StudentId("e2"), List.of(new CourseId("A")), Preferences.NONE,
                 new StudentFilters(Set.of("noche"), Set.of(), List.of()),
                 List.of(Criterion.DAYS)), student);
+    }
+
+    @Test
+    void readsTheOptionalDatesOfASection(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("scenario.json");
+        Files.writeString(file, """
+                {"sections": [
+                  {"id": "A-1", "course": "A", "capacity": 5, "slots": [],
+                   "start_date": "2027-02-01", "end_date": "2027-03-07"},
+                  {"id": "A-2", "course": "A", "capacity": 5, "slots": []}]}
+                """);
+
+        Scenario scenario = Scenario.load(file);
+
+        assertEquals(new DateRange(LocalDate.parse("2027-02-01"), LocalDate.parse("2027-03-07")),
+                scenario.sections().get(0).section().dates().orElseThrow());
+        assertEquals(true, scenario.sections().get(1).section().dates().isEmpty());
+
+        Files.writeString(file, """
+                {"sections": [{"id": "A-1", "course": "A", "capacity": 5, "start_date": "2027-02-01"}]}
+                """);
+        assertThrows(IllegalArgumentException.class, () -> Scenario.load(file));
     }
 
     @Test

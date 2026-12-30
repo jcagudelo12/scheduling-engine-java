@@ -1,9 +1,11 @@
 package sched.solver;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import sched.domain.CourseId;
+import sched.domain.DateRange;
 import sched.domain.Schedule;
 import sched.domain.Section;
 import sched.domain.WeekSpans;
@@ -77,11 +79,12 @@ public final class BacktrackingSolver implements Solver {
         Budget budget = Budget.of(problem);
         search(options, 0, new ArrayList<>(options.size()), found, Integer.MAX_VALUE, budget, problem.maxDayMinutes());
 
+        DateRange period = datedPeriod(problem);
         record Ranked(Scored scored, List<Long> scores, long[] vector) {
         }
         List<Ranked> all = new ArrayList<>(found.size());
         for (Schedule schedule : found) {
-            long[] natural = Metrics.natural(schedule.sections(), ranking);
+            long[] natural = Metrics.natural(schedule.sections(), ranking, period);
             long avoid = 0;
             for (Section s : schedule.sections()) {
                 avoid += ranking.avoid().of(s);
@@ -147,21 +150,65 @@ public final class BacktrackingSolver implements Solver {
         }
     }
 
-    /** Definición directa del tope diario: suma los minutos de clase de cada día de las secciones elegidas. */
-    private static boolean exceedsDayLimit(List<Section> chosen, int limit) {
-        int[] perDay = new int[7];
-        for (Section section : chosen) {
-            WeekSpans spans = section.weekSpans();
-            for (int i = 0; i < spans.count(); i++) {
-                perDay[WeekSpans.dayOf(spans.start(i))] += spans.end(i) - spans.start(i);
+    /**
+     * El periodo en que se miden huecos y cambios de sede: las fechas de los candidatos, ampliadas con las del periodo del
+     * problema; {@code null} (la semana completa) si ningún candidato tiene fechas.
+     */
+    private static DateRange datedPeriod(Problem problem) {
+        DateRange covered = null;
+        for (Section section : problem.candidates()) {
+            DateRange dates = section.dates().orElse(null);
+            if (dates != null) {
+                covered = covered == null ? dates : cover(covered, dates);
             }
         }
-        for (int minutes : perDay) {
-            if (minutes > limit) {
+        return covered == null || problem.period() == null ? covered : cover(covered, problem.period());
+    }
+
+    private static DateRange cover(DateRange a, DateRange b) {
+        return new DateRange(
+                a.start().isBefore(b.start()) ? a.start() : b.start(), a.end().isAfter(b.end()) ? a.end() : b.end());
+    }
+
+    /**
+     * Definición directa del tope diario: en cada fecha, los minutos de clase de los grupos elegidos que están vigentes
+     * ese día. Fuera de las fechas de los grupos con fechas solo están los demás, en cualquier día de la semana.
+     */
+    private static boolean exceedsDayLimit(List<Section> chosen, int limit) {
+        List<Section> wholePeriod = chosen.stream().filter(s -> s.dates().isEmpty()).toList();
+        for (int day = 0; day < 7; day++) {
+            if (minutesOn(wholePeriod, day) > limit) {
                 return true;
             }
         }
+        for (Section section : chosen) {
+            DateRange dates = section.dates().orElse(null);
+            if (dates == null) {
+                continue;
+            }
+            for (LocalDate date = dates.start(); !date.isAfter(dates.end()); date = date.plusDays(1)) {
+                LocalDate day = date;
+                List<Section> active =
+                        chosen.stream().filter(s -> s.dates().map(d -> d.contains(day)).orElse(true)).toList();
+                if (minutesOn(active, date.getDayOfWeek().getValue() - 1) > limit) {
+                    return true;
+                }
+            }
+        }
         return false;
+    }
+
+    private static int minutesOn(List<Section> sections, int day) {
+        int minutes = 0;
+        for (Section section : sections) {
+            WeekSpans spans = section.weekSpans();
+            for (int i = 0; i < spans.count(); i++) {
+                if (WeekSpans.dayOf(spans.start(i)) == day) {
+                    minutes += spans.end(i) - spans.start(i);
+                }
+            }
+        }
+        return minutes;
     }
 
     private static boolean clashesWithAny(List<Section> chosen, Section section) {

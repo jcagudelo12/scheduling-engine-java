@@ -8,6 +8,7 @@ import io.nats.client.Connection;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -30,6 +31,7 @@ import sched.domain.CatalogChange;
 import sched.domain.CatalogEvent;
 import sched.domain.Course;
 import sched.domain.CourseId;
+import sched.domain.DateRange;
 import sched.domain.EnrollmentRules;
 import sched.domain.Section;
 import sched.domain.SectionId;
@@ -90,7 +92,11 @@ class JetStreamIntegrationTest {
                 i % 9 == 0 ? List.of()
                         : List.of(TimeSlot.of(Weekday.values()[i % 5], 420 + (i % 10) * 60, 480 + (i % 10) * 60)
                                 .orElseThrow()),
-                30);
+                30, "", "",
+                // Uno de cada once dura solo parte del periodo: las fechas también deben cruzar el historial.
+                i % 11 == 0
+                        ? new DateRange(LocalDate.of(2027, 2, 1).plusDays(i % 30), LocalDate.of(2027, 5, 1))
+                        : null);
     }
 
     private static List<SectionSeats> sections(int from, int count) {

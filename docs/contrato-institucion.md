@@ -98,6 +98,7 @@ Un **grupo** (`Section`) es la unidad del catálogo:
 | `available_seats` | Cupo disponible ahora. Con 0 el grupo no se ofrece a los estudiantes |
 | `shift` | **Opcional.** Jornada del grupo, en texto libre y con los nombres que use la institución (por ejemplo `diurna`, `nocturna`, `sabatina`). Sirve para que el estudiante filtre por jornada; un grupo sin jornada no aparece cuando lo hace (salvo que sea un [grupo sin horario](#grupos-sin-horario-virtuales)). Hasta 64 caracteres, sin caracteres de control |
 | `campus` | **Opcional.** Sede del grupo, en texto libre (por ejemplo `Sede Norte`). Igual que la jornada: sirve para filtrar por sede y, sin ella, el grupo queda fuera de esos filtros (salvo que no tenga horario). Hasta 64 caracteres |
+| `start_date`, `end_date` | **Opcionales.** Primer y último día de clases del grupo, ambos incluidos, como texto `AAAA-MM-DD`. Van los dos o ninguno; sin ellos el grupo dura todo el periodo (ver [Grupos que duran solo parte del periodo](#grupos-que-duran-solo-parte-del-periodo)) |
 
 `shift` y `campus` son campos nuevos (números 6 y 7 de `Section`, marcados `optional`), así que
 una carga sin ellos sigue siendo válida y equivale a «sin jornada ni sede»; los mensajes viejos que ya
@@ -116,6 +117,34 @@ que inventar franjas: crearían cruces falsos.
 - **Con el [SDK](sdk.md):** marque el grupo en la vista de grupos (y en la de cambios) con la columna opcional
   `no_schedule = 1`; llega en una sola fila con `day`, `start_minute` y `end_minute` en `NULL`. Sin la marca, el SDK no lo
   envía (ver [`sdk/README.md`](../sdk/README.md#grupos-sin-horario-virtuales)).
+
+### Grupos que duran solo parte del periodo
+
+Algunas materias duran medio semestre o se ven por módulos. Para esos grupos se envían `start_date` y `end_date`
+([ADR 0025](adr/0025-grupos-con-fechas.md)):
+
+- Las dos fechas o ninguna, con `start_date` anterior o igual a `end_date`. Un grupo sin fechas dura todo el periodo, como siempre.
+- Dos grupos **se cruzan** solo si tienen franjas que se pisan en el mismo día y a la misma hora **y** además hay al menos
+  una fecha en la que los dos tienen clase que cae en ese día de la semana.
+- Los créditos se suman todos, coincidan o no las fechas.
+
+Ejemplo: dos grupos los lunes de 08:00 a 10:00.
+
+| Grupo A | Grupo B | ¿Se cruzan? |
+|---|---|---|
+| 2027-01-18 a 2027-03-14 | 2027-03-15 a 2027-05-23 | No: nunca tienen clase el mismo lunes |
+| 2027-01-18 a 2027-03-15 | 2027-03-15 a 2027-05-23 | Sí: comparten el lunes 15 de marzo |
+| 2027-01-18 a 2027-03-14 | 2027-03-14 a 2027-05-23 | No: solo comparten un domingo y la clase es los lunes |
+| 2027-01-18 a 2027-03-14 | sin fechas | Sí: B dura todo el periodo |
+
+Si usa fechas, conviene **ponerlas a todos los grupos parciales**: a uno que se quede sin ellas se le trata como si durara
+todo el periodo y se cruza con las dos mitades.
+
+- **Con un cliente gRPC propio:** envíe los dos campos en la `Section`, por ejemplo
+  `"start_date": "2027-01-18", "end_date": "2027-03-14"`.
+- **Con el [SDK](sdk.md):** añada a la vista de grupos (y a la de cambios) las columnas opcionales `start_date` y `end_date`,
+  de tipo `DATE`, con el mismo valor en todas las filas del grupo ([`sdk/README.md`](../sdk/README.md#grupos-con-fechas-parte-del-periodo)).
+- Su sistema de matrícula debe aplicar la misma regla al inscribir.
 
 ### Créditos y reglas del periodo
 
@@ -191,7 +220,7 @@ motor responde un `SyncStatus`, en el mismo orden.
 | Cambio | Cuándo enviarlo |
 |---|---|
 | `seats_changed { section_id, available_seats }` | Cambió el cupo disponible de un grupo |
-| `section_upserted { section }` | Grupo nuevo, o cambió su horario o su cupo total. Reemplaza el grupo entero |
+| `section_upserted { section }` | Grupo nuevo, o cambió su horario, sus fechas o su cupo total. Reemplaza el grupo entero |
 | `section_removed { section_id }` | Se cerró o canceló el grupo |
 
 Respuestas posibles:
@@ -241,7 +270,7 @@ Lo que hoy **no** se soporta. Conviene revisarlo antes de adoptar el motor en ot
 |---|---|---|
 | **Elegir o evitar grupos virtuales** con un filtro propio | Los [grupos sin horario](#grupos-sin-horario-virtuales) se ofrecen junto a los demás; el estudiante no puede pedir solo virtuales ni excluirlos. Además, el SDK solo envía los que estén marcados con `no_schedule = 1` | Marcarlos en la vista. Si hace falta distinguirlos, ponerles una sede como `Virtual`: el estudiante la incluye o la deja fuera con el filtro por sede |
 | **Un solo grupo por materia** en cada combinación | No se puede exigir "un grupo de teoría y uno de laboratorio" como elecciones separadas (hay una propuesta sin implementar: [ADR 0023](adr/0023-teoria-y-laboratorio-por-separado.md)) | Si se inscriben juntos, enviar cada pareja válida como un grupo combinado: todas las franjas en el mismo `section_id`, con un solo cupo. Su sistema debe saber traducir ese identificador a las dos inscripciones |
-| **Clases de medio semestre o en semanas alternas**: una franja solo tiene día y hora | Cuentan como si fueran todo el periodo: dos clases que nunca coinciden de verdad se tratan como un cruce | No hay forma de expresarlo hoy. Esos casos hay que resolverlos en el sistema de matrícula |
+| **Clases en semanas alternas** (una semana sí y otra no): una franja solo tiene día, hora y, si el grupo las trae, sus [fechas de inicio y fin](#grupos-que-duran-solo-parte-del-periodo) | Cuentan como si fueran todas las semanas: dos clases que nunca coinciden de verdad se tratan como un cruce. El medio semestre y los módulos **sí** se pueden expresar, con fechas | No hay forma de expresar la alternancia. Esos casos hay que resolverlos en el sistema de matrícula. Si usa fechas, póngalas a todos los grupos parciales |
 | **Medios créditos**: los créditos y los topes son números enteros | No se puede expresar una materia de 1,5 créditos | Multiplicar por 2 todos los créditos y los topes (el del periodo y el del token), y dividir al mostrarlos |
 | **Traslados entre sedes**: no se exige tiempo para desplazarse | El motor puede proponer dos clases seguidas en sedes distintas. `campus_changes` solo sirve para ordenar (menos cambios primero) | Ofrecer ese criterio o el filtro por sede al estudiante |
 | **Clases que cruzan la medianoche**: cada franja cumple `0 ≤ inicio < fin ≤ 1440` | Hay que partirlas en dos franjas. El motor une las que se tocan a medianoche y **cuenta la clase completa en el día en que empieza** (criterio `days`, huecos y máximo de minutos por día). En cambio, los filtros de días libres y de ventanas permitidas revisan cada parte en su propio día | Partirlas (por ejemplo lunes 1320 a 1440 y martes 0 a 120) sabiendo que, para los criterios, el martes no cuenta como día con clase |

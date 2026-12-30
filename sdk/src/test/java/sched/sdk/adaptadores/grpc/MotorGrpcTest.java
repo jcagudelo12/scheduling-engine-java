@@ -12,6 +12,7 @@ import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -190,6 +191,18 @@ class MotorGrpcTest {
         assertEquals(10, a.getAvailableSeats());
         assertFalse(secciones.get(1).hasShift());
         assertFalse(secciones.get(1).hasCampus());
+    }
+
+    @Test
+    void lasFechasViajanEnIsoSoloCuandoElGrupoLasTiene() throws Exception {
+        Grupo mitad = new Grupo("A", "C0", 30, 10, null, null, List.of(new Franja(1, 480, 600)),
+                LocalDate.of(2027, 1, 8), LocalDate.of(2027, 3, 14));
+        motor.cargar(1, new FotoCatalogo(Map.of("A", mitad, "B", grupo("B", "C0")), Map.of(), 0));
+        var secciones = cargas.get(0).get(0).getSectionsList();
+        assertEquals("2027-01-08", secciones.get(0).getStartDate());
+        assertEquals("2027-03-14", secciones.get(0).getEndDate());
+        assertFalse(secciones.get(1).hasStartDate());
+        assertFalse(secciones.get(1).hasEndDate());
     }
 
     @Test

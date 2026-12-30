@@ -259,7 +259,7 @@ vistas ([university/db/002_vistas_sdk.sql](../university/db/002_vistas_sdk.sql))
 
 ```sql
 -- sdk_grupos: una fila POR FRANJA de cada grupo (shift y campus pueden ser NULL). Columnas: section_id, course_id,
--- capacity, available_seats, shift, campus, day, start_minute, end_minute y, opcional, no_schedule
+-- capacity, available_seats, shift, campus, day, start_minute, end_minute y, opcionales, no_schedule, start_date, end_date
 SELECT * FROM sdk_grupos;
 -- sdk_asignaturas: créditos por asignatura con grupos
 SELECT course_id, credits FROM sdk_asignaturas;
@@ -272,6 +272,11 @@ La columna opcional `no_schedule` (0 o 1) marca los **grupos sin horario** (virt
 `end_minute` en `NULL` y el SDK lo envía al motor con `slots` vacío. Sin la columna (o con `0` o `NULL`) todo es como
 siempre, y una fila sin franja se descarta con un aviso. La tabla completa de casos está en
 [`sdk/README.md`](../sdk/README.md#grupos-sin-horario-virtuales).
+
+Las columnas opcionales `start_date` y `end_date` (`DATE`) marcan los **grupos que duran solo parte del periodo**
+([ADR 0025](adr/0025-grupos-con-fechas.md)): primer y último día de clases, ambos incluidos, las dos o ninguna. El SDK las envía
+al motor como `AAAA-MM-DD` y, sin las columnas, todo es como siempre. Los detalles están en
+[`sdk/README.md`](../sdk/README.md#grupos-con-fechas-parte-del-periodo).
 
 Esto es igual en **PostgreSQL, MySQL/MariaDB, SQL Server y Oracle** ([ADR 0016](adr/0016-sdk-para-cualquier-base-sql.md)): el SDK tiene un
 adaptador JDBC genérico (`FuenteJdbc`) y un `Dialecto` por base que solo encapsula lo que cambia (la hora del servidor, los tipos de fecha, el aislamiento

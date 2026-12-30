@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import sched.domain.CourseId;
+import sched.domain.DateRange;
 import sched.domain.Section;
 
 /**
@@ -30,6 +31,11 @@ import sched.domain.Section;
  * lo normal). Es una restricción entre cursos: el solver la comprueba de forma incremental y, con ella, descarta
  * los grupos que ya no caben. Un día es {@code inicio / 1440} (lunes = 0) y cada intervalo cuenta en el día en que
  * empieza, como en los criterios. No puede ser negativo.
+ *
+ * <p>{@code period} importa solo si algún candidato tiene fechas (ADR 0025); si ninguno las tiene, la solicitud se
+ * resuelve con la semana completa y se ignora. Es del menor inicio al mayor fin de los grupos con
+ * fechas de todo el catálogo, el tramo del periodo en que se miden los huecos y los cambios de sede. {@code null} =
+ * las fechas de los candidatos; si algún candidato se sale de {@code period}, se amplía hasta cubrirlo.
  */
 public record Problem(
         List<CourseId> courses,
@@ -39,7 +45,8 @@ public record Problem(
         Duration timeLimit,
         boolean idOrdered,
         Ranking ranking,
-        int maxDayMinutes) {
+        int maxDayMinutes,
+        DateRange period) {
 
     public Problem {
         if (maxDayMinutes < 0) {
@@ -52,6 +59,19 @@ public record Problem(
         if (timeLimit != null && timeLimit.isNegative()) {
             throw new IllegalArgumentException("El tiempo máximo no puede ser negativo: " + timeLimit);
         }
+    }
+
+    /** Problema sin periodo de catálogo: si hay grupos con fechas, se toma el de los candidatos. */
+    public Problem(
+            List<CourseId> courses,
+            List<Section> candidates,
+            int maxResults,
+            SectionCost cost,
+            Duration timeLimit,
+            boolean idOrdered,
+            Ranking ranking,
+            int maxDayMinutes) {
+        this(courses, candidates, maxResults, cost, timeLimit, idOrdered, ranking, maxDayMinutes, null);
     }
 
     /** Problema sin tope diario de minutos de clase. */

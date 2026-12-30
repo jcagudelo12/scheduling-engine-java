@@ -1,6 +1,7 @@
 package sched.solver;
 
 import java.util.Arrays;
+import sched.domain.DateRange;
 import sched.domain.Section;
 import sched.domain.WeekSpans;
 
@@ -17,8 +18,11 @@ import sched.domain.WeekSpans;
  * cargas solo crecen). Además, la cota semanal: lo menos que los cursos restantes aportarán en total en la semana
  * debe caber en lo que queda de los días (lo que falta hasta el tope en cada día en que algún curso restante puede
  * tener clase).
+ *
+ * <p>Con grupos que no duran todo el periodo, {@link SegmentDailyLimit} junta uno de estos por cada conjunto de grupos
+ * que coinciden en fechas; se crea con {@link #of}.
  */
-final class DailyLimit {
+class DailyLimit {
 
     private static final int DAYS = 7;
 
@@ -38,14 +42,41 @@ final class DailyLimit {
     /** Lo menos que los cursos restantes ya revisados aportarán en toda la semana. */
     private long requiredTotal;
 
+    /** El tope que corresponde a las fechas de los grupos ({@code segments} es {@code null} si no hay fechas). */
+    static DailyLimit of(int limit, Section[] sections, int courses, Segments segments) {
+        return segments == null
+                ? new DailyLimit(limit, sections, courses)
+                : segments.dailyLimit(limit, sections, courses);
+    }
+
     DailyLimit(int limit, Section[] sections, int courses) {
+        this(limit, sections, courses, null, DateRange.ALL_WEEKDAYS);
+    }
+
+    /** Sin estado propio: para {@link SegmentDailyLimit}, que solo reparte. */
+    DailyLimit(int limit) {
+        this.limit = limit;
+        this.minutes = null;
+        this.load = null;
+        this.total = null;
+        this.dayMask = null;
+    }
+
+    /** Solo cuentan los grupos de {@code active} ({@code null} = todos) y sus clases en los días de {@code weekdays}. */
+    DailyLimit(int limit, Section[] sections, int courses, boolean[] active, int weekdays) {
         this.limit = limit;
         this.minutes = new int[sections.length * DAYS];
         this.total = new int[sections.length];
         this.dayMask = new int[sections.length];
         for (int g = 0; g < sections.length; g++) {
+            if (active != null && !active[g]) {
+                continue;
+            }
             WeekSpans w = sections[g].weekSpans();
             for (int i = 0; i < w.count(); i++) {
+                if ((weekdays & 1 << WeekSpans.dayOf(w.start(i))) == 0) {
+                    continue;
+                }
                 minutes[g * DAYS + WeekSpans.dayOf(w.start(i))] += w.end(i) - w.start(i);
                 total[g] += w.end(i) - w.start(i);
                 dayMask[g] |= 1 << WeekSpans.dayOf(w.start(i));

@@ -6,19 +6,24 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import sched.application.ports.EngineMetrics;
 import sched.domain.Course;
 import sched.domain.CourseId;
+import sched.domain.Criterion;
+import sched.domain.DateRange;
 import sched.domain.EnrollmentRules;
 import sched.domain.Preferences;
 import sched.domain.Section;
 import sched.domain.SectionId;
 import sched.domain.SectionSeats;
 import sched.domain.StudentContext;
+import sched.domain.StudentFilters;
 import sched.domain.StudentId;
 import sched.domain.TimeSlot;
 import sched.domain.Weekday;
@@ -132,5 +137,58 @@ class GenerateCombinationsTest {
         new ApplyLogEntry(replica).execute(new CatalogLogEntry.SyncLost());
         var generate = new GenerateCombinations(new ForwardCheckingSolver(), replica, 10);
         assertTrue(generate.execute(student(Preferences.NONE, "MAT")).stale());
+    }
+
+    @Test
+    void thePeriodOfTheWholeCatalogReachesTheSearch() throws Exception {
+        DateRange first = new DateRange(LocalDate.parse("2027-02-01"), LocalDate.parse("2027-03-28"));
+        DateRange second = new DateRange(LocalDate.parse("2027-03-29"), LocalDate.parse("2027-05-23"));
+        new ApplyLogEntry(replica).execute(new CatalogLogEntry.Snapshot(8, List.of(
+                new SectionSeats(dated("A-1", "A", 480, null), 5),
+                new SectionSeats(dated("B-1", "B", 720, null), 5),
+                new SectionSeats(dated("C-1", "C", 600, first), 5),
+                // Nadie lo pide: solo dice que el periodo llega hasta mayo.
+                new SectionSeats(dated("D-1", "D", 600, second), 5)),
+                List.of(), EnrollmentRules.NONE));
+        var generate = new GenerateCombinations(new ForwardCheckingSolver(), replica, 10);
+        var student = new StudentContext(new StudentId("est-1"),
+                List.of(new CourseId("A"), new CourseId("B"), new CourseId("C")), Preferences.NONE,
+                StudentFilters.NONE, List.of(Criterion.GAPS));
+
+        Combinations result = generate.execute(student);
+
+        // En la segunda mitad no está C: de 9:00 a 12:00 hay 3 h de hueco (2 h mientras está).
+        assertEquals(Map.of(Criterion.GAPS, 180L), result.schedules().getFirst().scores());
+    }
+
+    @Test
+    void aDatedSectionNobodyAskedForChangesNothing() throws Exception {
+        DateRange workshop = new DateRange(LocalDate.parse("2027-02-01"), LocalDate.parse("2027-02-03"));
+        new ApplyLogEntry(replica).execute(new CatalogLogEntry.Snapshot(8, List.of(
+                new SectionSeats(on("A-1", "A", Weekday.THURSDAY, 480), 5),
+                new SectionSeats(on("B-1", "B", Weekday.THURSDAY, 660), 5),
+                new SectionSeats(on("C-1", "C", Weekday.SATURDAY, 480), 5),
+                new SectionSeats(on("D-1", "D", Weekday.SATURDAY, 720), 5),
+                new SectionSeats(dated("T-1", "T", 480, workshop), 5)),
+                List.of(), EnrollmentRules.NONE));
+        var generate = new GenerateCombinations(new ForwardCheckingSolver(), replica, 10);
+        var student = new StudentContext(new StudentId("est-1"),
+                java.util.stream.Stream.of("A", "B", "C", "D").map(CourseId::new).toList(), Preferences.NONE,
+                StudentFilters.NONE, List.of(Criterion.GAPS));
+
+        Combinations result = generate.execute(student);
+
+        // 2 h el jueves y 3 h el sábado, como sin el taller.
+        assertEquals(Map.of(Criterion.GAPS, 300L), result.schedules().getFirst().scores());
+    }
+
+    private static Section on(String id, String course, Weekday day, int start) {
+        return new Section(new SectionId(id), new CourseId(course),
+                List.of(TimeSlot.of(day, start, start + 60).orElseThrow()), 30);
+    }
+
+    private static Section dated(String id, String course, int start, DateRange dates) {
+        return new Section(new SectionId(id), new CourseId(course),
+                List.of(TimeSlot.of(Weekday.MONDAY, start, start + 60).orElseThrow()), 30, "", "", dates);
     }
 }

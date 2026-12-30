@@ -191,7 +191,7 @@ def test_la_migracion_006_conserva_los_datos(cfg, tmp_path, monkeypatch):
         con.execute("INSERT INTO programas (slug, nombre) VALUES ('prog', 'Programa')")
         con.execute("INSERT INTO estudiantes VALUES ('E000001', 'Ana', 'prog', 1, 'hash')")
 
-    assert migrar_mod.migrar(cfg.conninfo, cfg.sdk_usuario, cfg.sdk_clave) == ["006_tope_por_estudiante.sql"]
+    assert migrar_mod.migrar(cfg.conninfo, cfg.sdk_usuario, cfg.sdk_clave) == ["006_tope_por_estudiante.sql", "007_grupos_con_fechas.sql"]
 
     with psycopg.connect(cfg.conninfo, autocommit=True) as con:
         assert con.execute("SELECT * FROM estudiantes").fetchall() == [("E000001", "Ana", "prog", 1, "hash", None)]

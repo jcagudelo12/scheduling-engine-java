@@ -1,6 +1,7 @@
 package sched.simulation;
 
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -9,6 +10,7 @@ import java.util.Set;
 import sched.domain.Course;
 import sched.domain.CourseId;
 import sched.domain.Criterion;
+import sched.domain.DateRange;
 import sched.domain.EnrollmentRules;
 import sched.domain.Preferences;
 import sched.domain.Section;
@@ -38,7 +40,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>{@code available} es opcional: si falta, el grupo arranca con todo su cupo. {@code courses}
  * (créditos por curso) y {@code max_credits} (tope del periodo, 0 o ausente = sin tope) también
  * son opcionales, igual que {@code shift} (jornada) y {@code campus} (sede) de cada grupo, en texto
- * libre.
+ * libre. {@code start_date} y {@code end_date} (AAAA-MM-DD, las dos o ninguna) son las fechas de un grupo que no dura
+ * todo el periodo.
  */
 public record Scenario(
         int maxResults,
@@ -71,7 +74,8 @@ public record Scenario(
             // "shift" (jornada) y "campus" (sede) son opcionales: texto libre que usan los filtros del estudiante.
             Section section = new Section(new SectionId(id), new CourseId(node.get("course").asString()), slots, capacity,
                     node.has("shift") ? node.get("shift").asString() : "",
-                    node.has("campus") ? node.get("campus").asString() : "");
+                    node.has("campus") ? node.get("campus").asString() : "",
+                    dates(node, id));
             sections.add(new SectionSeats(section, node.has("available") ? node.get("available").asInt() : capacity));
         }
 
@@ -115,6 +119,18 @@ public record Scenario(
         nodes.forEach(w -> windows.add(TimeSlot.of(Weekday.valueOf(w.get("day").asString().toUpperCase(Locale.ROOT)),
                 w.get("start_minute").asInt(), w.get("end_minute").asInt()).orElseThrow()));
         return windows;
+    }
+
+    /** {@code start_date} y {@code end_date} del grupo; {@code null} si no trae ninguna. */
+    private static DateRange dates(JsonNode node, String sectionId) {
+        if (!node.has("start_date") && !node.has("end_date")) {
+            return null;
+        }
+        if (!node.has("start_date") || !node.has("end_date")) {
+            throw new IllegalArgumentException("van start_date y end_date, o ninguna, en " + sectionId);
+        }
+        return new DateRange(LocalDate.parse(node.get("start_date").asString()),
+                LocalDate.parse(node.get("end_date").asString()));
     }
 
     private static TimeSlot parseSlot(JsonNode slot, String sectionId) {

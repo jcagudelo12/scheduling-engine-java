@@ -35,6 +35,11 @@ final class RealCases {
 
     RealCases(Path dir) throws IOException {
         Scenario scenario = Scenario.load(dir.resolve("scenario.json"));
+        // Los buscadores externos comparan franjas semanales: con grupos con fechas darían resultados erróneos.
+        if (scenario.sections().stream().anyMatch(s -> s.section().dates().isPresent())) {
+            throw new IOException("el escenario de " + dir + " tiene grupos con fechas (start_date y end_date), que la "
+                    + "comparación no admite: use un escenario sin ellas");
+        }
         IngestState state = new IngestState(replica);
         try {
             new IngestCatalog(state, new InMemoryCatalogLog(new ApplyLogEntry(replica)))

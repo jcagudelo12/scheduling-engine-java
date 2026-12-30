@@ -20,6 +20,7 @@ import java.util.Set;
 import sched.application.ports.EngineMetrics;
 import sched.domain.CourseId;
 import sched.domain.Criterion;
+import sched.domain.DateRange;
 import sched.domain.Preferences;
 import sched.domain.Section;
 import sched.domain.SectionId;
@@ -98,7 +99,8 @@ public final class SuggestAlternatives {
             Map<CourseId, Selected> selected,
             Map<SectionId, Integer> seats,
             boolean belowMinCredits,
-            Map<CourseId, Integer> dropCredits) {
+            Map<CourseId, Integer> dropCredits,
+            DateRange period) {
     }
 
     private final Solver solver;
@@ -219,7 +221,7 @@ public final class SuggestAlternatives {
                 credits.put(course, catalog.creditsOf(course));
             }
             return new Snapshot(catalog.seq(), stale, total, maxCredits, candidates, selected, seats, below,
-                    credits);
+                    credits, catalog.datedPeriod().orElse(null));
         });
 
         CreditCheck.verify(snapshot.totalCredits(), snapshot.maxCredits());
@@ -264,7 +266,8 @@ public final class SuggestAlternatives {
         Deadline deadline = new Deadline(searchTimeout);
         Effort effort = new Effort();
         DropSearch.Outcome outcome = new DropSearch(solver, deadline, effort, student.eligibleCourses(),
-                snapshot.candidates(), maxAlternatives, cost, ranking, student.filters())
+                snapshot.candidates(), maxAlternatives, cost, ranking, student.filters(),
+                snapshot.period())
                 .search(dropOrder, snapshot.totalCredits(), snapshot.dropCredits());
         metrics.searchFinished(EngineMetrics.Operation.ALTERNATIVES, effort.elapsed(), outcome.found().results().size(),
                 outcome.complete(), effort.nodes());

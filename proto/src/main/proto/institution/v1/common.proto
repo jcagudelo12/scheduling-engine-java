@@ -37,4 +37,8 @@ message Section {
   // mensajes anteriores a estos campos, que se leen sin ellos. Los usan los filtros del estudiante.
   optional string shift = 6;
   optional string campus = 7;
+  // Primer y último día de clases del grupo, ambos incluidos, en formato ISO 8601 (AAAA-MM-DD). Van los dos o
+  // ninguno; sin ellos el grupo dura todo el periodo.
+  optional string start_date = 8;
+  optional string end_date = 9;
 }

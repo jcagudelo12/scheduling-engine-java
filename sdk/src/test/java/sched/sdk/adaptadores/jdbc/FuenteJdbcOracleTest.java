@@ -87,6 +87,16 @@ class FuenteJdbcOracleTest extends FuenteJdbcContratoTest {
     }
 
     @Override
+    String fecha(String iso) {
+        return "DATE '" + iso + "'";
+    }
+
+    @Override
+    String fechaConHora(String iso) {
+        return "TO_DATE('" + iso + " 23:59:59', 'YYYY-MM-DD HH24:MI:SS')";
+    }
+
+    @Override
     void matarConexionesDelLector() throws SQLException {
         List<String> sesiones = new ArrayList<>();
         try (Connection c = DriverManager.getConnection(url, "system", "sistema-clave"); Statement s = c.createStatement();

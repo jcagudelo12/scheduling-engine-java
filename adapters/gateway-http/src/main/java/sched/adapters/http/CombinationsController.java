@@ -207,7 +207,8 @@ public class CombinationsController {
      * {@code shift} y {@code campus} son nulos cuando la institución no informó jornada o sede. {@code seatsLeft}
      * (cupo que le quedaba al grupo en el catálogo de la consulta) y {@code almostFull} (quedan
      * {@link QueryDefaults#almostFullSeats()} o menos) se omiten cuando no se conocen, por ejemplo en un grupo que el
-     * estudiante ya tiene inscrito.
+     * estudiante ya tiene inscrito. {@code startDate} y {@code endDate} (AAAA-MM-DD) solo van en un grupo que no dura
+     * todo el periodo.
      */
     public record SectionDto(
             String sectionId,
@@ -216,11 +217,13 @@ public class CombinationsController {
             String shift,
             String campus,
             @JsonInclude(JsonInclude.Include.NON_NULL) Integer seatsLeft,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean almostFull) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean almostFull,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String startDate,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String endDate) {
 
-        /** Sin cupo. */
+        /** Sin cupo ni fechas. */
         public SectionDto(String sectionId, String courseId, List<SlotDto> slots, String shift, String campus) {
-            this(sectionId, courseId, slots, shift, campus, null, null);
+            this(sectionId, courseId, slots, shift, campus, null, null, null, null);
         }
 
         /** Sin jornada, sede ni cupo. */
@@ -480,6 +483,8 @@ public class CombinationsController {
                 s.shift().isEmpty() ? null : s.shift(),
                 s.campus().isEmpty() ? null : s.campus(),
                 left,
-                left == null ? null : defaults.isAlmostFull(left));
+                left == null ? null : defaults.isAlmostFull(left),
+                s.dates().map(d -> d.start().toString()).orElse(null),
+                s.dates().map(d -> d.end().toString()).orElse(null));
     }
 }

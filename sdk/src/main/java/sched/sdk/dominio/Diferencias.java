@@ -8,7 +8,7 @@ import java.util.TreeSet;
 /**
  * De dos fotos a eventos. Lógica pura: la parte más importante de tener bien probada (docs/sdk.md).
  *
- * <p>Por grupo: nuevo, o con horario/asignatura/cupo total/jornada/sede distintos, es un
+ * <p>Por grupo: nuevo, o con horario/asignatura/cupo total/jornada/sede/fechas distintos, es un
  * {@code GrupoActualizado}; desaparecido, un {@code GrupoBorrado}; si solo cambió el cupo libre, un
  * {@code CuposCambiados}. Los créditos y el tope de créditos no viajan en los eventos: si cambian, la única
  * vía es una carga completa.

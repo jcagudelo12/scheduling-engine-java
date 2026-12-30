@@ -1,5 +1,6 @@
 package sched.domain;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -8,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 
@@ -34,6 +36,12 @@ public final class Catalog {
      * Los grupos van ordenados por id para que los resultados sean reproducibles.
      */
     private final Map<CourseId, TreeSet<SectionId>> byCourse = new HashMap<>();
+
+    /** Cuántos grupos con fechas empiezan y terminan en cada una; de sus extremos sale {@link #datedPeriod}. */
+    private final TreeMap<LocalDate, Integer> starts = new TreeMap<>();
+    private final TreeMap<LocalDate, Integer> ends = new TreeMap<>();
+    /** Se recalcula solo cuando entra o sale un grupo con fechas; los cambios de cupo no lo tocan. */
+    private Optional<DateRange> datedPeriod = Optional.empty();
 
     private Catalog(long seq) {
         this.seq = seq;
@@ -95,6 +103,13 @@ public final class Catalog {
     /** Asignaturas que tienen al menos un grupo en el catálogo, ordenadas por id (lectura; no modifica nada). */
     public List<CourseId> courseIds() {
         return byCourse.keySet().stream().sorted().toList();
+    }
+
+    /**
+     * Del menor inicio al mayor fin de los grupos con fechas de todo el catálogo (ADR 0025); vacío si ninguno las tiene.
+     */
+    public Optional<DateRange> datedPeriod() {
+        return datedPeriod;
     }
 
     /** El grupo con ese id, tenga o no cupo; vacío si no está en el catálogo. */
@@ -172,12 +187,29 @@ public final class Catalog {
             unindex(previous.section().course(), section.id());
         }
         byCourse.computeIfAbsent(section.course(), c -> new TreeSet<>()).add(section.id());
+        if (previous != null) {
+            countDates(previous.section(), -1);
+        }
+        countDates(section, 1);
+    }
+
+    private void countDates(Section section, int delta) {
+        if (section.dates().isEmpty()) {
+            return;
+        }
+        DateRange dates = section.dates().get();
+        starts.merge(dates.start(), delta, (a, b) -> a + b == 0 ? null : a + b);
+        ends.merge(dates.end(), delta, (a, b) -> a + b == 0 ? null : a + b);
+        datedPeriod = starts.isEmpty()
+                ? Optional.empty()
+                : Optional.of(new DateRange(starts.firstKey(), ends.lastKey()));
     }
 
     private void remove(SectionId id) {
         Entry entry = entries.remove(id);
         if (entry != null) {
             unindex(entry.section().course(), id);
+            countDates(entry.section(), -1);
         }
     }
 

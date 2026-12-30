@@ -21,14 +21,15 @@ final class DaySets {
     private final DailyLimit floorDaily;
     private final boolean[] floorAssigned;
 
-    DaySets(int n, int words, int[] dayMask, ConflictRows conflicts, Section[] sections, int dailyCap, Budget budget) {
+    DaySets(int n, int words, int[] dayMask, ConflictRows conflicts, Section[] sections, int dailyCap,
+            Segments segments, Budget budget) {
         this.n = n;
         this.words = words;
         this.dayMask = dayMask;
         this.conflicts = conflicts;
         this.budget = budget;
         this.floorDomains = new long[n + 1][n][words];
-        this.floorDaily = dailyCap > 0 ? new DailyLimit(dailyCap, sections, n) : null;
+        this.floorDaily = dailyCap > 0 ? DailyLimit.of(dailyCap, sections, n, segments) : null;
         this.floorAssigned = new boolean[n];
     }
 

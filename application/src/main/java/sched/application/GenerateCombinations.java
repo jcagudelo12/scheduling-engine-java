@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import sched.application.ports.EngineMetrics;
 import sched.domain.CourseId;
+import sched.domain.DateRange;
 import sched.domain.Preferences;
 import sched.domain.Section;
 import sched.domain.SectionId;
@@ -59,7 +60,8 @@ public final class GenerateCombinations {
             List<Section> candidates,
             Map<SectionId, Integer> seats,
             boolean belowMinCredits,
-            Map<CourseId, Integer> dropCredits) {
+            Map<CourseId, Integer> dropCredits,
+            DateRange period) {
     }
 
     private final Solver solver;
@@ -122,7 +124,8 @@ public final class GenerateCombinations {
             for (CourseId course : dropOrder) {
                 credits.put(course, catalog.creditsOf(course));
             }
-            return new Snapshot(catalog.seq(), stale, total, maxCredits, candidates, seats, below, credits);
+            return new Snapshot(catalog.seq(), stale, total, maxCredits, candidates, seats, below, credits,
+                    catalog.datedPeriod().orElse(null));
         });
 
         // El tope se verifica sobre la solicitud completa, aunque luego se quiten cursos.
@@ -146,7 +149,8 @@ public final class GenerateCombinations {
         Deadline deadline = new Deadline(searchTimeout);
         Effort effort = new Effort();
         DropSearch.Outcome outcome = new DropSearch(solver, deadline, effort, student.eligibleCourses(),
-                snapshot.candidates(), maxResults, problemCost, ranking, student.filters())
+                snapshot.candidates(), maxResults, problemCost, ranking, student.filters(),
+                snapshot.period())
                 .search(dropOrder, snapshot.totalCredits(), snapshot.dropCredits());
         metrics.searchFinished(EngineMetrics.Operation.COMBINATIONS, effort.elapsed(), outcome.found().results().size(),
                 outcome.complete(), effort.nodes());

@@ -100,7 +100,10 @@ public final class ForwardCheckingSolver implements Solver {
         boolean[] covered = new boolean[n];
         int m = 0;
         int dailyLimit = problem.maxDayMinutes();
+        // Se mira de paso si algún candidato tiene fechas, para no recorrerlos otra vez cuando ninguno las tiene.
+        boolean dated = false;
         for (Section s : candidates) {
+            dated |= s.dates().isPresent();
             Integer c = courseIndex.get(s.course());
             // Con tope diario, un grupo que él solo ya lo pasa en algún día no cabe en ninguna combinación.
             if (c != null && (dailyLimit == 0 || s.weekSpans().maxDayMinutes() <= dailyLimit)) {
@@ -119,11 +122,13 @@ public final class ForwardCheckingSolver implements Solver {
             sections = Arrays.copyOf(sections, m);
             courseOf = Arrays.copyOf(courseOf, m);
         }
+        // Fechas de los grupos (ADR 0025): se calculan una vez por solicitud; null si ningún candidato las tiene.
+        Segments segments = dated ? Segments.of(problem, sections) : null;
         if (problem.hasRanking()) {
             // Criterios ordenados del estudiante: otra búsqueda, con vector de costos (ver RankedSearch).
-            return new RankedSearch(problem, sections, courseOf, stats, Budget.of(problem)).run();
+            return new RankedSearch(problem, sections, courseOf, segments, stats, Budget.of(problem)).run();
         }
-        return new Search(problem, sections, courseOf, stats, Budget.of(problem)).run();
+        return new Search(problem, sections, courseOf, segments, stats, Budget.of(problem)).run();
     }
 
     private static final class Entry {
@@ -155,6 +160,8 @@ public final class ForwardCheckingSolver implements Solver {
         private final Budget budget;
         /** Tope de minutos de clase por día; null si no hay. */
         private final DailyLimit daily;
+        /** Fechas de los grupos; null si ningún candidato las tiene. */
+        private final Segments segments;
         /** Clase de equivalencia de cada grupo; null mientras no se calcule (o si no hay equivalentes). */
         private int[] equivalent;
         /** Por clase, el nodo en que un grupo de la clase se exploró sin conseguir nada. */
@@ -173,7 +180,8 @@ public final class ForwardCheckingSolver implements Solver {
         /** Sin costo: las primeras {@code k} halladas, sin cola de prioridad. */
         private final List<Entry> found;
 
-        Search(Problem problem, Section[] sections, int[] courseOf, Stats stats, Budget budget) {
+        Search(Problem problem, Section[] sections, int[] courseOf, Segments segments, Stats stats, Budget budget) {
+            this.segments = segments;
             this.n = problem.courses().size();
             this.k = problem.maxResults();
             this.costed = problem.hasCost();
@@ -194,7 +202,7 @@ public final class ForwardCheckingSolver implements Solver {
             CourseGroups groups = new CourseGroups(problem, sections, courseOf, stats);
             words = groups.words;
             spans = groups.spans;
-            conflicts = new ConflictRows(spans, courseOf, words, stats);
+            conflicts = new ConflictRows(spans, courseOf, words, stats, segments);
             rank = groups.rank;
 
             // Grupos de cada curso por menor costo y luego SectionId (por rango).
@@ -206,7 +214,7 @@ public final class ForwardCheckingSolver implements Solver {
             domains = groups.domains();
             chosen = new int[n];
             assigned = new boolean[n];
-            daily = problem.maxDayMinutes() > 0 ? new DailyLimit(problem.maxDayMinutes(), sections, n) : null;
+            daily = problem.maxDayMinutes() > 0 ? DailyLimit.of(problem.maxDayMinutes(), sections, n, segments) : null;
 
             output = Comparator.comparingLong((Entry e) -> e.cost).thenComparing(this::compareIds);
             top = costed ? new PriorityQueue<>(output.reversed()) : null;
@@ -359,7 +367,9 @@ public final class ForwardCheckingSolver implements Solver {
             }
             // Solo las franjas: dentro de un curso los grupos van por costo creciente, así que el primero de la clase en
             // explorarse es el más barato, y si él no consigue nada sus equivalentes (iguales o más caros) tampoco.
-            equivalent = Equivalence.classes(order, spans);
+            equivalent = segments != null
+                    ? Equivalence.classes(order, spans, segments.dateKeys())
+                    : Equivalence.classes(order, spans);
             if (equivalent != null) {
                 failedAt = new long[sections.length];
             }

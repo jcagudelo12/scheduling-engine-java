@@ -217,3 +217,8 @@ descrita arriba (el solver no cambia), que cuesta más que la de un solo costo. 
 ## Nota (2026-12-13): prioridad por materia en /combinations
 
 La prioridad por materia (qué materia sacrificar primero cuando no hay solución con todas) quedó **hecha para `POST /combinations`**: el estudiante manda `drop_order` y el motor devuelve el mejor horario con el conjunto de materias más valioso que sí quepa, informando `dropped_courses`. Se resuelve en la capa de aplicación, con n + 1 búsquedas y sin tocar el solver; ver el [ADR 0020](0020-prioridad-por-materia-en-combinaciones.md). También quedó hecha para `/alternatives` (ver la [nota del ADR 0020](0020-prioridad-por-materia-en-combinaciones.md#nota-2026-12-13-prioridad-por-materia-también-en-alternatives)).
+
+## Nota de revisión (2026-12-30)
+
+Con grupos que duran solo parte del periodo ([ADR 0025](0025-grupos-con-fechas.md)), `gaps` y `campus_changes` valen lo del peor tramo y
+`days` es la unión de los días de todo el periodo. Sin grupos con fechas no cambia nada.

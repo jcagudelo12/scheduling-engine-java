@@ -57,7 +57,8 @@ def test_carga_vistas_y_rol_de_solo_lectura(base):
                               f"user=sdk_lector password={base.sdk_clave}")
     cur = con_sdk.execute("SELECT * FROM sdk_grupos LIMIT 1")
     assert [c.name for c in cur.description] == ["section_id", "course_id", "capacity", "available_seats", "shift",
-                                                 "campus", "day", "start_minute", "end_minute", "no_schedule"]
+                                                 "campus", "day", "start_minute", "end_minute", "no_schedule",
+                                                 "start_date", "end_date"]
     assert con_sdk.execute("SELECT count(*) FROM sdk_grupos").fetchone()[0] == sum(len(g["horario"]) for g in datos["grupos"])
     assert [c.name for c in con_sdk.execute("SELECT * FROM sdk_asignaturas").description] == ["course_id", "credits"]
     assert con_sdk.execute("SELECT max_credits FROM sdk_reglas").fetchall() == [(datos["max_creditos"],)]

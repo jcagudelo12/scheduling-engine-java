@@ -145,7 +145,9 @@ Content-Type: application/json
           "shift": "diurna",
           "campus": "Sede Norte",
           "seats_left": 2,
-          "almost_full": true
+          "almost_full": true,
+          "start_date": "2027-02-01",
+          "end_date": "2027-03-28"
         }
       ]
     }
@@ -171,6 +173,7 @@ Content-Type: application/json
 | `shift`, `campus` | Jornada y sede del grupo, tal como las envió la institución. `null` si no las informó |
 | `seats_left` | **Cupo que le quedaba al grupo** en el catálogo con que se calculó la respuesta (el mismo de `catalog_seq`). Se informa solo de los grupos que aparecen en la respuesta y se calcula después de la búsqueda; no influye en ella. Se omite si no se conoce (por ejemplo, un grupo que el estudiante ya tiene inscrito en `/alternatives`). Es el cupo que el motor *sabía*: la universidad puede haberlo llenado ya (ver `stale` y [Sugerencias viejas](../bench/results/dia-de-matricula.md#sugerencias-viejas-de-dónde-viene-el-retraso-y-qué-lo-reduce-2026-12-13)) |
 | `almost_full` | `true` si `seats_left` es `SCHED_ALMOST_FULL_SEATS` o menos (**2 por defecto**; `0` = nunca). Es una señal para el cliente (por ejemplo, avisar "casi lleno" antes de inscribirse), no cambia el orden ni descarta nada. Se omite junto con `seats_left` |
+| `start_date`, `end_date` | **Solo aparecen en un [grupo con fechas](#grupos-con-fechas)**, que no dura todo el periodo: primer y último día de clases, incluidos, como `AAAA-MM-DD`. Sin ellas los campos no existen y la respuesta es idéntica a la de antes |
 | `slots` | Franjas semanales del grupo. **Llega vacío (`[]`)** en un [grupo sin horario](#grupos-sin-horario), por ejemplo uno virtual asincrónico |
 | `slots[].day` | `monday` … `sunday` |
 | `slots[].start_minute`, `end_minute` | Minutos desde la medianoche. La franja es `[inicio, fin)`: 360–480 es de 06:00 a 08:00, y una clase que termina a las 08:00 no se cruza con otra que empieza a las 08:00 |
@@ -275,6 +278,20 @@ ningún otro ([ADR 0022](adr/0022-grupos-sin-horario.md)). Los filtros lo tratan
 En los criterios de orden aporta 0 días y 0 huecos y no cuenta en los cambios de sede; por eso, con `days`
 primero, las combinaciones que lo usan salen arriba. No hay todavía un filtro propio para pedir o evitar los
 virtuales: si la institución les pone la sede "Virtual", el estudiante puede incluirla o no en `campuses`.
+
+#### Grupos con fechas
+
+Un grupo puede durar solo parte del periodo, por ejemplo medio semestre o un módulo de cinco semanas
+([ADR 0025](adr/0025-grupos-con-fechas.md)). Las fechas las envía la universidad; el estudiante no las pide.
+
+- **Cruce:** dos grupos se cruzan solo si sus franjas se solapan **y** coinciden en alguna fecha de ese día de la semana. Dos mitades a la
+  misma hora pueden salir en la misma combinación.
+- **`max_daily_minutes`:** se cumple en cada momento del periodo; lo que no coincide en fechas no se suma.
+- **`gaps` y `campus_changes`:** si algún grupo de las materias pedidas tiene fechas, el periodo se
+  parte en tramos en los que no cambian los grupos vigentes, y vale el **peor tramo**.
+- **`days`:** los días distintos de la semana con clase en todo el periodo.
+- Lo demás (`avoid`, `allowed`, `free_days`, jornada, sede, cupo y créditos) es igual que en cualquier grupo.
+- No se pueden expresar semanas alternas.
 
 ### Tiempo máximo de búsqueda
 

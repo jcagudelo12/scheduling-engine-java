@@ -15,11 +15,13 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -83,6 +85,16 @@ abstract class FuenteJdbcContratoTest {
     /** El literal verdadero/falso de la columna {@code periodos.activo}. */
     String literal(boolean valor) {
         return valor ? "1" : "0";
+    }
+
+    /** El literal de una fecha (AAAA-MM-DD) en una sentencia de esta base. */
+    String fecha(String iso) {
+        return "'" + iso + "'";
+    }
+
+    /** Como {@link #fecha}, con hora del día en las bases cuyo DATE la guarda (Oracle). */
+    String fechaConHora(String iso) {
+        return fecha(iso);
     }
 
     /** Los modos de calcular la huella que esta base admite: {@code true} = en Java (todas); {@code false} = con SQL (solo PostgreSQL). */
@@ -480,6 +492,85 @@ abstract class FuenteJdbcContratoTest {
             assertEquals(Set.of("FIS1-1", "MAT1-1"), f.leerCambios(Instant.EPOCH).grupos().keySet());
         } finally {
             admin("DELETE FROM grupos WHERE codigo = 'VIRT-1'");
+        }
+    }
+
+    // ---- Grupos con fechas (ADR 0025) ----
+
+    private String grupoConFechas(String codigo, String inicio, String fin) {
+        return "INSERT INTO grupos (codigo, asignatura, periodo, cupo_total, cupo_libre, fecha_inicio, fecha_fin) VALUES ('"
+                + codigo + "', 'FIS1', '2027-1', 5, 5, " + inicio + ", " + fin + ")";
+    }
+
+    @Test
+    void lasFechasSeLeenComoFechasDeCalendarioEnCualquierZonaHoraria() throws Exception {
+        admin(grupoConFechas("FECHAS", fecha("2027-01-18"), fechaConHora("2027-03-14")), horario("FECHAS", 2, "08:00", "10:00"));
+        TimeZone original = TimeZone.getDefault();
+        try {
+            for (String zona : List.of("UTC", "Pacific/Kiritimati", "Pacific/Pago_Pago", "America/Bogota")) {
+                TimeZone.setDefault(TimeZone.getTimeZone(zona));
+                try (FuenteJdbc f = fuente(ZoneId.of(zona), dialecto().sqlHuellas() == null)) {
+                    var grupo = f.leerCompleta().foto().grupos().get("FECHAS");
+                    assertEquals(LocalDate.of(2027, 1, 18), grupo.fechaInicio(), zona);
+                    assertEquals(LocalDate.of(2027, 3, 14), grupo.fechaFin(), zona);
+                    assertEquals(grupo, f.leerCambios(Instant.EPOCH).grupos().get("FECHAS"), zona);
+                    var sinFechas = f.leer().grupos().get("MAT1-1");
+                    assertNull(sinFechas.fechaInicio());
+                    assertNull(sinFechas.fechaFin());
+                }
+            }
+        } finally {
+            TimeZone.setDefault(original);
+            admin("DELETE FROM grupos WHERE codigo = 'FECHAS'");
+        }
+    }
+
+    @ParameterizedTest(name = "huellas en Java = {0}")
+    @MethodSource("modosDeHuella")
+    void cambiarSoloLasFechasSeVePorLaMarcaYNoMueveLaHuella(boolean enJava) throws Exception {
+        admin(grupoConFechas("FECHAS", "NULL", "NULL"), horario("FECHAS", 2, "08:00", "10:00"));
+        try (FuenteJdbc f = fuente(enJava)) {
+            var antes = f.leerCompleta();
+            admin("UPDATE grupos SET fecha_inicio = " + fecha("2027-03-15") + ", fecha_fin = " + fecha("2027-05-23")
+                    + " WHERE codigo = 'FECHAS'");
+            marcarAhora("FECHAS");
+            var cambios = f.leerCambios(Instant.now().minus(Duration.ofMinutes(1)));
+            var conFechas = cambios.grupos().get("FECHAS");
+            assertEquals(LocalDate.of(2027, 3, 15), conFechas.fechaInicio());
+            assertEquals(LocalDate.of(2027, 5, 23), conFechas.fechaFin());
+            assertEquals(antes.huellas(), cambios.huellas(), "la huella solo mira identificadores");
+            assertEquals(new sched.sdk.dominio.Diferencias.Cambios(
+                            List.of(new sched.sdk.dominio.Cambio.GrupoActualizado(conFechas))),
+                    sched.sdk.dominio.Diferencias.entre(antes.foto(), f.leer()));
+            admin("UPDATE grupos SET fecha_inicio = NULL, fecha_fin = NULL WHERE codigo = 'FECHAS'");
+            assertEquals(antes.foto(), f.leer());
+        } finally {
+            admin("DELETE FROM grupos WHERE codigo = 'FECHAS'");
+        }
+    }
+
+    @Test
+    void elEsquemaDeEjemploExigeLasDosFechasEnOrden() {
+        assertThrows(SQLException.class, () -> admin(grupoConFechas("MALO", fecha("2027-01-18"), "NULL")));
+        assertThrows(SQLException.class, () -> admin(grupoConFechas("MALO", "NULL", fecha("2027-01-18"))));
+        assertThrows(SQLException.class, () -> admin(grupoConFechas("MALO", fecha("2027-01-19"), fecha("2027-01-18"))));
+    }
+
+    /** Vistas creadas antes de las columnas opcionales {@code start_date} y {@code end_date}. */
+    @Test
+    void unaVistaSinLasColumnasDeFechaSigueFuncionando() throws Exception {
+        String columnas = "section_id, course_id, capacity, available_seats, shift, campus, day, start_minute, end_minute, no_schedule";
+        admin(grupoConFechas("FECHAS", fecha("2027-01-18"), fecha("2027-03-14")), horario("FECHAS", 2, "08:00", "10:00"));
+        try (FuenteJdbc f = new FuenteJdbc(url(), usuarioLector(), claveLector(), dialecto(), UTC,
+                "SELECT " + columnas + " FROM sdk_grupos", FuenteJdbc.SQL_ASIGNATURAS, FuenteJdbc.SQL_REGLAS,
+                "SELECT " + columnas + ", updated_at FROM sdk_grupos_cambios WHERE updated_at > ?", null,
+                dialecto().sqlAhora(), FuenteJdbc.TIEMPO_CONSULTA_MS)) {
+            var completa = f.leerCompleta().foto().grupos().get("FECHAS");
+            assertNull(completa.fechaInicio());
+            assertNull(completa.fechaFin());
+            assertEquals(completa, f.leerCambios(Instant.EPOCH).grupos().get("FECHAS"));
+        } finally {
+            admin("DELETE FROM grupos WHERE codigo = 'FECHAS'");
         }
     }
 

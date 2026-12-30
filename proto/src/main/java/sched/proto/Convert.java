@@ -1,11 +1,15 @@
 package sched.proto;
 
+import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import sched.domain.CatalogChange;
 import sched.domain.CatalogEvent;
 import sched.domain.Course;
 import sched.domain.CourseId;
+import sched.domain.DateRange;
 import sched.domain.EnrollmentRules;
 import sched.domain.Section;
 import sched.domain.SectionId;
@@ -47,8 +51,39 @@ public final class Convert {
         String campus = optionalText(pb.hasCampus() ? pb.getCampus() : "", "sede", pb.getSectionId());
         Section section = new Section(
                 new SectionId(pb.getSectionId()), new CourseId(pb.getCourseId()), slots, pb.getCapacity(),
-                shift, campus);
+                shift, campus, dates(pb));
         return new SectionSeats(section, pb.getAvailableSeats());
+    }
+
+    private static final Pattern ISO_DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+
+    /** Fechas del grupo (las dos o ninguna, AAAA-MM-DD, inicio no posterior al fin); {@code null} sin ellas. */
+    private static DateRange dates(sched.proto.institution.v1.Section pb) throws ConversionException {
+        if (!pb.hasStartDate() && !pb.hasEndDate()) {
+            return null;
+        }
+        if (!pb.hasStartDate() || !pb.hasEndDate()) {
+            throw new ConversionException(
+                    "el grupo " + pb.getSectionId() + " tiene una sola fecha: van start_date y end_date, o ninguna");
+        }
+        LocalDate start = date(pb.getStartDate(), pb.getSectionId());
+        LocalDate end = date(pb.getEndDate(), pb.getSectionId());
+        if (start.isAfter(end)) {
+            throw new ConversionException(
+                    "la fecha de inicio del grupo " + pb.getSectionId() + " es posterior a la de fin");
+        }
+        return new DateRange(start, end);
+    }
+
+    private static LocalDate date(String text, String sectionId) throws ConversionException {
+        if (ISO_DATE.matcher(text).matches()) {
+            try {
+                return LocalDate.parse(text);
+            } catch (DateTimeException e) {
+                // Cae en el error de abajo: tiene la forma, pero esa fecha no existe.
+            }
+        }
+        throw new ConversionException("fecha inválida en el grupo " + sectionId + " (se espera AAAA-MM-DD)");
     }
 
     /** Longitud máxima de la jornada y de la sede de un grupo. */
@@ -128,6 +163,9 @@ public final class Convert {
         if (!section.campus().isEmpty()) {
             builder.setCampus(section.campus());
         }
+        section.dates().ifPresent(dates -> builder
+                .setStartDate(dates.start().toString())
+                .setEndDate(dates.end().toString()));
         for (TimeSlot slot : section.slots()) {
             builder.addSlots(sched.proto.institution.v1.TimeSlot.newBuilder()
                     .setDay(weekdayToPb(slot.day()))

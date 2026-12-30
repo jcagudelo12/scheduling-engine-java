@@ -144,6 +144,7 @@ llene ese campo en cada endpoint de la sección *administración*.
 | Cambiar cupo, cupo libre, jornada, sede u horario | `PUT /admin/grupos/{codigo}` |
 | Crear un grupo virtual sin horario (`"sin_horario": true`, sin `horario`) | `POST /admin/grupos` |
 | Volver virtual un grupo, o volver a ponerle horario | `PUT /admin/grupos/{codigo}` |
+| Poner, cambiar o quitar las fechas de un grupo que dura solo parte del periodo | `POST /admin/grupos` o `PUT /admin/grupos/{codigo}` |
 | Borrar un grupo (con inscripciones, solo con `?forzar=true`) | `DELETE /admin/grupos/{codigo}` |
 | Cambiar los créditos de una asignatura | `PUT /admin/asignaturas/{codigo}/creditos` |
 | Cambiar el tope de créditos del periodo | `PUT /admin/periodo/max-creditos` |
@@ -179,6 +180,28 @@ Un grupo virtual asincrónico no tiene clases a una hora fija. Se marca con `sin
 En las respuestas (grupos de una asignatura y mis inscripciones) el grupo trae `"horario": []` y `"sin_horario": true`.
 Se inscribe como cualquiera: gasta cupo y créditos, y nunca choca con otro. La semilla no crea ninguno.
 
+### Grupos con fechas (parte del periodo)
+
+Un grupo que dura medio semestre o un módulo tiene `fecha_inicio` y `fecha_fin`: el primer y el último día de clases, ambos
+incluidos, escritos `AAAA-MM-DD` ([ADR 0025](../docs/adr/0025-grupos-con-fechas.md)). La agrega la migración
+[db/007_grupos_con_fechas.sql](db/007_grupos_con_fechas.sql), que se aplica sola al arrancar, también sobre una base con datos.
+
+- Van **las dos o ninguna**, con inicio anterior o igual al fin; si no, `422`. Sin fechas, el grupo dura todo el periodo.
+- Para quitarlas: `PUT /admin/grupos/{codigo}` con `{"fecha_inicio": null, "fecha_fin": null}`.
+- Al inscribir, dos grupos chocan solo si tienen franjas que se pisan **y** hay una fecha en la que los dos tienen clase que
+  cae en ese día de la semana (la misma regla del motor). Así, dos mitades a la misma hora se pueden inscribir juntas.
+- Los créditos se suman todos, coincidan o no las fechas.
+- Cambiar las fechas no revisa las inscripciones que ya existen (igual que cambiar el horario).
+- Si usa fechas, póngalas a **todos** los grupos parciales: uno sin fechas choca con las dos mitades.
+- Las respuestas de grupos y de inscripciones traen `fecha_inicio` y `fecha_fin` **solo** cuando el grupo las tiene.
+
+La semilla no crea ningún grupo con fechas. Ejemplo (deja `GRUPO-1` en la primera mitad; la clave está en `university/.env`):
+
+```sh
+curl -X PUT http://127.0.0.1:8070/admin/grupos/GRUPO-1 -H "X-Admin-Clave: $UNIVERSIDAD_CLAVE_ADMIN" \
+  -H "Content-Type: application/json" -d '{"fecha_inicio": "2027-01-18", "fecha_fin": "2027-03-14"}'
+```
+
 ## Lo que lee el SDK
 
 El SDK **no lee las tablas**: lee **vistas** (el contrato estable) con el usuario `sdk_lector`, que solo tiene
@@ -187,7 +210,7 @@ solo se reescriben las vistas. Muestran solo el periodo activo.
 
 | Vista | Columnas | Una fila por |
 |---|---|---|
-| `sdk_grupos` | `section_id`, `course_id`, `capacity`, `available_seats`, `shift` (jornada), `campus` (sede), `day` (1 a 7), `start_minute`, `end_minute` (minutos desde la medianoche), `no_schedule` (0 o 1) | franja horaria de cada grupo; un grupo marcado sin horario, una sola fila con la franja en `NULL`; un grupo sin franjas y sin marca no aparece |
+| `sdk_grupos` | `section_id`, `course_id`, `capacity`, `available_seats`, `shift` (jornada), `campus` (sede), `day` (1 a 7), `start_minute`, `end_minute` (minutos desde la medianoche), `no_schedule` (0 o 1), `start_date`, `end_date` (`DATE`, `NULL` = todo el periodo) | franja horaria de cada grupo; un grupo marcado sin horario, una sola fila con la franja en `NULL`; un grupo sin franjas y sin marca no aparece |
 | `sdk_asignaturas` | `course_id`, `credits` | asignatura con grupos |
 | `sdk_reglas` | `max_credits` (0 = sin tope) | periodo activo |
 | `sdk_grupos_cambios` | las de `sdk_grupos` más `updated_at` (cuándo se modificó el grupo por última vez) | franja horaria de cada grupo |
@@ -204,7 +227,7 @@ incremental** del SDK ([ADR 0010](../docs/adr/0010-deteccion-de-cambios-en-el-sd
 podría aceptar. Cómo funciona, en [sdk/README.md](../sdk/README.md#detección-de-cambios-modo-incremental-y-modo-completa).
 
 - `updated_at` es `grupos.actualizado_en`, que la API actualiza en **cada** inscripción, cancelación o cambio de administración de
-  un grupo (cupos, jornada, sede y horario). Es la hora en que *empezó* la transacción (`now()`), no la de su confirmación.
+  un grupo (cupos, jornada, sede, horario y fechas). Es la hora en que *empezó* la transacción (`now()`), no la de su confirmación.
   Una prueba ([tests/test_actualizado_en.py](tests/test_actualizado_en.py)) recorre cada camino de escritura y comprueba que lo hace.
 - `sdk_huellas` cubre lo que `updated_at` no ve: borrar un grupo, cambiar los créditos de una asignatura o el tope de créditos
   (esas operaciones no tocan `grupos`). Usa `bit_xor(hashtextextended(...))`: un solo recorrido, sin ordenar, resultado de 64 bits
